@@ -26,24 +26,24 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
     private fun createLeaderboardTables() {
         val entriesTableSql = """
             CREATE TABLE IF NOT EXISTS leaderboard_entries (
-                id TEXT PRIMARY KEY,
-                leaderboard_type TEXT NOT NULL,
+                id VARCHAR(36) PRIMARY KEY,
+                leaderboard_type VARCHAR(64) NOT NULL,
                 entity_id TEXT NOT NULL,
                 entity_type TEXT NOT NULL,
                 value REAL NOT NULL,
                 rank INTEGER NOT NULL,
-                period TEXT NOT NULL,
-                period_start INTEGER,
-                period_end INTEGER,
-                last_updated INTEGER NOT NULL
+                period VARCHAR(64) NOT NULL,
+                period_start BIGINT,
+                period_end BIGINT,
+                last_updated BIGINT NOT NULL
             )
         """.trimIndent()
 
         val weeklyActivityTableSql = """
             CREATE TABLE IF NOT EXISTS weekly_activity (
-                guild_id TEXT PRIMARY KEY,
-                week_start INTEGER NOT NULL,
-                week_end INTEGER NOT NULL,
+                guild_id VARCHAR(36) PRIMARY KEY,
+                week_start BIGINT NOT NULL,
+                week_end BIGINT NOT NULL,
                 kills INTEGER NOT NULL DEFAULT 0,
                 deaths INTEGER NOT NULL DEFAULT 0,
                 claims_created INTEGER NOT NULL DEFAULT 0,
@@ -54,16 +54,16 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
                 bank_withdrawals INTEGER NOT NULL DEFAULT 0,
                 chat_messages INTEGER NOT NULL DEFAULT 0,
                 parties_formed INTEGER NOT NULL DEFAULT 0,
-                last_updated INTEGER NOT NULL
+                last_updated BIGINT NOT NULL
             )
         """.trimIndent()
 
         val snapshotsTableSql = """
             CREATE TABLE IF NOT EXISTS leaderboard_snapshots (
-                id TEXT PRIMARY KEY,
-                leaderboard_type TEXT NOT NULL,
-                period TEXT NOT NULL,
-                snapshot_time INTEGER NOT NULL,
+                id VARCHAR(36) PRIMARY KEY,
+                leaderboard_type VARCHAR(64) NOT NULL,
+                period VARCHAR(64) NOT NULL,
+                snapshot_time BIGINT NOT NULL,
                 entries_data TEXT NOT NULL,
                 metadata TEXT
             )
@@ -71,7 +71,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
         val configsTableSql = """
             CREATE TABLE IF NOT EXISTS leaderboard_configs (
-                leaderboard_type TEXT PRIMARY KEY,
+                leaderboard_type VARCHAR(64) PRIMARY KEY,
                 enabled INTEGER NOT NULL DEFAULT 1,
                 max_entries INTEGER NOT NULL DEFAULT 100,
                 update_interval_minutes INTEGER NOT NULL DEFAULT 60,
@@ -252,7 +252,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
     override fun saveLeaderboardEntry(entry: LeaderboardEntry): Boolean {
         val sql = """
-            INSERT OR REPLACE INTO leaderboard_entries
+            REPLACE INTO leaderboard_entries
             (id, leaderboard_type, entity_id, entity_type, value, rank, period, period_start, period_end, last_updated)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
@@ -359,7 +359,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
     override fun saveLeaderboardSnapshot(snapshot: LeaderboardSnapshot): Boolean {
         val sql = """
-            INSERT OR REPLACE INTO leaderboard_snapshots
+            REPLACE INTO leaderboard_snapshots
             (id, leaderboard_type, period, snapshot_time, entries_data, metadata)
             VALUES (?, ?, ?, ?, ?, ?)
         """.trimIndent()
@@ -397,7 +397,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
     override fun saveWeeklyActivity(activity: WeeklyActivity): Boolean {
         val sql = """
-            INSERT OR REPLACE INTO weekly_activity
+            REPLACE INTO weekly_activity
             (guild_id, week_start, week_end, kills, deaths, claims_created, claims_destroyed,
              members_joined, members_left, bank_deposits, bank_withdrawals, chat_messages,
              parties_formed, last_updated)
@@ -464,7 +464,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
     override fun saveLeaderboardConfig(config: LeaderboardConfig): Boolean {
         val sql = """
-            INSERT OR REPLACE INTO leaderboard_configs
+            REPLACE INTO leaderboard_configs
             (leaderboard_type, enabled, max_entries, update_interval_minutes, reset_schedule)
             VALUES (?, ?, ?, ?, ?)
         """.trimIndent()
