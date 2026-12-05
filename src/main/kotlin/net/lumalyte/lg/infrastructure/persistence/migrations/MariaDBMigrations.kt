@@ -231,7 +231,14 @@ class MariaDBMigrations(private val plugin: JavaPlugin, private val connection: 
             }
             GuildDescriptionSchema.ensure(connection)
             RelationsSchemaRepair.ensure(connection)
+            LegacyAllyHomeRewardSchema.create(connection, mariaDb = true)
+            val legacyAllyHomeGrants = if (currentDbVersion < LegacyAllyHomeRewardSchema.VERSION) {
+                LegacyAllyHomeRewardSchema.backfill(connection).also {
+                    updateDatabaseVersion(LegacyAllyHomeRewardSchema.VERSION)
+                }
+            } else null
             connection.commit()
+            legacyAllyHomeGrants?.let { plugin.logger.info("Granted Ally Homes to $it eligible legacy guild(s).") }
             val finalVersion = getCurrentDatabaseVersion()
             componentLogger.info(Component.text("✓ Database migrations completed (v$finalVersion)"))
             migrationSucceeded = true

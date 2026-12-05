@@ -1051,3 +1051,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-302
 **Event-driven.** WHEN a member completes a guild advancement that pays guild XP and another member of the same guild is online on the same connection, THE SYSTEM SHALL pay that guild no XP for this completion, SHALL tell the member why in a private message, and SHALL leave the guild's payout open so the next member on a different connection still pays it. A connection shared by `guild_advancements.gateway_players` (default 4) or more online players server-wide counts as a gateway and SHALL NOT block. An unreadable connection SHALL pay as usual and log one warning. Guild-wide goals (level, combined playtime, member count, age) have no single participant and are not checked. Only the addresses of players online at that moment are compared; none are stored. `guild_advancements.shared_connection_check: false` turns the check off.
+
+### REQ-303
+**Event-driven.** WHEN the server first upgrades to schema 55 THEN THE SYSTEM SHALL permanently unlock Ally Homes for every live guild with a saved first or second ally home that does not already own the reward. The upgrade SHALL charge no gold and preserve levels, prestige, homes, alliances, and access rules. Later startups SHALL preserve the original grant cohort.

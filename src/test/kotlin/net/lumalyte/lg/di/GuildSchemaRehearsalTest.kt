@@ -45,6 +45,7 @@ class GuildSchemaRehearsalTest {
                     when {
                         table == "guild_homes" && "guilds" in before -> assertLegacyHomesBackfilled(connection)
                         table == "guild_vault_capacity_unlocks" && "guilds" in before -> assertVaultCapacityBackfilled(connection)
+                        table == "guild_legacy_ally_home_rewards" -> assertLegacyAllyHomeRewardsBackfilled(connection)
                         table == "guild_bank_quest_revision" -> {
                             assertEquals(1L, allAfter.getValue(table).count, "Bank quest revision must have one bootstrap row")
                             connection.createStatement().use { statement ->
@@ -61,6 +62,25 @@ class GuildSchemaRehearsalTest {
         } finally {
             MockBukkit.unmock()
         }
+    }
+
+    private fun assertLegacyAllyHomeRewardsBackfilled(connection: Connection) {
+        val expected = """
+            SELECT g.id FROM guilds g
+            LEFT JOIN ally_home_second_homes h ON h.guild_id = g.id
+            LEFT JOIN guild_reward_ownership o ON o.guild_id = g.id AND o.reward_id = 'ally-homes'
+            WHERE o.guild_id IS NULL AND (
+                (TRIM(g.ally_home_world) <> '' AND g.ally_home_x IS NOT NULL
+                    AND g.ally_home_y IS NOT NULL AND g.ally_home_z IS NOT NULL)
+                OR TRIM(h.world_id) <> ''
+            )
+        """.trimIndent()
+        fun guilds(sql: String) = connection.createStatement().use { statement ->
+            statement.executeQuery(sql).use { rows ->
+                buildSet { while (rows.next()) add(rows.getString(1)) }
+            }
+        }
+        assertEquals(guilds(expected), guilds("SELECT guild_id FROM guild_legacy_ally_home_rewards"))
     }
 
     @Test
