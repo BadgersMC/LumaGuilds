@@ -11,48 +11,51 @@ internal object LegacyAllyHomeRewardSchema {
         connection.createStatement().use {
             it.executeUpdate(
                 """
-                CREATE TABLE IF NOT EXISTS guild_legacy_ally_home_rewards (
-                    guild_id VARCHAR(36) PRIMARY KEY
-                )$engine
+                    CREATE TABLE IF NOT EXISTS guild_legacy_ally_home_rewards (
+                        guild_id VARCHAR(36) PRIMARY KEY
+                    )$engine
                 """.trimIndent(),
             )
         }
     }
 
     fun backfill(connection: Connection): Int {
+        // Fresh schemas may get these columns later, when the guild repository initializes.
+        if (!hasSavedHomeColumns(connection)) return 0
+        val missingReward = if (hasRewardOwnership(connection)) "NOT EXISTS ($ownedReward)" else "1 = 1"
+        return connection.createStatement().use {
+            it.executeUpdate(backfillSql(missingReward))
+        }
+    }
+
+    private fun hasSavedHomeColumns(connection: Connection): Boolean {
         val columns =
             connection.metaData.getColumns(connection.catalog, null, "guilds", null).use { rows ->
                 buildSet { while (rows.next()) add(rows.getString("COLUMN_NAME").lowercase()) }
             }
-        // Fresh schemas may get these columns later, when the guild repository initializes.
-        if (!columns.containsAll(setOf("ally_home_world", "ally_home_x", "ally_home_y", "ally_home_z"))) return 0
-
-        val hasRewardOwnership =
-            connection.metaData.getTables(connection.catalog, null, "guild_reward_ownership", arrayOf("TABLE")).use { it.next() }
-        val missingReward =
-            if (hasRewardOwnership) {
-                """
-                NOT EXISTS (
-                    SELECT 1 FROM guild_reward_ownership o WHERE o.guild_id = g.id AND o.reward_id = 'ally-homes'
-                )
-                """.trimIndent()
-            } else {
-                "1 = 1"
-            }
-
-        return connection.createStatement().use {
-            it.executeUpdate(
-                """
-                INSERT INTO guild_legacy_ally_home_rewards (guild_id)
-                SELECT g.id FROM guilds g
-                WHERE NULLIF(TRIM(g.ally_home_world), '') IS NOT NULL
-                    AND g.ally_home_x IS NOT NULL AND g.ally_home_y IS NOT NULL AND g.ally_home_z IS NOT NULL
-                    AND $missingReward
-                    AND NOT EXISTS (
-                        SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE r.guild_id = g.id
-                    )
-                """.trimIndent(),
-            )
-        }
+        return columns.containsAll(setOf("ally_home_world", "ally_home_x", "ally_home_y", "ally_home_z"))
     }
+
+    private fun hasRewardOwnership(connection: Connection): Boolean =
+        connection.metaData.getTables(
+            connection.catalog,
+            null,
+            "guild_reward_ownership",
+            arrayOf("TABLE"),
+        ).use { it.next() }
+
+    private const val ownedReward =
+        "SELECT 1 FROM guild_reward_ownership o WHERE o.guild_id = g.id AND o.reward_id = 'ally-homes'"
+
+    private fun backfillSql(missingReward: String): String =
+        """
+            INSERT INTO guild_legacy_ally_home_rewards (guild_id)
+            SELECT g.id FROM guilds g
+            WHERE NULLIF(TRIM(g.ally_home_world), '') IS NOT NULL
+                AND g.ally_home_x IS NOT NULL AND g.ally_home_y IS NOT NULL AND g.ally_home_z IS NOT NULL
+                AND $missingReward
+                AND NOT EXISTS (
+                    SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE r.guild_id = g.id
+                )
+        """.trimIndent()
 }
