@@ -17,6 +17,13 @@ class HallCrestTest {
     fun `the badge is still and turned half round so its front shows, like the banner`() {
         val facing = Quaternionf(HallCrest.transformation().leftRotation).transform(Vector3f(0f, 0f, 1f))
         assertEquals(-1f, facing.z, 1e-5f)
-        assertEquals(HallCrest.SCALE, HallCrest.transformation().scale.x, 1e-6f)
+    }
+
+    @Test
+    fun `the badge keeps its face size with a thin edge`() {
+        val scale = HallCrest.transformation().scale
+        assertEquals(0.7f, scale.x)
+        assertEquals(0.7f, scale.y)
+        assertEquals(0.04f, scale.z)
     }
 }
