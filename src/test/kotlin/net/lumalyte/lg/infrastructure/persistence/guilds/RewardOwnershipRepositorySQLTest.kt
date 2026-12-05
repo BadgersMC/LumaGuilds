@@ -23,7 +23,7 @@ class RewardOwnershipRepositorySQLTest : RewardSqlTestFixture() {
             assertIs<RewardOwnershipWrite.Saved>(repository.initialize(it, 1))
         }
         storage.connection.executeUpdate("""CREATE TABLE guilds (
-            id TEXT PRIMARY KEY, ally_home_world TEXT, ally_home_x INTEGER, ally_home_y INTEGER, ally_home_z INTEGER
+            id VARCHAR(36) PRIMARY KEY, ally_home_world TEXT, ally_home_x INTEGER, ally_home_y INTEGER, ally_home_z INTEGER
         )""")
         for (id in listOf(guildId, alreadyOwnedGuild)) {
             storage.connection.executeUpdate("INSERT INTO guilds VALUES (?, 'world', 0, 64, 0)", id.toString())
