@@ -218,7 +218,14 @@ class MariaDBMigrations(private val plugin: JavaPlugin, private val connection: 
                 updateDatabaseVersion(VaultCapacityUnlockSchema.VERSION)
                 currentDbVersion = VaultCapacityUnlockSchema.VERSION
             }
+            LegacyAllyHomeRewardSchema.create(connection, mariaDb = true)
+            val legacyAllyHomeGrants = if (currentDbVersion < LegacyAllyHomeRewardSchema.VERSION) {
+                LegacyAllyHomeRewardSchema.backfill(connection).also {
+                    updateDatabaseVersion(LegacyAllyHomeRewardSchema.VERSION)
+                }
+            } else null
             connection.commit()
+            legacyAllyHomeGrants?.let { plugin.logger.info("Granted Allied Waypoints to $it eligible legacy guild(s).") }
             val finalVersion = getCurrentDatabaseVersion()
             componentLogger.info(Component.text("✓ Database migrations completed (v$finalVersion)"))
             migrationSucceeded = true

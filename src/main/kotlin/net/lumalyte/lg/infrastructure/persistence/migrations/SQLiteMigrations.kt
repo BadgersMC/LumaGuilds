@@ -289,7 +289,14 @@ class SQLiteMigrations(private val plugin: JavaPlugin, private val connection: C
             // Validate that all required tables exist, recreate if missing
             validateAndRepairSchema()
 
+            LegacyAllyHomeRewardSchema.create(connection, mariaDb = false)
+            val legacyAllyHomeGrants = if (dbVersion < LegacyAllyHomeRewardSchema.VERSION) {
+                LegacyAllyHomeRewardSchema.backfill(connection).also {
+                    updateDatabaseVersion(LegacyAllyHomeRewardSchema.VERSION)
+                }
+            } else null
             connection.commit() // Commit transaction
+            legacyAllyHomeGrants?.let { plugin.logger.info("Granted Allied Waypoints to $it eligible legacy guild(s).") }
 
             // Log migration completion quietly
             val finalVersion = getCurrentDatabaseVersion()
