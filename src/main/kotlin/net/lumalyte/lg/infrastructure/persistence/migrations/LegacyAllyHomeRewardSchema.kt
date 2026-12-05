@@ -14,8 +14,6 @@ internal object LegacyAllyHomeRewardSchema {
             it.executeUpdate(
                 "CREATE TABLE IF NOT EXISTS guild_legacy_ally_home_rewards " +
                     "(guild_id VARCHAR(36) PRIMARY KEY)$engine",
-            )$engine
-                """.trimIndent(),
             )
         }
     }
