@@ -9,23 +9,27 @@ internal object LegacyAllyHomeRewardSchema {
     fun create(connection: Connection, mariaDb: Boolean) {
         val engine = if (mariaDb) " ENGINE=InnoDB" else ""
         connection.createStatement().use {
-            it.executeUpdate("""
+            it.executeUpdate(
+                """
                 CREATE TABLE IF NOT EXISTS guild_legacy_ally_home_rewards (
                     guild_id VARCHAR(36) PRIMARY KEY
                 )$engine
-            """.trimIndent())
+                """.trimIndent(),
+            )
         }
     }
 
     fun backfill(connection: Connection): Int {
-        val columns = connection.metaData.getColumns(connection.catalog, null, "guilds", null).use { rows ->
-            buildSet { while (rows.next()) add(rows.getString("COLUMN_NAME").lowercase()) }
-        }
+        val columns =
+            connection.metaData.getColumns(connection.catalog, null, "guilds", null).use { rows ->
+                buildSet { while (rows.next()) add(rows.getString("COLUMN_NAME").lowercase()) }
+            }
         // Fresh schemas may get these columns later, when the guild repository initializes.
         if (!columns.containsAll(setOf("ally_home_world", "ally_home_x", "ally_home_y", "ally_home_z"))) return 0
 
         return connection.createStatement().use {
-            it.executeUpdate("""
+            it.executeUpdate(
+                """
                 INSERT INTO guild_legacy_ally_home_rewards (guild_id)
                 SELECT g.id FROM guilds g
                 WHERE NULLIF(TRIM(g.ally_home_world), '') IS NOT NULL
@@ -36,7 +40,8 @@ internal object LegacyAllyHomeRewardSchema {
                     AND NOT EXISTS (
                         SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE r.guild_id = g.id
                     )
-            """.trimIndent())
+                """.trimIndent(),
+            )
         }
     }
 }
