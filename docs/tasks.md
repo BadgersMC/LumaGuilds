@@ -1097,3 +1097,5 @@ Menu audit follow-up (REQ-063):
   - Local verification:79focused pass; full2298pass/106skip/0failure/error.
     Source-only local follow-up to PR19; publication, hosted checks, real-client
     visual acceptance and mobile-accessible preview delivery remain outstanding.
+
+- [x] **DEFAULT-GUILD-MENU-ICONS** Tag: TDD. REQ-121. Remove the seasonal inventory packet rewrite so holiday backgrounds use default custom icons. Preserve the configured Bedrock and Vanilla fallbacks. The regression first failed in packet decoding. All 18 focused tests, the shaded build, and acceptance-probe packaging passed after the change. Production activation and in-game verification are pending.

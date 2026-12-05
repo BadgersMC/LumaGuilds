@@ -1,5 +1,7 @@
 package net.lumalyte.lg.infrastructure.services
 
+import com.github.retrooper.packetevents.event.PacketSendEvent
+import com.github.retrooper.packetevents.protocol.packettype.PacketType
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -105,6 +107,24 @@ internal class MenuIconAdapterTest {
         assertFalse(adapter.showsVanillaIcons(p.uniqueId))
     }
 
+    @Test
+    fun holidayBackgroundsKeepDefaultCustomIcons() {
+        for (theme in listOf(GuiTheme.HALLOWEEN, GuiTheme.CHRISTMAS)) {
+            val p = player(bedrock = false, theme = theme)
+            adapter.refresh(p)
+            assertFalse(adapter.showsVanillaIcons(p.uniqueId))
+
+            for (packetType in listOf(PacketType.Play.Server.WINDOW_ITEMS, PacketType.Play.Server.SET_SLOT)) {
+                // A pass-through needs only the packet type and recipient. Reading the packet body would rewrite icons.
+                val event = mockk<PacketSendEvent>()
+                every { event.packetType } returns packetType
+                every { event.user.uuid } returns p.uniqueId
+                adapter.onPacketSend(event)
+                verify(exactly = 0) { event.markForReEncode(any()) }
+            }
+        }
+    }
+
     /** Java player in a vanilla-style guild gets vanilla icons. */
     @Test
     fun vanillaStyleJavaGetsVanilla() {
@@ -160,47 +180,12 @@ internal class MenuIconAdapterTest {
         assertFalse(adapter.showsVanillaIcons(p.uniqueId))
     }
 
-    /** Members of a holiday-style guild are sent that style's icons (REQ-121). */
     @Test
-    fun holidayStyleGetsSeasonalIcons() {
-        val p = player(bedrock = false, theme = GuiTheme.HALLOWEEN)
-        adapter.refresh(p)
-        assertFalse(adapter.showsVanillaIcons(p.uniqueId))
-        assertEquals(GuiTheme.HALLOWEEN, adapter.seasonalStyleFor(p.uniqueId))
-    }
-
-    /** Other styles keep the normal icons. */
-    @Test
-    fun otherStylesGetNoSeasonalIcons() {
-        val p = player(bedrock = false, theme = GuiTheme.FROSTBOUND)
-        adapter.refresh(p)
-        assertNull(adapter.seasonalStyleFor(p.uniqueId))
-    }
-
-    /** Vanilla icons win over seasonal ones (Bedrock opt-in). */
-    @Test
-    fun vanillaIconsWinOverSeasonal() {
+    fun holidayBackgroundKeepsBedrockVanillaOptIn() {
         bedrock = BedrockConfig(javaMenuVanillaIcons = true)
         val p = player(bedrock = true, theme = GuiTheme.CHRISTMAS)
         adapter.refresh(p)
         assertTrue(adapter.showsVanillaIcons(p.uniqueId))
-        assertNull(adapter.seasonalStyleFor(p.uniqueId))
-    }
-
-    /** Switching away from a holiday style, or leaving, restores the normal icons. */
-    @Test
-    fun seasonalStyleClears() {
-        val p = player(bedrock = false, theme = GuiTheme.CHRISTMAS)
-        adapter.refresh(p)
-        val themed = mockk<Guild> { every { guiTheme } returns GuiTheme.ENTHUSIA }
-        every { guildService.getPlayerGuilds(p.uniqueId) } returns setOf(themed)
-        adapter.refresh(p)
-        assertNull(adapter.seasonalStyleFor(p.uniqueId))
-        val festive = mockk<Guild> { every { guiTheme } returns GuiTheme.CHRISTMAS }
-        every { guildService.getPlayerGuilds(p.uniqueId) } returns setOf(festive)
-        adapter.refresh(p)
-        adapter.forget(p.uniqueId)
-        assertNull(adapter.seasonalStyleFor(p.uniqueId))
     }
 
     /** Forgetting a player clears the decision. */
