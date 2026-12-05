@@ -27,6 +27,19 @@ internal object LegacyAllyHomeRewardSchema {
         // Fresh schemas may get these columns later, when the guild repository initializes.
         if (!columns.containsAll(setOf("ally_home_world", "ally_home_x", "ally_home_y", "ally_home_z"))) return 0
 
+        val hasRewardOwnership =
+            connection.metaData.getTables(connection.catalog, null, "guild_reward_ownership", arrayOf("TABLE")).use { it.next() }
+        val missingReward =
+            if (hasRewardOwnership) {
+                """
+                NOT EXISTS (
+                    SELECT 1 FROM guild_reward_ownership o WHERE o.guild_id = g.id AND o.reward_id = 'ally-homes'
+                )
+                """.trimIndent()
+            } else {
+                "1 = 1"
+            }
+
         return connection.createStatement().use {
             it.executeUpdate(
                 """
@@ -34,9 +47,7 @@ internal object LegacyAllyHomeRewardSchema {
                 SELECT g.id FROM guilds g
                 WHERE NULLIF(TRIM(g.ally_home_world), '') IS NOT NULL
                     AND g.ally_home_x IS NOT NULL AND g.ally_home_y IS NOT NULL AND g.ally_home_z IS NOT NULL
-                    AND NOT EXISTS (
-                        SELECT 1 FROM guild_reward_ownership o WHERE o.guild_id = g.id AND o.reward_id = 'ally-homes'
-                    )
+                    AND $missingReward
                     AND NOT EXISTS (
                         SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE r.guild_id = g.id
                     )
