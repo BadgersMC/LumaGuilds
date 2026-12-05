@@ -11,7 +11,8 @@ class RewardOwnership(
     val baseHomeSlotsEarned: Int = 1,
     activeOutpostsByPrestige: Map<Int, String> = emptyMap(),
     /** Runtime projection only: unresolved historical home ownership must not be billed. */
-    val homeOutpostAuditPending: Boolean = false
+    val homeOutpostAuditPending: Boolean = false,
+    val legacyAllyHomes: Boolean = false,
 ) {
     val currentRun: Set<String> = Collections.unmodifiableSet(currentRun.toSet())
     val permanent: Set<String> = Collections.unmodifiableSet(permanent.toSet())
@@ -34,9 +35,10 @@ class RewardOwnership(
         prestigeCount: Int = this.prestigeCount,
         baseHomeSlotsEarned: Int = this.baseHomeSlotsEarned,
         activeOutpostsByPrestige: Map<Int, String> = this.activeOutpostsByPrestige,
-        homeOutpostAuditPending: Boolean = this.homeOutpostAuditPending
+        homeOutpostAuditPending: Boolean = this.homeOutpostAuditPending,
+        legacyAllyHomes: Boolean = this.legacyAllyHomes,
     ) = RewardOwnership(currentRun, permanent, initialHomeCapacity, prestigeCount,
-        baseHomeSlotsEarned, activeOutpostsByPrestige, homeOutpostAuditPending)
+        baseHomeSlotsEarned, activeOutpostsByPrestige, homeOutpostAuditPending, legacyAllyHomes)
 }
 
 /** Chapter 1 progression slots are retained after a prestige level reset. */
@@ -121,6 +123,7 @@ class RewardEntitlementResolver(private val catalog: RewardCatalog) {
                 reward.effect is RewardEffect.HomeCapacity && ownership.homeOutpostAuditPending ->
                     RewardOfferStatus.AUDIT_PENDING
                 reward.effect is RewardEffect.HomeCapacity -> RewardOfferStatus.AVAILABLE
+                reward.effect == RewardEffect.AllyHomes && ownership.legacyAllyHomes -> RewardOfferStatus.PERMANENT
                 reward.id in ownership.permanent -> RewardOfferStatus.PERMANENT
                 reward.id in ownership.currentRun -> RewardOfferStatus.PURCHASED
                 reward.level > level -> RewardOfferStatus.LOCKED
@@ -138,7 +141,7 @@ class RewardEntitlementResolver(private val catalog: RewardCatalog) {
             }
         }
         return RewardEntitlements(currentBank, permanentBank, minOf(globalBankCeiling, totalBank), homeCapacity,
-            memberCapacity, cooldown, fee, active.any { it.effect == RewardEffect.AllyHomes },
+            memberCapacity, cooldown, fee, ownership.legacyAllyHomes || active.any { it.effect == RewardEffect.AllyHomes },
             Collections.unmodifiableList(offers), Collections.unmodifiableList(choices))
     }
 
