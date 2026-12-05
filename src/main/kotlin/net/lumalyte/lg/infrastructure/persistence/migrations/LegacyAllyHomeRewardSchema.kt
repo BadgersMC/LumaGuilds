@@ -12,10 +12,9 @@ internal object LegacyAllyHomeRewardSchema {
         val engine = if (mariaDb) " ENGINE=InnoDB" else ""
         connection.createStatement().use {
             it.executeUpdate(
-                """
-                CREATE TABLE IF NOT EXISTS guild_legacy_ally_home_rewards (
-                    guild_id VARCHAR(36) PRIMARY KEY
-                )$engine
+                "CREATE TABLE IF NOT EXISTS guild_legacy_ally_home_rewards " +
+                    "(guild_id VARCHAR(36) PRIMARY KEY)$engine",
+            )$engine
                 """.trimIndent(),
             )
         }
@@ -39,21 +38,21 @@ internal object LegacyAllyHomeRewardSchema {
         return columns.containsAll(setOf("ally_home_world", "ally_home_x", "ally_home_y", "ally_home_z"))
     }
 
-    private fun hasRewardOwnership(connection: Connection): Boolean = connection.metaData.getTables(
-        connection.catalog,
-        null,
-        "guild_reward_ownership",
-        arrayOf("TABLE"),
-    ).use { it.next() }
+    private fun hasRewardOwnership(connection: Connection): Boolean {
+        return connection.metaData.getTables(
+            connection.catalog,
+            null,
+            "guild_reward_ownership",
+            arrayOf("TABLE"),
+        ).use { it.next() }
+    }
 
-    private fun backfillSql(missingReward: String): String = """
-        INSERT INTO guild_legacy_ally_home_rewards (guild_id)
-        SELECT g.id FROM guilds g
-        WHERE NULLIF(TRIM(g.ally_home_world), '') IS NOT NULL
-            AND g.ally_home_x IS NOT NULL AND g.ally_home_y IS NOT NULL AND g.ally_home_z IS NOT NULL
-            AND $missingReward
-            AND NOT EXISTS (
-                SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE HEX(r.guild_id) = HEX(g.id)
-            )
-    """.trimIndent()
+    private fun backfillSql(missingReward: String): String {
+        return "INSERT INTO guild_legacy_ally_home_rewards (guild_id) " +
+            "SELECT g.id FROM guilds g " +
+            "WHERE NULLIF(TRIM(g.ally_home_world), '') IS NOT NULL " +
+            "AND g.ally_home_x IS NOT NULL AND g.ally_home_y IS NOT NULL AND g.ally_home_z IS NOT NULL " +
+            "AND $missingReward AND NOT EXISTS (" +
+            "SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE HEX(r.guild_id) = HEX(g.id))"
+    }
 }
