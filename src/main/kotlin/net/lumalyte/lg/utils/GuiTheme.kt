@@ -12,8 +12,7 @@ package net.lumalyte.lg.utils
  *
  * Themes with [requiresUnlock] are holiday styles earned through EnthusiaHolidays guild goals
  * (REQ-121); a guild can only apply one after it has been unlocked through the
- * GuildCosmeticUnlocks API. Themes with [seasonalIcons] also swap the menu icons for their
- * `<icon>_<theme>` Nexo variants (see MenuIconAdapter).
+ * GuildCosmeticUnlocks API. Holiday backgrounds use the default guild menu icons.
  */
 enum class GuiTheme(
     /** Localized fallback label for the selector. */
@@ -21,7 +20,6 @@ enum class GuiTheme(
     /** Whether the theme draws a chest-menu background. */
     val hasBackground: Boolean = true,
     val requiresUnlock: Boolean = false,
-    val seasonalIcons: Boolean = false,
 ) {
     NEUTRAL("Default"),
     EMBERSTONE("Emberstone"),
@@ -43,10 +41,10 @@ enum class GuiTheme(
     VOIDLIGHT("Voidlight"),
 
     /** Halloween: sculk corruption over a pumpkin-orange frame. Earned in EnthusiaHolidays. */
-    HALLOWEEN("Halloween", requiresUnlock = true, seasonalIcons = true),
+    HALLOWEEN("Halloween", requiresUnlock = true),
 
     /** Christmas: snow, candy-cane bars and holly. Earned in EnthusiaHolidays. */
-    CHRISTMAS("Christmas", requiresUnlock = true, seasonalIcons = true),
+    CHRISTMAS("Christmas", requiresUnlock = true),
 
     /** Enthusia layout in the Obsidian palette. */
     OBSIDIAN("Obsidian"),
