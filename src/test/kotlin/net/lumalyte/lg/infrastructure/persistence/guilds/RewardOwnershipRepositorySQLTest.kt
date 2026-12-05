@@ -4,6 +4,7 @@ import net.lumalyte.lg.domain.rewards.*
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import co.aikar.idb.Database
 import org.junit.jupiter.api.Test
+import net.lumalyte.lg.infrastructure.persistence.migrations.LegacyAllyHomeRewardSchema
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -12,6 +13,44 @@ import kotlin.test.*
 class RewardOwnershipRepositorySQLTest : RewardSqlTestFixture() {
     private val guildId = UUID.randomUUID()
     private val catalog = RewardCatalog.chapterTwo()
+
+    @Test
+    fun `saved ally homes unlock Allied Waypoints below level fifty without changing prestige or purchases`() {
+        val (storage, repository) = open()
+        val alreadyOwnedGuild = UUID.randomUUID()
+        val noHomeGuild = UUID.randomUUID()
+        listOf(guildId, alreadyOwnedGuild, noHomeGuild).forEach {
+            assertIs<RewardOwnershipWrite.Saved>(repository.initialize(it, 1))
+        }
+        storage.connection.executeUpdate("""CREATE TABLE guilds (
+            id VARCHAR(36) PRIMARY KEY, ally_home_world TEXT, ally_home_x INTEGER, ally_home_y INTEGER, ally_home_z INTEGER
+        )""")
+        for (id in listOf(guildId, alreadyOwnedGuild)) {
+            storage.connection.executeUpdate("INSERT INTO guilds VALUES (?, 'world', 0, 64, 0)", id.toString())
+        }
+        storage.connection.executeUpdate("INSERT INTO guilds (id) VALUES (?)", noHomeGuild.toString())
+        assertIs<RewardOwnershipWrite.Saved>(
+            repository.save(alreadyOwnedGuild, 0, RewardOwnership(currentRun = setOf("ally-homes")))
+        )
+
+        val resolver = RewardEntitlementResolver(catalog)
+        fun ownership(id: UUID) = assertIs<RewardOwnershipRead.Found>(repository.read(id)).snapshot.ownership
+        assertFalse(resolver.resolve(46, ownership(guildId)).allyHomes)
+        storage.connection.connection.use {
+            assertEquals(1, LegacyAllyHomeRewardSchema.backfill(it))
+            assertEquals(0, LegacyAllyHomeRewardSchema.backfill(it))
+        }
+        val granted = ownership(guildId)
+        assertTrue(resolver.resolve(46, granted).allyHomes)
+        assertEquals(RewardOfferStatus.PERMANENT, resolver.resolve(46, granted).offer("ally-homes").status)
+        assertTrue(resolver.resolve(1, granted.copy()).allyHomes)
+        assertEquals(0, granted.prestigeCount)
+        assertTrue(granted.currentRun.isEmpty())
+        assertTrue(granted.permanent.isEmpty())
+        assertFalse(ownership(alreadyOwnedGuild).legacyAllyHomes)
+        assertEquals(RewardOfferStatus.PURCHASED, resolver.resolve(50, ownership(alreadyOwnedGuild)).offer("ally-homes").status)
+        assertFalse(resolver.resolve(100, ownership(noHomeGuild)).allyHomes)
+    }
 
     private fun open(): Pair<Storage<Database>, RewardOwnershipRepositorySQL> {
         val storage = openStorage()
