@@ -158,10 +158,11 @@ class RewardOwnershipRepositorySQL(
     internal fun readSnapshot(connection: Connection, guildId: UUID): RewardOwnershipSnapshot? {
         val account = connection.prepareStatement(
             """SELECT version, initial_home_capacity, prestige_count, base_home_slots_earned,
-                EXISTS (SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE r.guild_id = a.guild_id) AS legacy_ally_homes
-                FROM guild_reward_accounts a WHERE guild_id = ?"""
+                EXISTS (SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE r.guild_id = ?) AS legacy_ally_homes
+                FROM guild_reward_accounts WHERE guild_id = ?"""
         ).use {
             it.setString(1, guildId.toString())
+            it.setString(2, guildId.toString())
             it.executeQuery().use { rows ->
                 if (!rows.next()) {
                     require(!hasOrphanedRewardState(connection, guildId)) {
