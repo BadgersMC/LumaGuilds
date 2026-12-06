@@ -5,14 +5,14 @@ import net.lumalyte.lg.application.persistence.PenaltyRepository
 import net.lumalyte.lg.domain.entities.GuildPenalty
 import net.lumalyte.lg.domain.entities.PenaltyType
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
+import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import org.slf4j.LoggerFactory
 import java.sql.SQLException
 import java.time.Instant
 import java.util.UUID
 
 /**
- * SQLite/MariaDB implementation of [PenaltyRepository]. Portable SQL only —
- * works on both backends.
+ * SQLite and MariaDB implementation of [PenaltyRepository].
  */
 class PenaltyRepositorySQLite(
     private val storage: Storage<Database>
@@ -25,16 +25,20 @@ class PenaltyRepositorySQLite(
     }
 
     private fun createTable() {
+        val primaryKey = when (storage.dialect) {
+            SqlDialect.SQLITE -> "INTEGER PRIMARY KEY AUTOINCREMENT"
+            SqlDialect.MARIADB -> "BIGINT AUTO_INCREMENT PRIMARY KEY"
+        }
         val sql = """
             CREATE TABLE IF NOT EXISTS guild_penalties (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                guild_id TEXT NOT NULL,
+                id $primaryKey,
+                guild_id VARCHAR(36) NOT NULL,
                 penalty_type TEXT NOT NULL,
-                amount INTEGER,
+                amount BIGINT,
                 reason TEXT,
                 actor_uuid TEXT NOT NULL,
                 actor_name TEXT,
-                created_at INTEGER NOT NULL
+                created_at BIGINT NOT NULL
             )
         """.trimIndent()
 
