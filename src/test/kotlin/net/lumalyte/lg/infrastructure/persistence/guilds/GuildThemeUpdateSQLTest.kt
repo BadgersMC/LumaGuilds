@@ -63,12 +63,12 @@ internal class GuildThemeUpdateSQLTest : RewardSqlTestFixture() {
     fun scenario3() {
         val repository = migratedRepository(openStorage())
         val guild =
-            Guild(UUID.randomUUID(), "Haunted", createdAt = Instant.now(), emoji = HolidayGuildEmoji.PLACEHOLDER)
+            Guild(UUID.randomUUID(), "Haunted", createdAt = Instant.now(), emoji = HolidayGuildEmoji.PUMPKIN_KING.placeholder)
         assertTrue(repository.add(guild))
         assertTrue(repository.update(guild.copy(name = TEST_RENAMED_GUILD)))
         assertTrue(repository.clearEmoji(guild.id, ":other:"))
-        assertEquals(HolidayGuildEmoji.PLACEHOLDER, repository.getById(guild.id)!!.emoji)
-        assertTrue(repository.clearEmoji(guild.id, HolidayGuildEmoji.PLACEHOLDER))
+        assertEquals(HolidayGuildEmoji.PUMPKIN_KING.placeholder, repository.getById(guild.id)!!.emoji)
+        assertTrue(repository.clearEmoji(guild.id, HolidayGuildEmoji.PUMPKIN_KING.placeholder))
         assertEquals(null, repository.getById(guild.id)!!.emoji)
         assertEquals(TEST_RENAMED_GUILD, repository.getById(guild.id)!!.name)
     }
