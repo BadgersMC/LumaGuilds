@@ -442,7 +442,10 @@ fun guildsModule() = module {
     single<net.lumalyte.lg.application.persistence.GuildCosmeticUnlockRepository> {
         net.lumalyte.lg.infrastructure.persistence.guilds.GuildCosmeticUnlockRepositorySQLite(get())
     }
-    single { net.lumalyte.lg.application.services.GuildCosmeticUnlockService(get(), get()) }
+    single {
+        val plugin = get<LumaGuilds>()
+        net.lumalyte.lg.application.services.GuildCosmeticUnlockService(get(), get(), emojiCatalog = { plugin.guildEmojiCatalog })
+    }
     single<GuildService> {
         GuildServiceBukkit(
             get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
