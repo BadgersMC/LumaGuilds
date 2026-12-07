@@ -26,24 +26,24 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
     private fun createLeaderboardTables() {
         val entriesTableSql = """
             CREATE TABLE IF NOT EXISTS leaderboard_entries (
-                id TEXT PRIMARY KEY,
-                leaderboard_type TEXT NOT NULL,
+                id VARCHAR(36) PRIMARY KEY,
+                leaderboard_type VARCHAR(64) NOT NULL,
                 entity_id TEXT NOT NULL,
                 entity_type TEXT NOT NULL,
                 value REAL NOT NULL,
                 rank INTEGER NOT NULL,
-                period TEXT NOT NULL,
-                period_start INTEGER,
-                period_end INTEGER,
-                last_updated INTEGER NOT NULL
+                period VARCHAR(64) NOT NULL,
+                period_start BIGINT,
+                period_end BIGINT,
+                last_updated BIGINT NOT NULL
             )
         """.trimIndent()
 
         val weeklyActivityTableSql = """
             CREATE TABLE IF NOT EXISTS weekly_activity (
-                guild_id TEXT PRIMARY KEY,
-                week_start INTEGER NOT NULL,
-                week_end INTEGER NOT NULL,
+                guild_id VARCHAR(36) PRIMARY KEY,
+                week_start BIGINT NOT NULL,
+                week_end BIGINT NOT NULL,
                 kills INTEGER NOT NULL DEFAULT 0,
                 deaths INTEGER NOT NULL DEFAULT 0,
                 claims_created INTEGER NOT NULL DEFAULT 0,
@@ -54,16 +54,16 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
                 bank_withdrawals INTEGER NOT NULL DEFAULT 0,
                 chat_messages INTEGER NOT NULL DEFAULT 0,
                 parties_formed INTEGER NOT NULL DEFAULT 0,
-                last_updated INTEGER NOT NULL
+                last_updated BIGINT NOT NULL
             )
         """.trimIndent()
 
         val snapshotsTableSql = """
             CREATE TABLE IF NOT EXISTS leaderboard_snapshots (
-                id TEXT PRIMARY KEY,
-                leaderboard_type TEXT NOT NULL,
-                period TEXT NOT NULL,
-                snapshot_time INTEGER NOT NULL,
+                id VARCHAR(36) PRIMARY KEY,
+                leaderboard_type VARCHAR(64) NOT NULL,
+                period VARCHAR(64) NOT NULL,
+                snapshot_time BIGINT NOT NULL,
                 entries_data TEXT NOT NULL,
                 metadata TEXT
             )
@@ -71,7 +71,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
         val configsTableSql = """
             CREATE TABLE IF NOT EXISTS leaderboard_configs (
-                leaderboard_type TEXT PRIMARY KEY,
+                leaderboard_type VARCHAR(64) PRIMARY KEY,
                 enabled INTEGER NOT NULL DEFAULT 1,
                 max_entries INTEGER NOT NULL DEFAULT 100,
                 update_interval_minutes INTEGER NOT NULL DEFAULT 60,
@@ -220,17 +220,25 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
     }
 
     private fun mapResultSetToLeaderboardSnapshot(rs: co.aikar.idb.DbRow): LeaderboardSnapshot {
-        // For simplicity, we'll store entries as JSON in the database
-        // In a real implementation, you'd parse this back to a list of LeaderboardEntry
+        val createdAt = Instant.ofEpochMilli(longColumn(rs, "snapshot_time"))
+        // Rows written before the period bounds were stored have "{}" metadata: treat them as
+        // ending at the snapshot time (a start equal to the end would fail LeaderboardSnapshot's check).
+        val metadata = rs.getString("metadata").orEmpty()
+        val end = SNAPSHOT_END.find(metadata)?.groupValues?.get(1)?.toLongOrNull()?.let(Instant::ofEpochMilli) ?: createdAt
+        val start = SNAPSHOT_START.find(metadata)?.groupValues?.get(1)?.toLongOrNull()?.let(Instant::ofEpochMilli)
+            ?.takeIf { it.isBefore(end) } ?: end.minusMillis(1)
         return LeaderboardSnapshot(
             id = UUID.fromString(rs.getString("id")),
             type = LeaderboardType.valueOf(rs.getString("leaderboard_type")),
-            periodStart = Instant.ofEpochMilli(rs.getLong("snapshot_time")), // Use snapshot time as period start
-            periodEnd = Instant.ofEpochMilli(rs.getLong("snapshot_time")), // Use snapshot time as period end for simplicity
+            periodStart = start,
+            periodEnd = end,
             data = rs.getString("entries_data"),
-            createdAt = Instant.ofEpochMilli(rs.getLong("snapshot_time"))
+            createdAt = createdAt,
+            period = runCatching { LeaderboardPeriod.valueOf(rs.getString("period")) }.getOrDefault(LeaderboardPeriod.ALL_TIME),
         )
     }
+
+    private fun longColumn(rs: co.aikar.idb.DbRow, column: String): Long = (rs.get<Any>(column) as Number).toLong()
 
     private fun mapResultSetToLeaderboardConfig(rs: co.aikar.idb.DbRow): LeaderboardConfig {
         return LeaderboardConfig(
@@ -244,7 +252,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
     override fun saveLeaderboardEntry(entry: LeaderboardEntry): Boolean {
         val sql = """
-            INSERT OR REPLACE INTO leaderboard_entries
+            REPLACE INTO leaderboard_entries
             (id, leaderboard_type, entity_id, entity_type, value, rank, period, period_start, period_end, last_updated)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
@@ -351,21 +359,19 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
     override fun saveLeaderboardSnapshot(snapshot: LeaderboardSnapshot): Boolean {
         val sql = """
-            INSERT OR REPLACE INTO leaderboard_snapshots
+            REPLACE INTO leaderboard_snapshots
             (id, leaderboard_type, period, snapshot_time, entries_data, metadata)
             VALUES (?, ?, ?, ?, ?, ?)
         """.trimIndent()
 
         return try {
-            // For simplicity, we'll just store placeholder data
-            // In a real implementation, you'd serialize the entries and metadata
             storage.connection.executeUpdate(sql,
                 snapshot.id.toString(),
                 snapshot.type.name,
-                LeaderboardPeriod.ALL_TIME.name, // Use ALL_TIME as default period
+                snapshot.period.name,
                 snapshot.createdAt.toEpochMilli(),
                 snapshot.data,
-                "{}"  // Placeholder for metadata JSON
+                """{"periodStart":${snapshot.periodStart.toEpochMilli()},"periodEnd":${snapshot.periodEnd.toEpochMilli()}}"""
             ) > 0
         } catch (e: SQLException) {
             throw DatabaseOperationException("Failed to save leaderboard snapshot", e)
@@ -382,7 +388,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
         """.trimIndent()
 
         return try {
-            val results = storage.connection.getResults(sql, LeaderboardType.KILLS.name, period.name, limit)
+            val results = storage.connection.getResults(sql, type.snapshotType.name, period.name, limit)
             results.map { mapResultSetToLeaderboardSnapshot(it) }
         } catch (e: SQLException) {
             throw DatabaseOperationException("Failed to get leaderboard snapshots", e)
@@ -391,7 +397,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
     override fun saveWeeklyActivity(activity: WeeklyActivity): Boolean {
         val sql = """
-            INSERT OR REPLACE INTO weekly_activity
+            REPLACE INTO weekly_activity
             (guild_id, week_start, week_end, kills, deaths, claims_created, claims_destroyed,
              members_joined, members_left, bank_deposits, bank_withdrawals, chat_messages,
              parties_formed, last_updated)
@@ -458,7 +464,7 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
 
     override fun saveLeaderboardConfig(config: LeaderboardConfig): Boolean {
         val sql = """
-            INSERT OR REPLACE INTO leaderboard_configs
+            REPLACE INTO leaderboard_configs
             (leaderboard_type, enabled, max_entries, update_interval_minutes, reset_schedule)
             VALUES (?, ?, ?, ?, ?)
         """.trimIndent()
@@ -544,5 +550,10 @@ class LeaderboardRepositorySQLite(private val storage: Storage<Database>) : Lead
         } catch (e: SQLException) {
             throw DatabaseOperationException("Failed to update last updated timestamps", e)
         }
+    }
+
+    private companion object {
+        val SNAPSHOT_START = Regex("\"periodStart\"\\s*:\\s*(-?\\d+)")
+        val SNAPSHOT_END = Regex("\"periodEnd\"\\s*:\\s*(-?\\d+)")
     }
 }

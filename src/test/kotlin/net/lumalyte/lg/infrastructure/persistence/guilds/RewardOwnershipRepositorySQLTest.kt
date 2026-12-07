@@ -1,9 +1,11 @@
 package net.lumalyte.lg.infrastructure.persistence.guilds
 
 import net.lumalyte.lg.domain.rewards.*
+import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import co.aikar.idb.Database
 import org.junit.jupiter.api.Test
+import net.lumalyte.lg.infrastructure.persistence.migrations.AllyHomeAccessSchema
 import net.lumalyte.lg.infrastructure.persistence.migrations.LegacyAllyHomeRewardSchema
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -15,11 +17,12 @@ class RewardOwnershipRepositorySQLTest : RewardSqlTestFixture() {
     private val catalog = RewardCatalog.chapterTwo()
 
     @Test
-    fun `saved ally homes unlock Allied Waypoints below level fifty without changing prestige or purchases`() {
+    fun `saved ally homes earn a persistent unlock below level fifty without changing prestige or purchases`() {
         val (storage, repository) = open()
+        val secondHomeGuild = UUID.randomUUID()
         val alreadyOwnedGuild = UUID.randomUUID()
         val noHomeGuild = UUID.randomUUID()
-        listOf(guildId, alreadyOwnedGuild, noHomeGuild).forEach {
+        listOf(guildId, secondHomeGuild, alreadyOwnedGuild, noHomeGuild).forEach {
             assertIs<RewardOwnershipWrite.Saved>(repository.initialize(it, 1))
         }
         storage.connection.executeUpdate("""CREATE TABLE guilds (
@@ -28,7 +31,12 @@ class RewardOwnershipRepositorySQLTest : RewardSqlTestFixture() {
         for (id in listOf(guildId, alreadyOwnedGuild)) {
             storage.connection.executeUpdate("INSERT INTO guilds VALUES (?, 'world', 0, 64, 0)", id.toString())
         }
-        storage.connection.executeUpdate("INSERT INTO guilds (id) VALUES (?)", noHomeGuild.toString())
+        for (id in listOf(secondHomeGuild, noHomeGuild)) {
+            storage.connection.executeUpdate("INSERT INTO guilds (id) VALUES (?)", id.toString())
+        }
+        storage.connection.connection.use { AllyHomeAccessSchema.create(it, mariaDb = storage.dialect == SqlDialect.MARIADB) }
+        storage.connection.executeUpdate("INSERT INTO ally_home_second_homes VALUES (?, 'world', 0, 64, 0)",
+            secondHomeGuild.toString())
         assertIs<RewardOwnershipWrite.Saved>(
             repository.save(alreadyOwnedGuild, 0, RewardOwnership(currentRun = setOf("ally-homes")))
         )
@@ -37,18 +45,20 @@ class RewardOwnershipRepositorySQLTest : RewardSqlTestFixture() {
         fun ownership(id: UUID) = assertIs<RewardOwnershipRead.Found>(repository.read(id)).snapshot.ownership
         assertFalse(resolver.resolve(46, ownership(guildId)).allyHomes)
         storage.connection.connection.use {
-            assertEquals(1, LegacyAllyHomeRewardSchema.backfill(it))
+            assertEquals(2, LegacyAllyHomeRewardSchema.backfill(it))
             assertEquals(0, LegacyAllyHomeRewardSchema.backfill(it))
         }
+
         val granted = ownership(guildId)
         assertTrue(resolver.resolve(46, granted).allyHomes)
-        assertEquals(RewardOfferStatus.PERMANENT, resolver.resolve(46, granted).offer("ally-homes").status)
+        assertEquals(RewardOfferStatus.PERMANENT, resolver.resolve(46, granted).offer("ally-homes")?.status)
         assertTrue(resolver.resolve(1, granted.copy()).allyHomes)
         assertEquals(0, granted.prestigeCount)
         assertTrue(granted.currentRun.isEmpty())
         assertTrue(granted.permanent.isEmpty())
+        assertTrue(ownership(secondHomeGuild).legacyAllyHomes)
         assertFalse(ownership(alreadyOwnedGuild).legacyAllyHomes)
-        assertEquals(RewardOfferStatus.PURCHASED, resolver.resolve(50, ownership(alreadyOwnedGuild)).offer("ally-homes").status)
+        assertEquals(RewardOfferStatus.PURCHASED, resolver.resolve(50, ownership(alreadyOwnedGuild)).offer("ally-homes")?.status)
         assertFalse(resolver.resolve(100, ownership(noHomeGuild)).allyHomes)
     }
 

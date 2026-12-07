@@ -61,10 +61,9 @@ class GuildCosmeticUnlockService(
         val removed = guild != null && unlocks.delete(guildId, identity.type, identity.key)
         return if (removed) {
             resetEquippedTheme(requireNotNull(guild), identity)
-            if (identity.type == HolidayGuildEmoji.TYPE && identity.key == HolidayGuildEmoji.KEY &&
-                guild.emoji == HolidayGuildEmoji.PLACEHOLDER
-            ) {
-                guilds.clearEmoji(guildId, HolidayGuildEmoji.PLACEHOLDER)
+            val holiday = HolidayGuildEmoji.forKey(identity.key)?.takeIf { identity.type == HolidayGuildEmoji.TYPE }
+            if (holiday != null && guild.emoji == holiday.placeholder) {
+                guilds.clearEmoji(guildId, holiday.placeholder)
             } else {
                 true
             }
@@ -105,8 +104,11 @@ class GuildCosmeticUnlockService(
         !theme.requiresUnlock || unlocks.get(guildId, MENU_THEME_COSMETIC, theme.name) != null
 
     /** Explicit guild ownership is required, independent of an actor's wildcard permissions. */
-    fun ownsPumpkinEmoji(guildId: UUID): Boolean =
-        guilds.getById(guildId) != null && unlocks.get(guildId, HolidayGuildEmoji.TYPE, HolidayGuildEmoji.KEY) != null
+    fun ownsPumpkinEmoji(guildId: UUID): Boolean = ownsHolidayEmoji(guildId, HolidayGuildEmoji.PUMPKIN_KING.key)
+
+    /** Whether the guild owns the holiday emoji unlocked under [key] (type EMOJI, e.g. PEPPERMINT). */
+    fun ownsHolidayEmoji(guildId: UUID, key: String): Boolean =
+        guilds.getById(guildId) != null && unlocks.get(guildId, HolidayGuildEmoji.TYPE, key) != null
 
     /** The granted display name (e.g. "Halloween '26") when owned, else the theme's own name. */
     fun themeDisplayName(guildId: UUID, theme: GuiTheme): String =

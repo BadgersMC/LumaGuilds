@@ -31,9 +31,9 @@ class BankRepositorySQLite(private val storage: Storage<Database>) : BankReposit
     private fun createBankTables() {
         val transactionsTableSql = """
             CREATE TABLE IF NOT EXISTS bank_transactions (
-                id TEXT PRIMARY KEY,
-                guild_id TEXT NOT NULL,
-                actor_id TEXT NOT NULL,
+                id VARCHAR(36) PRIMARY KEY,
+                guild_id VARCHAR(36) NOT NULL,
+                actor_id VARCHAR(36) NOT NULL,
                 type TEXT NOT NULL,
                 amount INTEGER NOT NULL,
                 description TEXT,
@@ -44,10 +44,10 @@ class BankRepositorySQLite(private val storage: Storage<Database>) : BankReposit
 
         val auditTableSql = """
             CREATE TABLE IF NOT EXISTS bank_audit (
-                id TEXT PRIMARY KEY,
-                transaction_id TEXT,
-                guild_id TEXT NOT NULL,
-                actor_id TEXT NOT NULL,
+                id VARCHAR(36) PRIMARY KEY,
+                transaction_id VARCHAR(36),
+                guild_id VARCHAR(36) NOT NULL,
+                actor_id VARCHAR(36) NOT NULL,
                 action TEXT NOT NULL,
                 details TEXT NOT NULL,
                 old_balance INTEGER,

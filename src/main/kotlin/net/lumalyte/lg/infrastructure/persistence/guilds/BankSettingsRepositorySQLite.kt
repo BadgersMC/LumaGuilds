@@ -27,7 +27,7 @@ class BankSettingsRepositorySQLite(private val storage: Storage<Database>) : Ban
     private fun createSettingsTable() {
         val sql = """
             CREATE TABLE IF NOT EXISTS bank_settings (
-                guild_id TEXT PRIMARY KEY,
+                guild_id VARCHAR(36) PRIMARY KEY,
                 scheduled_deposits_enabled INTEGER NOT NULL DEFAULT 0,
                 auto_rewards_enabled INTEGER NOT NULL DEFAULT 1,
                 recurring_payments_enabled INTEGER NOT NULL DEFAULT 0,
@@ -36,7 +36,7 @@ class BankSettingsRepositorySQLite(private val storage: Storage<Database>) : Ban
                 monthly_budget INTEGER NOT NULL DEFAULT 10000,
                 weekly_budget INTEGER NOT NULL DEFAULT 2500,
                 daily_budget INTEGER NOT NULL DEFAULT 500,
-                last_interest_accrual INTEGER NOT NULL DEFAULT 0
+                last_interest_accrual BIGINT NOT NULL DEFAULT 0
             )
         """.trimIndent()
 
@@ -95,7 +95,7 @@ class BankSettingsRepositorySQLite(private val storage: Storage<Database>) : Ban
 
     override fun upsert(settings: BankSettings): Boolean {
         val sql = """
-            INSERT OR REPLACE INTO bank_settings (
+            REPLACE INTO bank_settings (
                 guild_id, scheduled_deposits_enabled, auto_rewards_enabled, recurring_payments_enabled,
                 interest_rate, dual_auth_threshold, monthly_budget, weekly_budget, daily_budget, last_interest_accrual
             )
