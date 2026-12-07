@@ -19,36 +19,57 @@ internal class HolidayGuildEmojiTest {
     private val actor = mockk<Player>(relaxed = true)
     private val resolver =
         NexoGlyphResolver { name ->
-            ResolvedNexoGlyph(HolidayGuildEmoji.CHARACTER, HolidayGuildEmoji.FONT, false, name)
+            val holiday = HolidayGuildEmoji.forGlyph(name) ?: HolidayGuildEmoji.PUMPKIN_KING
+            ResolvedNexoGlyph(holiday.character, holiday.font, false, name)
         }
     private val service = NexoEmojiService(mockk<ConfigService>(), resolver, cosmetics)
 
     @DisplayName("only the exact existing pumpkin asset is admitted from non-emoji glyphs")
     @Test
     fun glyphAdmission() {
-        assertTrue(service.doesEmojiExist(HolidayGuildEmoji.PLACEHOLDER))
-        assertEquals("<font:minecraft:default>\uA0A0</font>", service.emojiToFontTag(HolidayGuildEmoji.PLACEHOLDER))
+        assertTrue(service.doesEmojiExist(HolidayGuildEmoji.PUMPKIN_KING.placeholder))
+        assertEquals("<font:minecraft:default>\uA0A0</font>", service.emojiToFontTag(HolidayGuildEmoji.PUMPKIN_KING.placeholder))
         assertFalse(service.doesEmojiExist(":halloween_icons_skull:"))
         assertFalse(service.doesEmojiExist(":alias:"))
         val wrong =
             NexoEmojiService(
                 mockk<ConfigService>(),
-                NexoGlyphResolver { ResolvedNexoGlyph("X", HolidayGuildEmoji.FONT, false, HolidayGuildEmoji.GLYPH) },
+                NexoGlyphResolver { ResolvedNexoGlyph("X", HolidayGuildEmoji.PUMPKIN_KING.font, false, HolidayGuildEmoji.PUMPKIN_KING.glyph) },
             )
-        assertFalse(wrong.doesEmojiExist(HolidayGuildEmoji.PLACEHOLDER))
+        assertFalse(wrong.doesEmojiExist(HolidayGuildEmoji.PUMPKIN_KING.placeholder))
     }
 
     @DisplayName("guild ownership gates selection despite wildcard personal permission")
     @Test
     fun guildOwnership() {
         every { actor.hasPermission(any<String>()) } returns true
-        every { cosmetics.ownsPumpkinEmoji(guildId) } returns false
-        assertFalse(service.hasGuildEmojiPermission(actor, HolidayGuildEmoji.PLACEHOLDER, guildId))
-        assertFalse(service.hasGuildEmojiPermission(actor, HolidayGuildEmoji.PLACEHOLDER, null))
-        every { cosmetics.ownsPumpkinEmoji(guildId) } returns true
-        assertTrue(service.hasGuildEmojiPermission(actor, HolidayGuildEmoji.PLACEHOLDER, guildId))
+        every { cosmetics.ownsHolidayEmoji(guildId, "PUMPKIN_KING") } returns false
+        assertFalse(service.hasGuildEmojiPermission(actor, HolidayGuildEmoji.PUMPKIN_KING.placeholder, guildId))
+        assertFalse(service.hasGuildEmojiPermission(actor, HolidayGuildEmoji.PUMPKIN_KING.placeholder, null))
+        every { cosmetics.ownsHolidayEmoji(guildId, "PUMPKIN_KING") } returns true
+        assertTrue(service.hasGuildEmojiPermission(actor, HolidayGuildEmoji.PUMPKIN_KING.placeholder, guildId))
         val otherGuild = UUID.randomUUID()
-        every { cosmetics.ownsPumpkinEmoji(otherGuild) } returns false
-        assertFalse(service.hasGuildEmojiPermission(actor, HolidayGuildEmoji.PLACEHOLDER, otherGuild))
+        every { cosmetics.ownsHolidayEmoji(otherGuild, "PUMPKIN_KING") } returns false
+        assertFalse(service.hasGuildEmojiPermission(actor, HolidayGuildEmoji.PUMPKIN_KING.placeholder, otherGuild))
+    }
+
+    @DisplayName("the peppermint is its own guild unlock, separate from the pumpkin")
+    @Test
+    fun peppermint() {
+        val peppermint = HolidayGuildEmoji.PEPPERMINT
+        assertTrue(service.doesEmojiExist(peppermint.placeholder))
+        assertEquals("<font:minecraft:default>\uA0A2</font>", service.emojiToFontTag(peppermint.placeholder))
+        every { actor.hasPermission(any<String>()) } returns true
+        every { cosmetics.ownsHolidayEmoji(guildId, "PEPPERMINT") } returns false
+        every { cosmetics.ownsHolidayEmoji(guildId, "PUMPKIN_KING") } returns true
+        assertFalse(service.hasGuildEmojiPermission(actor, peppermint.placeholder, guildId))
+        every { cosmetics.ownsHolidayEmoji(guildId, "PEPPERMINT") } returns true
+        assertTrue(service.hasGuildEmojiPermission(actor, peppermint.placeholder, guildId))
+        val wrong =
+            NexoEmojiService(
+                mockk<ConfigService>(),
+                NexoGlyphResolver { ResolvedNexoGlyph("\uA0A0", peppermint.font, false, peppermint.glyph) },
+            )
+        assertFalse(wrong.doesEmojiExist(peppermint.placeholder))
     }
 }

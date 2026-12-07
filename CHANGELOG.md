@@ -13,6 +13,13 @@
 - `GuildInviteBlocks` in Bukkit's ServicesManager (`isBlocked`, `setBlocked`, `getBlocked`) so other plugins
   (EnthusiaFriends' Block Everywhere) can add and remove these blocks.
 
+### Peppermint guild emoji
+
+- A second holiday guild emoji: the Christmas peppermint (`:peppermint_find_icon:`, U+A0A2 in `minecraft:default`),
+  unlocked as `EMOJI` / `PEPPERMINT` by EnthusiaHolidays' Christmas guild goal. Like Pumpkin King it is admitted only
+  as that exact glyph and only for a guild that owns the unlock; revoking it clears it from a guild that has it equipped.
+- `GuildCosmeticUnlockService.ownsHolidayEmoji(guildId, key)`; `ownsPumpkinEmoji` is kept.
+
 ## [3.0.0] - 2026-09-28
 
 ### Major release
