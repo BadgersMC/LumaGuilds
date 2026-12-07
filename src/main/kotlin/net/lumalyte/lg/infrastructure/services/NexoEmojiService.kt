@@ -141,14 +141,14 @@ class NexoEmojiService internal constructor(
 
     /**
      * Whether this guild may save [emoji]. REQ-216 to REQ-218: the approved list and guild-only
-     * logos decide, not the player's own emoji permissions; the pumpkin needs the guild unlock.
+     * logos decide, not the player's own emoji permissions; a holiday emoji needs the guild unlock.
      */
     @Suppress("UNUSED_PARAMETER")
     fun hasGuildEmojiPermission(player: Player, emoji: String, guildId: UUID?): Boolean {
         val canonical = validatedEmojiName(emoji) ?: return false
-        if (canonical == HolidayGuildEmoji.GLYPH) {
-            return emoji == HolidayGuildEmoji.PLACEHOLDER && guildId != null &&
-                guildCosmetics?.ownsPumpkinEmoji(guildId) == true
+        HolidayGuildEmoji.forGlyph(canonical)?.let { holiday ->
+            return emoji == holiday.placeholder && guildId != null &&
+                guildCosmetics?.ownsHolidayEmoji(guildId, holiday.key) == true
         }
         val guild = guildId?.let(guildLookup)
         val current = guild?.emoji?.let(::extractEmojiName)
@@ -197,10 +197,10 @@ class NexoEmojiService internal constructor(
     private fun resolveEmoji(emoji: String?): ResolvedNexoGlyph? {
         val name = emoji?.let(::extractEmojiName) ?: return null
         return resolveOptionalGlyph(glyphResolver, name)?.takeIf {
-            val pumpkin =
-                name == HolidayGuildEmoji.GLYPH && (it.id == null || it.id == name) &&
-                    it.character == HolidayGuildEmoji.CHARACTER && it.font == HolidayGuildEmoji.FONT
-            (it.isEmoji || pumpkin) && it.character.isNotBlank()
+            val holiday = HolidayGuildEmoji.forGlyph(name)?.let { h ->
+                (it.id == null || it.id == name) && it.character == h.character && it.font == h.font
+            } == true
+            (it.isEmoji || holiday) && it.character.isNotBlank()
         }
     }
 
@@ -318,18 +318,18 @@ class NexoEmojiService internal constructor(
      */
     fun getPlayerUnlockedEmojis(player: Player): List<String> = getPlayerUnlockedEmojis(player, null)
 
-    /** Lists personal emojis plus the pumpkin entitlement owned by this guild. */
+    /** Lists personal emojis plus the holiday emojis owned by this guild. */
     @Suppress("UNUSED_PARAMETER")
     fun getPlayerUnlockedEmojis(player: Player, guildId: UUID?): List<String> {
         // Without Nexo no glyph resolves, so doesEmojiExist leaves the list empty.
         val guild = guildId?.let(guildLookup)
         val holiday =
-            if (guildId != null && guildCosmetics?.ownsPumpkinEmoji(guildId) == true &&
-                doesEmojiExist(HolidayGuildEmoji.PLACEHOLDER)
-            ) {
-                listOf(HolidayGuildEmoji.GLYPH)
-            } else {
+            if (guildId == null) {
                 emptyList()
+            } else {
+                HolidayGuildEmoji.ALL.filter {
+                    guildCosmetics?.ownsHolidayEmoji(guildId, it.key) == true && doesEmojiExist(it.placeholder)
+                }.map { it.glyph }
             }
         // REQ-216/217: only the approved list (plus this guild's logo), whatever the player holds.
         return (emojiRules().choices(guild?.name).filter { doesEmojiExist(createEmojiPlaceholder(it)) } + holiday).distinct()
