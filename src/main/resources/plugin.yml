@@ -328,6 +328,7 @@ permissions:
       lumaguilds.admin.prestige: true
       lumaguilds.admin.sounds: true
       lumaguilds.admin.hall: true
+      lumaguilds.admin.quests: true
 
   bellclaims.admin:
     description: Allows access to admin commands including guild override mode
@@ -353,6 +354,10 @@ permissions:
     description: Preview every guild sound with /lumaguilds sounds
   lumaguilds.admin.hall:
     description: Place Hall of Prestige pedestals with /lumaguilds hall
+    default: op
+
+  lumaguilds.admin.quests:
+    description: List the weekly guild quests and replace one with /lumaguilds quests
     default: op
 
   lumaguilds.admin.owner.recover:

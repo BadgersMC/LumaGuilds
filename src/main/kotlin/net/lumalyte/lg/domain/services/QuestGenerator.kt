@@ -54,13 +54,7 @@ class QuestGenerator(
         require(questCount >= 0) { "Quest count cannot be negative" }
         if (questCount == 0) return emptyList()
 
-        val sortedTargets = targets.sortedWith(
-            compareBy<QuestTarget>({ it.allowedActions.minOf { action -> action.name } }, { it.id })
-        )
-        val actions = QuestAction.entries
-            .filter { action -> sortedTargets.any { action in it.allowedActions } }
-            .sortedBy { it.name }
-        require(actions.isNotEmpty()) { "Quest generation requires at least one discoverable action/target pair" }
+        val (actions, sortedTargets) = pool(targets)
 
         val selected = mutableListOf<QuestDefinition>()
         repeat(questCount) {
@@ -70,6 +64,35 @@ class QuestGenerator(
             selected += generated
         }
         return selected
+    }
+
+    /**
+     * REQ-305: one new quest to take the place of `current[index]`. It never repeats the
+     * action and target of any quest in the current set, including the one it replaces.
+     */
+    fun replacement(
+        targets: List<QuestTarget>,
+        current: List<QuestDefinition>,
+        index: Int,
+        settings: QuestGenerationSettings,
+        history: QuestGenerationHistory = QuestGenerationHistory(),
+        rewardXp: (QuestRewardTier) -> Int
+    ): QuestDefinition? {
+        require(index in current.indices) { "No quest at index $index" }
+        val (actions, sortedTargets) = pool(targets)
+        return generateOne(actions, sortedTargets, current, settings, history, rewardXp)
+            ?: deterministicFallback(actions, sortedTargets, current, settings, history, rewardXp)
+    }
+
+    private fun pool(targets: List<QuestTarget>): Pair<List<QuestAction>, List<QuestTarget>> {
+        val sortedTargets = targets.sortedWith(
+            compareBy<QuestTarget>({ it.allowedActions.minOf { action -> action.name } }, { it.id })
+        )
+        val actions = QuestAction.entries
+            .filter { action -> sortedTargets.any { action in it.allowedActions } }
+            .sortedBy { it.name }
+        require(actions.isNotEmpty()) { "Quest generation requires at least one discoverable action/target pair" }
+        return actions to sortedTargets
     }
 
     private fun generateOne(

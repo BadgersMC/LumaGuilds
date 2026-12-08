@@ -81,6 +81,12 @@ class LumaGuildsCommand(
         )
     }
 
+    // REQ-305: replace an impossible weekly quest.
+    private val questStaff by lazy {
+        val coordinator = getKoin().get<net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator>()
+        QuestStaffCommand(coordinator::activeQuests, coordinator::planReplacement, coordinator::applyReplacement, lang)
+    }
+
     private val sounds by lazy {
         val plugin = JavaPlugin.getPlugin(LumaGuilds::class.java)
         val presenter = getKoin().get<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter>()
@@ -120,6 +126,7 @@ class LumaGuildsCommand(
             "prestige" -> prestigeStaff.execute(sender, args)
             "sounds" -> sounds.execute(sender, args)
             "hall" -> hallStaff.execute(sender, args)
+            "quests", "quest" -> questStaff.execute(sender, args)
             "spawnbanner" -> handleSpawnBanner(sender, args)
             "warcutover" -> handleWarCutover(sender, args)
             "help" -> showHelp(sender)
@@ -831,6 +838,9 @@ class LumaGuildsCommand(
         }
         if (sender.hasPermission(HallStaffCommand.PERMISSION)) {
             sender.sendMessage(lang.msg("admin.hall.help"))
+        }
+        if (sender.hasPermission(QuestStaffCommand.PERMISSION)) {
+            sender.sendMessage(lang.msg("admin.quests.help"))
         }
         sender.sendMessage(lang.msg("admin.migrated.luma_guilds.showhelp.warcutover"))
         sender.sendMessage(lang.msg("admin.sounds.help"))
