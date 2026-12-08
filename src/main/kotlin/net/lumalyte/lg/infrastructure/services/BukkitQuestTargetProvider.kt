@@ -52,11 +52,18 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
                     )
                 } else {
                     if (isNaturalMineTarget(material, playerProducibleBlocks) && QuestTargetPool.isMineTarget(material.name)) {
+                        val yRange = QuestTargetPool.mineYRange(material.name)
                         result += target(
                             id = blockId(material),
                             action = QuestAction.MINE_BLOCKS,
                             rarity = rarity,
-                            provenance = BlockProvenancePolicy.NATURAL_ONLY
+                            provenance = BlockProvenancePolicy.NATURAL_ONLY,
+                            conditions = if (yRange == null) {
+                                defaultConditionsFor(QuestAction.MINE_BLOCKS) - Y_CONDITIONS
+                            } else {
+                                defaultConditionsFor(QuestAction.MINE_BLOCKS)
+                            },
+                            naturalYRange = yRange
                         )
                     }
                     if (material.isItem && QuestTargetPool.isPlaceTarget(material.name)) {
@@ -82,7 +89,13 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
                 result += target(
                     id = entityId(type),
                     action = QuestAction.KILL_MOBS,
-                    rarity = rarity
+                    rarity = rarity,
+                    conditions = if (QuestTargetPool.mobAllowsY(type.name)) {
+                        defaultConditionsFor(QuestAction.KILL_MOBS)
+                    } else {
+                        defaultConditionsFor(QuestAction.KILL_MOBS) - Y_CONDITIONS
+                    },
+                    naturalYRange = QuestTargetPool.mobYRange(type.name)
                 )
             }
 
@@ -148,7 +161,8 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
         rarity: QuestTargetRarity,
         provenance: BlockProvenancePolicy = BlockProvenancePolicy.ANY,
         conditions: Set<QuestConditionType> = defaultConditionsFor(action),
-        naturalDimensions: Set<String> = emptySet()
+        naturalDimensions: Set<String> = emptySet(),
+        naturalYRange: IntRange? = null
     ): QuestTarget {
         val range = QuestAmountPolicy.range(action, rarity)
         return QuestTarget(
@@ -159,7 +173,8 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
             naturalDimensions = naturalDimensions,
             supportedConditions = conditions,
             provenancePolicy = provenance,
-            rarity = rarity
+            rarity = rarity,
+            naturalYRange = naturalYRange
         )
     }
 
@@ -207,6 +222,8 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
             QuestConditionType.ABOVE_Y,
             QuestConditionType.BELOW_Y
         )
+
+        val Y_CONDITIONS = setOf(QuestConditionType.ABOVE_Y, QuestConditionType.BELOW_Y)
 
         val PLAYER_CONDITIONS = SPATIAL_CONDITIONS + setOf(
             QuestConditionType.IN_DIMENSION,

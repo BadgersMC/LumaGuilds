@@ -52,8 +52,11 @@ class QuestGenerationValidator {
                     failures
                 )
                 QuestConditionType.ABOVE_Y, QuestConditionType.BELOW_Y -> {
-                    if (condition.value?.toIntOrNull() == null) {
+                    val level = condition.value?.toIntOrNull()
+                    if (level == null) {
                         failures += QuestValidationFailure.CONDITION_VALUE_INVALID
+                    } else if (!QuestYBand.fits(condition.type, level, target.naturalYRange)) {
+                        failures += QuestValidationFailure.TARGET_LOCATION_INCOMPATIBLE
                     }
                 }
                 QuestConditionType.X_WITHIN, QuestConditionType.Z_WITHIN -> {

@@ -211,7 +211,9 @@ class QuestGenerator(
             QuestCondition(type, "$center:$width")
         }
         QuestConditionType.ABOVE_Y, QuestConditionType.BELOW_Y ->
-            QuestCondition(type, settings.yLevels[random.nextInt(settings.yLevels.size)].toString())
+            settings.yLevels.filter { QuestYBand.fits(type, it, target.naturalYRange) }
+                .takeIf { it.isNotEmpty() }
+                ?.let { QuestCondition(type, it[random.nextInt(it.size)].toString()) }
         QuestConditionType.IN_DIMENSION -> target.naturalDimensions.sorted().takeIf { it.isNotEmpty() }
             ?.let { QuestCondition(type, it[random.nextInt(it.size)]) }
         QuestConditionType.IN_BIOME -> target.naturalBiomes.sorted().takeIf { it.isNotEmpty() }
@@ -275,5 +277,22 @@ class QuestGenerator(
             conditions.map(QuestCondition::canonical).sorted().joinTo(this, separator = ",")
         }
         return "generated-" + canonical.hashCode().toUInt().toString(16)
+    }
+}
+
+/**
+ * REQ-304: a Y condition must leave a real band of the target's natural range to work in,
+ * and must not be trivially true for the whole range.
+ */
+object QuestYBand {
+    const val MIN_BAND = 16
+
+    fun fits(type: QuestConditionType, level: Int, range: IntRange?): Boolean {
+        if (range == null) return true
+        return when (type) {
+            QuestConditionType.BELOW_Y -> level - range.first >= MIN_BAND && level <= range.last
+            QuestConditionType.ABOVE_Y -> range.last - level >= MIN_BAND && level >= range.first
+            else -> true
+        }
     }
 }
