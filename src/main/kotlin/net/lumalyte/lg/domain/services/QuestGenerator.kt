@@ -67,18 +67,16 @@ class QuestGenerator(
     }
 
     /**
-     * REQ-305: one new quest to take the place of `current[index]`. It never repeats the
-     * action and target of any quest in the current set, including the one it replaces.
+     * REQ-305: one new quest to replace a quest of [current]. It never repeats the action and
+     * target of any quest in the current set, including the one it replaces.
      */
     fun replacement(
         targets: List<QuestTarget>,
         current: List<QuestDefinition>,
-        index: Int,
         settings: QuestGenerationSettings,
         history: QuestGenerationHistory = QuestGenerationHistory(),
-        rewardXp: (QuestRewardTier) -> Int
+        rewardXp: (QuestRewardTier) -> Int,
     ): QuestDefinition? {
-        require(index in current.indices) { "No quest at index $index" }
         val (actions, sortedTargets) = pool(targets)
         return generateOne(actions, sortedTargets, current, settings, history, rewardXp)
             ?: deterministicFallback(actions, sortedTargets, current, settings, history, rewardXp)
@@ -310,12 +308,15 @@ class QuestGenerator(
 object QuestYBand {
     const val MIN_BAND = 16
 
+    /** True when [level] is a usable [type] condition for a target living in [range] (null: any height). */
     fun fits(type: QuestConditionType, level: Int, range: IntRange?): Boolean {
-        if (range == null) return true
-        return when (type) {
-            QuestConditionType.BELOW_Y -> level - range.first >= MIN_BAND && level <= range.last
-            QuestConditionType.ABOVE_Y -> range.last - level >= MIN_BAND && level >= range.first
-            else -> true
+        val room = when {
+            range == null -> return true
+            level !in range -> return false
+            type == QuestConditionType.BELOW_Y -> level - range.first
+            type == QuestConditionType.ABOVE_Y -> range.last - level
+            else -> MIN_BAND
         }
+        return room >= MIN_BAND
     }
 }

@@ -18,12 +18,12 @@ import java.time.ZoneOffset
 import java.time.temporal.TemporalAdjusters
 import kotlin.random.Random
 
-class WeeklyQuestCoordinator(
+internal class WeeklyQuestCoordinator(
     private val questService: QuestService,
     private val configService: ProgressionConfigService,
     private val targetCatalog: QuestTargetCatalog,
     private val onNewQuestSet: () -> Unit = {}
-) {
+) : WeeklyQuestEditor {
     private val logger = LoggerFactory.getLogger(WeeklyQuestCoordinator::class.java)
     private var task: BukkitTask? = null
 
@@ -84,74 +84,73 @@ class WeeklyQuestCoordinator(
         onNewQuestSet()
     }
 
-    /** REQ-305: what replacing quest [number] (1-based) of the active week would put in its place. */
-    data class QuestReplacement(
-        val weekId: String,
-        val index: Int,
-        val old: QuestDefinition,
-        val new: QuestDefinition,
-        val guildsWithProgress: Int,
-        val guildsCompleted: Int,
-    )
-
-    sealed interface ReplacementPlan {
-        data object NoActiveWeek : ReplacementPlan
-        data class NoSuchQuest(val count: Int) : ReplacementPlan
-        data object NothingFits : ReplacementPlan
-        data class Ready(val replacement: QuestReplacement) : ReplacementPlan
-    }
-
-    fun activeQuests(): WeeklyQuestSet? = questService.activeQuestSet()
+    override fun activeQuests(): WeeklyQuestSet? = questService.activeQuestSet()
 
     /**
      * The replacement is seeded by the week, slot and current quest, so a preview and its
      * confirmation produce the same quest; replacing again gives a different one.
      */
-    fun planReplacement(number: Int): ReplacementPlan {
-        val active = questService.activeQuestSet() ?: return ReplacementPlan.NoActiveWeek
-        val index = number - 1
-        val old = active.quests.getOrNull(index) ?: return ReplacementPlan.NoSuchQuest(active.quests.size)
-        val config = configService.getProgressionConfig().quests
-        val history = QuestGenerationHistory(
-            questService.recentQuestSets(
-                maxOf(config.generation.exactRepeatCooldownWeeks, config.generation.actionTargetCooldownWeeks)
-            ).filter { it.weekId != active.weekId }.map { it.quests }
-        )
-        val targets = targetCatalog.discoverTargets().toList()
-        if (targets.isEmpty()) return ReplacementPlan.NothingFits
-        val new = QuestGenerator(QuestGenerationValidator(), Random("${active.weekId}|replace|$index|${old.id}".hashCode()))
-            .replacement(targets, active.quests, index, settings(config), history) { rewardXp(config, it) }
-            ?.let { finish(config, it) }
-            ?: return ReplacementPlan.NothingFits
-        val (progress, completed) = questService.questActivity(active.weekId, old.id)
-        return ReplacementPlan.Ready(QuestReplacement(active.weekId, index, old, new, progress, completed))
+    override fun planReplacement(number: Int): ReplacementPlan {
+        val active = questService.activeQuestSet()
+        val old = active?.quests?.getOrNull(number - 1)
+        return when {
+            active == null -> ReplacementPlan.NoActiveWeek
+            old == null -> ReplacementPlan.NoSuchQuest(active.quests.size)
+            else -> replacementFor(active, number - 1, old)
+                ?.let { ReplacementPlan.Ready(it) }
+                ?: ReplacementPlan.NothingFits
+        }
     }
 
-    fun applyReplacement(plan: QuestReplacement): Boolean =
+    override fun applyReplacement(plan: QuestReplacement): Boolean =
         questService.replaceActiveQuest(plan.weekId, plan.index, plan.old.id, plan.new)
 
-    private fun settings(config: QuestSystemConfig) = QuestGenerationSettings(
-        conditionChancePercent = config.generation.conditionChancePercent,
-        secondConditionChancePercent = config.generation.secondConditionChancePercent,
-        maxConditions = config.generation.maxConditions,
-        exactRepeatCooldownWeeks = config.generation.exactRepeatCooldownWeeks,
-        actionTargetCooldownWeeks = config.generation.actionTargetCooldownWeeks,
-        axisCenters = config.generation.axisCenters,
-        axisWidths = config.generation.axisWidths,
-        yLevels = config.generation.yLevels
-    )
-
-    private fun rewardXp(config: QuestSystemConfig, tier: QuestRewardTier): Int = when (tier) {
-        QuestRewardTier.COMMON -> config.rewardXp.common
-        QuestRewardTier.CHALLENGING -> config.rewardXp.challenging
-        QuestRewardTier.HEADLINE -> config.rewardXp.headline
-        QuestRewardTier.CONDITIONED -> config.rewardXp.conditioned
+    private fun replacementFor(active: WeeklyQuestSet, index: Int, old: QuestDefinition): QuestReplacement? {
+        val config = configService.getProgressionConfig().quests
+        val cooldown = maxOf(
+            config.generation.exactRepeatCooldownWeeks,
+            config.generation.actionTargetCooldownWeeks,
+        )
+        val history = QuestGenerationHistory(
+            questService.recentQuestSets(cooldown)
+                .filter { it.weekId != active.weekId }
+                .map { it.quests },
+        )
+        val targets = targetCatalog.discoverTargets().toList()
+        val seed = Random("${active.weekId}|replace|$index|${old.id}".hashCode())
+        val new = targets.takeIf { it.isNotEmpty() }
+            ?.let { QuestGenerator(QuestGenerationValidator(), seed) }
+            ?.replacement(targets, active.quests, settings(config), history) { rewardXp(config, it) }
+            ?.let { finish(config, it) }
+            ?: return null
+        val (progress, completed) = questService.questActivity(active.weekId, old.id)
+        return QuestReplacement(active.weekId, index, old, new, progress, completed)
     }
 
-    private fun finish(config: QuestSystemConfig, quest: QuestDefinition) = quest.copy(
-        leaderboard = true,
-        leaderboardPayouts = if (config.leaderboardWinnerXp > 0) mapOf(1 to config.leaderboardWinnerXp) else emptyMap()
-    )
+    private fun settings(config: QuestSystemConfig): QuestGenerationSettings =
+        QuestGenerationSettings(
+            conditionChancePercent = config.generation.conditionChancePercent,
+            secondConditionChancePercent = config.generation.secondConditionChancePercent,
+            maxConditions = config.generation.maxConditions,
+            exactRepeatCooldownWeeks = config.generation.exactRepeatCooldownWeeks,
+            actionTargetCooldownWeeks = config.generation.actionTargetCooldownWeeks,
+            axisCenters = config.generation.axisCenters,
+            axisWidths = config.generation.axisWidths,
+            yLevels = config.generation.yLevels,
+        )
+
+    private fun rewardXp(config: QuestSystemConfig, tier: QuestRewardTier): Int =
+        when (tier) {
+            QuestRewardTier.COMMON -> config.rewardXp.common
+            QuestRewardTier.CHALLENGING -> config.rewardXp.challenging
+            QuestRewardTier.HEADLINE -> config.rewardXp.headline
+            QuestRewardTier.CONDITIONED -> config.rewardXp.conditioned
+        }
+
+    private fun finish(config: QuestSystemConfig, quest: QuestDefinition): QuestDefinition {
+        val payouts = if (config.leaderboardWinnerXp > 0) mapOf(1 to config.leaderboardWinnerXp) else emptyMap()
+        return quest.copy(leaderboard = true, leaderboardPayouts = payouts)
+    }
 
     private fun periodBounds(now: Instant, config: QuestSystemConfig): PeriodBounds {
         val utcNow = now.atZone(ZoneOffset.UTC)

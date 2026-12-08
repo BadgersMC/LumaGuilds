@@ -83,8 +83,7 @@ class LumaGuildsCommand(
 
     // REQ-305: replace an impossible weekly quest.
     private val questStaff by lazy {
-        val coordinator = getKoin().get<net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator>()
-        QuestStaffCommand(coordinator::activeQuests, coordinator::planReplacement, coordinator::applyReplacement, lang)
+        QuestStaffCommand(getKoin().get<net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator>(), lang)
     }
 
     private val sounds by lazy {

@@ -238,8 +238,8 @@ class QuestGeneratorTest {
         val settings = QuestGenerationSettings(conditionChancePercent = 0)
         val week = QuestGenerator(QuestGenerationValidator(), Random(1)).generate(targets, 3, settings, rewardXp = rewardXp)
 
-        val first = QuestGenerator(QuestGenerationValidator(), Random(7)).replacement(targets, week, 0, settings, rewardXp = rewardXp)!!
-        val again = QuestGenerator(QuestGenerationValidator(), Random(7)).replacement(targets, week, 0, settings, rewardXp = rewardXp)!!
+        val first = QuestGenerator(QuestGenerationValidator(), Random(7)).replacement(targets, week, settings, rewardXp = rewardXp)!!
+        val again = QuestGenerator(QuestGenerationValidator(), Random(7)).replacement(targets, week, settings, rewardXp = rewardXp)!!
 
         assertEquals(first, again)
         assertTrue(week.none { it.actionTargetFingerprint() == first.actionTargetFingerprint() })
@@ -254,7 +254,7 @@ class QuestGeneratorTest {
         assertEquals(
             null,
             QuestGenerator(QuestGenerationValidator(), Random(2))
-                .replacement(listOf(only), week, 0, QuestGenerationSettings(conditionChancePercent = 0), rewardXp = rewardXp)
+                .replacement(listOf(only), week, QuestGenerationSettings(conditionChancePercent = 0), rewardXp = rewardXp)
         )
     }
 
