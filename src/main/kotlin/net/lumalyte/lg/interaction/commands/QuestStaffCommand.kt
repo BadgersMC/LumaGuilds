@@ -45,7 +45,7 @@ internal class QuestStaffCommand(
         when (args.getOrNull(1)?.lowercase()) {
             "list" -> list(sender)
             "replace" -> replace(sender, args.getOrNull(2)?.toIntOrNull(), isConfirm(args.getOrNull(3)))
-            else -> sender.sendMessage(lang.msg(USAGE))
+            else -> sender.sendMessage(lang.msg("admin.quests.usage"))
         }
     }
 
@@ -54,7 +54,7 @@ internal class QuestStaffCommand(
     private fun list(sender: CommandSender) {
         val week = quests.activeQuests()
         if (week == null) {
-            sender.sendMessage(lang.msg(NO_ACTIVE_WEEK))
+            sender.sendMessage(lang.msg("admin.quests.no_active_week"))
             return
         }
         sender.sendMessage(lang.msg("admin.quests.list_header", "week" to week.weekId, "count" to week.quests.size))
@@ -66,7 +66,7 @@ internal class QuestStaffCommand(
     private fun replace(sender: CommandSender, number: Int?, confirm: Boolean) {
         val plan = number?.let { planOrNull(sender, it) }
         when {
-            number == null -> sender.sendMessage(lang.msg(USAGE))
+            number == null -> sender.sendMessage(lang.msg("admin.quests.usage"))
             plan == null -> Unit
             plan is ReplacementPlan.Ready && confirm -> apply(sender, number, plan.replacement)
             plan is ReplacementPlan.Ready -> preview(sender, number, plan.replacement)
@@ -78,7 +78,7 @@ internal class QuestStaffCommand(
         runCatching { quests.planReplacement(number) }
             .onFailure {
                 log.failure("Could not plan a replacement for weekly quest $number", it)
-                sender.sendMessage(lang.msg(FAILED))
+                sender.sendMessage(lang.msg("admin.quests.failed"))
             }
             .getOrNull()
 
@@ -87,7 +87,7 @@ internal class QuestStaffCommand(
             is ReplacementPlan.NoSuchQuest ->
                 lang.msg("admin.quests.no_such_quest", "number" to number, "count" to plan.count)
             ReplacementPlan.NothingFits -> lang.msg("admin.quests.nothing_fits")
-            else -> lang.msg(NO_ACTIVE_WEEK)
+            else -> lang.msg("admin.quests.no_active_week")
         }
         sender.sendMessage(message)
     }
@@ -116,7 +116,7 @@ internal class QuestStaffCommand(
         val applied = runCatching { quests.applyReplacement(replacement) }
             .onFailure { log.failure("Could not replace weekly quest $number", it) }
         when {
-            applied.isFailure -> sender.sendMessage(lang.msg(FAILED))
+            applied.isFailure -> sender.sendMessage(lang.msg("admin.quests.failed"))
             applied.getOrDefault(false) -> {
                 val new = describe(replacement.new)
                 log.audit(
@@ -132,8 +132,5 @@ internal class QuestStaffCommand(
     companion object {
         const val PERMISSION = "lumaguilds.admin.quests"
         val SUBCOMMANDS = listOf("list", "replace")
-        private const val USAGE = "admin.quests.usage"
-        private const val NO_ACTIVE_WEEK = "admin.quests.no_active_week"
-        private const val FAILED = "admin.quests.failed"
     }
 }
