@@ -828,6 +828,10 @@ Design, decisions and evidence: [the prestige advancements plan](plans/2026-11-0
 The catalog-backed Chronicle and durable guild goal follow CHR-001 through
 CHR-005 in [the Chronicle specification](plans/2026-10-16-guild-chronicle.md).
 
+### REQ-ALLY-HOME-LEGACY-1
+
+**Event-driven.** WHEN the server first upgrades to schema 53 THEN THE SYSTEM SHALL permanently unlock Allied Waypoints for each live guild with a saved ally home and no prior ownership of the reward. The migration SHALL preserve paid rewards, prestige, and the guild's access rules.
+
 ## Guild history layout
 
 ### REQ-238

@@ -12,6 +12,7 @@ class RewardOwnership(
     activeOutpostsByPrestige: Map<Int, String> = emptyMap(),
     /** Runtime projection only: unresolved historical home ownership must not be billed. */
     val homeOutpostAuditPending: Boolean = false,
+    /** A saved ally home received the one-time legacy unlock independently of prestige. */
     val legacyAllyHomes: Boolean = false,
 ) {
     val currentRun: Set<String> = Collections.unmodifiableSet(currentRun.toSet())
