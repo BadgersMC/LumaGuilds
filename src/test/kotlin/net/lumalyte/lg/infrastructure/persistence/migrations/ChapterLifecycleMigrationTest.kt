@@ -205,6 +205,43 @@ class ChapterLifecycleMigrationTest {
         assertEquals(LegacyAllyHomeRewardSchema.VERSION, databaseVersion())
     }
 
+    @Test
+    fun upstream53KeepsLegacyGrantsWhenForkTablesAreIntroduced() {
+        val migrations = SQLiteMigrations(plugin, connection, claimsEnabled = false)
+        migrations.migrate()
+        val guild = "00000000-0000-0000-0000-000000000053"
+        connection.createStatement().use { sql ->
+            // Upstream v53 has outposts, home access, vault capacity and the legacy grant.
+            // Prestige tombstones and the additional ally-home tables first arrive with the fork.
+            sql.execute("INSERT INTO guilds (id, name) VALUES ('$guild', 'Legacy')")
+            sql.execute("INSERT INTO guild_legacy_ally_home_rewards VALUES ('$guild')")
+            sql.execute("INSERT INTO guild_vault_capacity_unlocks VALUES ('$guild', 45)")
+            sql.execute("DROP TABLE guild_prestige_tombstones")
+            sql.execute("DROP TABLE ally_home_second_homes")
+            sql.execute("DROP TABLE ally_home_visitor_ranks")
+            sql.execute("DROP TABLE ally_home_blocked_players")
+            sql.execute("DROP TABLE ally_home_outbound_ranks")
+            sql.execute("PRAGMA user_version = 53")
+        }
+
+        repeat(2) {
+            migrations.migrate()
+            assertEquals(55, databaseVersion())
+            assertTrue(tableExists(PrestigeTombstoneSchema.TABLE))
+            assertTrue(tableExists(AllyHomeAccessSchema.SECOND_HOMES))
+            connection.createStatement().use { sql ->
+                sql.executeQuery(
+                    "SELECT v.capacity_slots FROM guild_vault_capacity_unlocks v " +
+                        "JOIN guild_legacy_ally_home_rewards r ON r.guild_id = v.guild_id WHERE v.guild_id = '$guild'"
+                ).use { rows ->
+                    assertTrue(rows.next())
+                    assertEquals(45, rows.getInt(1))
+                    assertFalse(rows.next())
+                }
+            }
+        }
+    }
+
     private fun tableExists(table: String): Boolean = connection.prepareStatement(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
     ).use { statement ->
