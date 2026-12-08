@@ -71,6 +71,12 @@ internal class LumaGuildsCompletions(
                 3 -> if (args[1].equals("pedestal", true)) listOf("<number>") else emptyList()
                 else -> emptyList()
             }
+            "quests", "quest" -> when (index) {
+                1 -> QuestStaffCommand.SUBCOMMANDS
+                2 -> if (args[1].equals("replace", true)) listOf("<number>") else emptyList()
+                3 -> if (args[1].equals("replace", true)) listOf("confirm") else emptyList()
+                else -> emptyList()
+            }
             else -> emptyList()
         }
     }
@@ -126,6 +132,7 @@ internal class LumaGuildsCompletions(
             "prestige" to PrestigeStaffCommand.PERMISSION,
             "sounds" to GuildSoundsCommand.PERMISSION,
             "hall" to HallStaffCommand.PERMISSION,
+            "quests" to QuestStaffCommand.PERMISSION,
             "help" to null,
         )
 

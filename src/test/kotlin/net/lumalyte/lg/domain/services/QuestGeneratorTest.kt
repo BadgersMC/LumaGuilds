@@ -226,6 +226,38 @@ class QuestGeneratorTest {
         assertTrue(QuestYBand.fits(QuestConditionType.BELOW_Y, 0, null))
     }
 
+    @Test
+    fun `a replacement never repeats a quest already in the week, and is the same for the same seed`() {
+        // REQ-305
+        val targets = listOf(
+            target("minecraft:block/snow_block", QuestAction.MINE_BLOCKS, 100, 1_000),
+            target("minecraft:entity/zombie", QuestAction.KILL_MOBS, 25, 500),
+            target("minecraft:block/wheat", QuestAction.HARVEST_CROPS, 250, 5_000),
+            target("minecraft:block/stone", QuestAction.MINE_BLOCKS, 1_000, 25_000),
+        )
+        val settings = QuestGenerationSettings(conditionChancePercent = 0)
+        val week = QuestGenerator(QuestGenerationValidator(), Random(1)).generate(targets, 3, settings, rewardXp = rewardXp)
+
+        val first = QuestGenerator(QuestGenerationValidator(), Random(7)).replacement(targets, week, 0, settings, rewardXp = rewardXp)!!
+        val again = QuestGenerator(QuestGenerationValidator(), Random(7)).replacement(targets, week, 0, settings, rewardXp = rewardXp)!!
+
+        assertEquals(first, again)
+        assertTrue(week.none { it.actionTargetFingerprint() == first.actionTargetFingerprint() })
+    }
+
+    @Test
+    fun `a replacement is null when nothing else fits`() {
+        val only = target("minecraft:block/stone", QuestAction.MINE_BLOCKS, 1_000, 25_000)
+        val week = QuestGenerator(QuestGenerationValidator(), Random(1))
+            .generate(listOf(only), 1, QuestGenerationSettings(conditionChancePercent = 0), rewardXp = rewardXp)
+
+        assertEquals(
+            null,
+            QuestGenerator(QuestGenerationValidator(), Random(2))
+                .replacement(listOf(only), week, 0, QuestGenerationSettings(conditionChancePercent = 0), rewardXp = rewardXp)
+        )
+    }
+
     private fun target(
         id: String,
         action: QuestAction,

@@ -199,6 +199,26 @@ class QuestService(
     /** A reset must not discard the remaining bounded recovery backlog. */
     fun hasPendingBankContributionRecovery(): Boolean = repository.pendingBankContributions(1).isNotEmpty()
 
+    /** REQ-305: how many guilds worked on a quest this week, and how many finished it. */
+    fun questActivity(weekId: String, questId: String): Pair<Int, Int> {
+        val rows = repository.getQuestLeaderboard(weekId, questId, Int.MAX_VALUE).filter { it.currentCount > 0 }
+        return rows.size to rows.count { it.completedAt != null }
+    }
+
+    /**
+     * REQ-305: swap one quest of the active week in place. Refused (false) when the active week
+     * or the quest in that slot is no longer the one the staff member previewed. Progress on the
+     * old quest stays stored but no longer counts; rewards already claimed for it are kept.
+     */
+    fun replaceActiveQuest(weekId: String, index: Int, expectedQuestId: String, replacement: QuestDefinition): Boolean {
+        val active = repository.getActiveQuestSet() ?: return false
+        if (active.weekId != weekId || active.quests.getOrNull(index)?.id != expectedQuestId) return false
+        if (active.quests.any { it.id == replacement.id }) return false
+        val quests = active.quests.toMutableList().also { it[index] = replacement }
+        repository.saveActiveQuestSet(active.copy(quests = quests))
+        return true
+    }
+
     fun resetWeeklyQuests(nextQuestSet: WeeklyQuestSet) {
         // Read generation first: edits during either snapshot read must invalidate the fence.
         val revision = repository.currentBankQuestRevision()

@@ -1057,3 +1057,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-304
 **Ubiquitous.** THE SYSTEM SHALL give a generated weekly quest an above-Y or below-Y condition only when the target's natural height band is known and the condition leaves at least 16 blocks of that band to work in without covering the whole band; mining targets with no known band (for example obsidian) and the Ender Dragon SHALL get no Y condition, and mobs that live at any height SHALL keep every Y level. A snow block quest SHALL never ask for blocks below Y=0.
+
+### REQ-305
+**Event-driven.** WHEN a staff member with `lumaguilds.admin.quests` runs `/lumaguilds quests replace <n>` THE SYSTEM SHALL show quest n of the active week, the quest that would replace it (never one whose action and target is already in the week) and how many guilds have progress on or finished the old quest, without changing anything; WHEN they repeat it with `confirm` THE SYSTEM SHALL put that quest in the same slot, keep every other quest, its progress and already-claimed rewards, log who did it, and refuse the change if the week or that slot changed since the preview. `/lumaguilds quests list` SHALL number the active quests.
