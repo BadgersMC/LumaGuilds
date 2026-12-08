@@ -58,12 +58,8 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
                             action = QuestAction.MINE_BLOCKS,
                             rarity = rarity,
                             provenance = BlockProvenancePolicy.NATURAL_ONLY,
-                            conditions = if (yRange == null) {
-                                defaultConditionsFor(QuestAction.MINE_BLOCKS) - Y_CONDITIONS
-                            } else {
-                                defaultConditionsFor(QuestAction.MINE_BLOCKS)
-                            },
-                            naturalYRange = yRange
+                            conditions = conditionsWithY(QuestAction.MINE_BLOCKS, allowY = yRange != null),
+                            naturalYRange = yRange,
                         )
                     }
                     if (material.isItem && QuestTargetPool.isPlaceTarget(material.name)) {
@@ -90,12 +86,8 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
                     id = entityId(type),
                     action = QuestAction.KILL_MOBS,
                     rarity = rarity,
-                    conditions = if (QuestTargetPool.mobAllowsY(type.name)) {
-                        defaultConditionsFor(QuestAction.KILL_MOBS)
-                    } else {
-                        defaultConditionsFor(QuestAction.KILL_MOBS) - Y_CONDITIONS
-                    },
-                    naturalYRange = QuestTargetPool.mobYRange(type.name)
+                    conditions = conditionsWithY(QuestAction.KILL_MOBS, allowY = QuestTargetPool.mobAllowsY(type.name)),
+                    naturalYRange = QuestTargetPool.mobYRange(type.name),
                 )
             }
 
@@ -162,7 +154,7 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
         provenance: BlockProvenancePolicy = BlockProvenancePolicy.ANY,
         conditions: Set<QuestConditionType> = defaultConditionsFor(action),
         naturalDimensions: Set<String> = emptySet(),
-        naturalYRange: IntRange? = null
+        naturalYRange: IntRange? = null,
     ): QuestTarget {
         val range = QuestAmountPolicy.range(action, rarity)
         return QuestTarget(
@@ -229,6 +221,10 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
             QuestConditionType.IN_DIMENSION,
             QuestConditionType.WITHOUT_ELYTRA
         )
+
+        /** REQ-304: the action's default conditions, without Y conditions when [allowY] is false. */
+        internal fun conditionsWithY(action: QuestAction, allowY: Boolean): Set<QuestConditionType> =
+            if (allowY) defaultConditionsFor(action) else defaultConditionsFor(action) - Y_CONDITIONS
 
         internal fun defaultConditionsFor(action: QuestAction): Set<QuestConditionType> = when (action) {
             QuestAction.KILL_PLAYERS -> PLAYER_CONDITIONS

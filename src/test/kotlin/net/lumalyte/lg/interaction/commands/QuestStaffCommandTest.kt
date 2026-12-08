@@ -9,8 +9,9 @@ import net.lumalyte.lg.domain.entities.QuestRewardTier
 import net.lumalyte.lg.domain.entities.QuestTarget
 import net.lumalyte.lg.domain.entities.WeeklyQuestSet
 import net.lumalyte.lg.domain.values.QuestAction
-import net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator.QuestReplacement
-import net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator.ReplacementPlan
+import net.lumalyte.lg.infrastructure.services.QuestReplacement
+import net.lumalyte.lg.infrastructure.services.ReplacementPlan
+import net.lumalyte.lg.infrastructure.services.WeeklyQuestEditor
 import org.bukkit.command.CommandSender
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -18,12 +19,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** REQ-305: staff preview, then confirm, replacing one weekly quest. */
-class QuestStaffCommandTest {
+internal class QuestStaffCommandTest {
     private val keys = mutableListOf<String>()
     private val lang = mockk<LangService>().also {
         every { it.msg(any()) } answers { keys += firstArg<String>(); Component.text("x") }
         every { it.msg(any(), *anyVararg()) } answers { keys += firstArg<String>(); Component.text("x") }
     }
+
     private fun quest(id: String, target: String) = QuestDefinition(
         id = id,
         action = QuestAction.MINE_BLOCKS,
@@ -31,29 +33,40 @@ class QuestStaffCommandTest {
         targetCount = 650,
         tier = QuestRewardTier.CONDITIONED,
     )
+
     private val snow = quest("old", "snow_block")
     private val stone = quest("new", "stone")
     private val week = WeeklyQuestSet("2026-12-07", Instant.EPOCH, Instant.EPOCH.plusSeconds(604_800), listOf(snow))
     private val applied = mutableListOf<QuestReplacement>()
     private var applyResult = true
     private val audits = mutableListOf<String>()
-    private val command = QuestStaffCommand(
-        active = { week },
-        plan = { number ->
-            if (number == 1) ReplacementPlan.Ready(QuestReplacement(week.weekId, 0, snow, stone, 3, 0))
-            else ReplacementPlan.NoSuchQuest(1)
-        },
-        apply = { applied += it; applyResult },
-        lang = lang,
-        describe = { it.target.value },
-        audit = { audits += it },
-        failure = { _, _ -> },
-    )
+
+    private val editor = object : WeeklyQuestEditor {
+        override fun activeQuests() = week
+        override fun planReplacement(number: Int): ReplacementPlan =
+            if (number == 1) {
+                ReplacementPlan.Ready(QuestReplacement(week.weekId, 0, snow, stone, 3, 0))
+            } else {
+                ReplacementPlan.NoSuchQuest(1)
+            }
+        override fun applyReplacement(plan: QuestReplacement): Boolean {
+            applied += plan
+            return applyResult
+        }
+    }
+    private val log = object : QuestStaffLog {
+        override fun audit(message: String) {
+            audits += message
+        }
+        override fun failure(message: String, error: Throwable) = Unit
+    }
+    private val command = QuestStaffCommand(editor, lang, describe = { it.target.value }, log = log)
     private val staff = mockk<CommandSender>(relaxed = true).also {
         every { it.hasPermission(QuestStaffCommand.PERMISSION) } returns true
         every { it.name } returns "Fain"
     }
-    private fun run(vararg args: String) = command.execute(staff, arrayOf("quests", *args))
+
+    private fun run(vararg args: String) = command.execute(staff, (listOf("quests") + args).toTypedArray())
 
     @Test
     fun `needs the permission`() {
