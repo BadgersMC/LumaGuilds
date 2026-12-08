@@ -168,6 +168,64 @@ class QuestGeneratorTest {
         assertEquals(QuestConditionType.IN_DIMENSION, generated.conditions.single().type)
         assertEquals("NETHER", generated.conditions.single().value)
     }
+    @Test
+    fun `Y conditions stay inside the target's natural band`() {
+        // REQ-304: a snow block quest once asked for 650 snow blocks below Y=0.
+        val snow = target(
+            "minecraft:block/snow_block",
+            QuestAction.MINE_BLOCKS,
+            100,
+            1_000,
+            conditions = setOf(QuestConditionType.ABOVE_Y, QuestConditionType.BELOW_Y)
+        ).copy(naturalYRange = 80..256)
+
+        val conditions = (1..200).flatMap { seed ->
+            QuestGenerator(QuestGenerationValidator(), Random(seed))
+                .generate(
+                    listOf(snow),
+                    1,
+                    QuestGenerationSettings(conditionChancePercent = 100, secondConditionChancePercent = 0),
+                    rewardXp = rewardXp
+                )
+                .single()
+                .conditions
+        }
+
+        val below = conditions.filter { it.type == QuestConditionType.BELOW_Y }.map { it.value!!.toInt() }.toSet()
+        val above = conditions.filter { it.type == QuestConditionType.ABOVE_Y }.map { it.value!!.toInt() }.toSet()
+        assertTrue(below.isNotEmpty() && below.all { it >= 96 }, "below levels: $below")
+        assertTrue(above.isNotEmpty() && above.all { it in 80..240 }, "above levels: $above")
+    }
+
+    @Test
+    fun `a Y condition outside the natural band is rejected`() {
+        val deepslate = target(
+            "minecraft:block/deepslate",
+            QuestAction.MINE_BLOCKS,
+            100,
+            1_000,
+            conditions = setOf(QuestConditionType.ABOVE_Y)
+        ).copy(naturalYRange = -64..8)
+        val quest = QuestDefinition(
+            id = "q",
+            action = QuestAction.MINE_BLOCKS,
+            target = deepslate,
+            targetCount = 500,
+            tier = QuestRewardTier.CONDITIONED,
+            conditions = listOf(net.lumalyte.lg.domain.entities.QuestCondition(QuestConditionType.ABOVE_Y, "64"))
+        )
+
+        assertTrue(
+            QuestValidationFailure.TARGET_LOCATION_INCOMPATIBLE in QuestGenerationValidator().validate(quest).failures
+        )
+    }
+
+    @Test
+    fun `no Y level fits a band that is too narrow, so no Y condition is rolled`() {
+        assertTrue(listOf(-32, 0, 32, 64, 96, 128).none { QuestYBand.fits(QuestConditionType.BELOW_Y, it, 0..15) })
+        assertTrue(QuestYBand.fits(QuestConditionType.BELOW_Y, 0, null))
+    }
+
     private fun target(
         id: String,
         action: QuestAction,
