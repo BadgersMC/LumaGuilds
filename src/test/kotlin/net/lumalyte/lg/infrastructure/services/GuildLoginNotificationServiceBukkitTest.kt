@@ -10,6 +10,7 @@ import org.bukkit.Location
 import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
+import org.bukkit.metadata.MetadataValue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -77,6 +78,16 @@ class GuildLoginNotificationServiceBukkitTest {
         verify(exactly = 0) {
             toastSender.show(match { it === joiner || it === optedOut || it === offline }, any(), any(), any(), any(), any())
         }
+    }
+
+    @Test
+    fun `hidden member joining sends neither toast nor fallback`() {
+        val hidden = mockk<MetadataValue>()
+        every { hidden.asBoolean() } returns true
+        every { joiner.getMetadata("enthusiastaff:hidden_presence") } returns listOf(hidden)
+        service().onPlayerJoin(joinerId)
+        verify(exactly = 0) { toastSender.show(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { recipient.sendActionBar(any<Component>()) }
     }
 
     @Test
@@ -169,5 +180,6 @@ class GuildLoginNotificationServiceBukkitTest {
             every { uniqueId } returns id
             every { this@mockk.name } returns name
             every { isOnline } returns online
+            every { getMetadata(any()) } returns emptyList()
         }
 }

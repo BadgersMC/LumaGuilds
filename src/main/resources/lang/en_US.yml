@@ -3376,7 +3376,6 @@ menu:
       member:
         lore:
           joined: '<gray>Joined: <white><joined>'
-          last_seen: '<gray>Last seen: <white><last_seen>'
           online: '<green>Currently Online'
           rank: '<gray>Rank: <white><rank>'
         name: '<white><player>'
@@ -7883,11 +7882,7 @@ guild_page:
     name: '<white><player>'
     rank: '<gray>Rank: <rank>'
     online: '<green>Online'
-    last_seen:
-      minutes: '<gray>Last seen: <white><amount>m ago'
-      hours: '<gray>Last seen: <white><amount>h ago'
-      days: '<gray>Last seen: <white><amount>d ago'
-      unknown: '<gray>Last seen: <white>unknown'
+    offline: '<gray>Offline'
     joined: '<gray>Joined: <white><date>'
     contribution: '<gray>Bank contribution: <gold>$<amount>'
     open: '<yellow>Click to open their page'

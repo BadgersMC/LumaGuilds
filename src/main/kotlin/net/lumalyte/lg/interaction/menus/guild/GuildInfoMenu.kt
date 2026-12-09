@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import io.papermc.paper.datacomponent.DataComponentTypes
@@ -23,7 +24,6 @@ import net.lumalyte.lg.domain.entities.VaultStatus
 import net.lumalyte.lg.domain.values.GuildCardFact
 import net.lumalyte.lg.domain.values.GuildCardFacts
 import net.lumalyte.lg.domain.values.GuildRoster
-import net.lumalyte.lg.domain.values.LastSeen
 import net.lumalyte.lg.domain.values.PrestigeNumeral
 import net.lumalyte.lg.domain.values.RosterEntry
 import net.lumalyte.lg.domain.values.RosterSort
@@ -105,7 +105,7 @@ class GuildInfoMenu(
                 member.playerId,
                 Bukkit.getOfflinePlayer(member.playerId).name ?: lang.raw("menu.guild_info.fallback.unknown_player"),
                 ranks[member.rankId]?.priority ?: Int.MAX_VALUE,
-                Bukkit.getPlayer(member.playerId) != null,
+                GuildPlayerPresence.visible(Bukkit.getPlayer(member.playerId), player),
             )
         }
         val ordered = GuildRoster.order(entries, sort)
@@ -306,16 +306,13 @@ class GuildInfoMenu(
         head.setData(DataComponentTypes.PROFILE, ResolvableProfile.resolvableProfile().uuid(entry.playerId).build())
         head.name(lang.gui("guild_page.roster.name", "player" to entry.name))
             .lore(lang.gui("guild_page.roster.rank", "rank" to RankNameContent.miniMessage(rankName ?: lang.raw("menu.guild_info.fallback.member"))))
-            .lore(if (entry.online) lang.gui("guild_page.roster.online") else lastSeenLine(entry.playerId))
+            .lore(if (entry.online) lang.gui("guild_page.roster.online") else lang.gui("guild_page.roster.offline"))
             .lore(lang.gui("guild_page.roster.joined", "date" to date(member.joinedAt)))
         if (viewerIsMember && contribution != null) head.lore(lang.gui("guild_page.roster.contribution", "amount" to contribution))
         head.lore(lang.gui("guild_page.roster.open"))
         return GuiItem(head) { menuNavigator.openMenu(GuildMemberPageMenu(menuNavigator, player, guild, entry.playerId)) }
     }
 
-    private fun lastSeenLine(playerId: UUID): Component {
-        return GuildPageText.lastSeen(lang, LastSeen.of(System.currentTimeMillis(), Bukkit.getOfflinePlayer(playerId).lastSeen))
-    }
 
     private fun date(at: Instant): String =
         at.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(lang.raw("menu.guild_info.overview.date_format")))

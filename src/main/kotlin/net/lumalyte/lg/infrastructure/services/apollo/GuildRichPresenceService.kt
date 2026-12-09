@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services.apollo
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import com.lunarclient.apollo.Apollo
 import com.lunarclient.apollo.module.richpresence.RichPresenceModule
 import com.lunarclient.apollo.module.richpresence.ServerRichPresence
@@ -50,7 +51,7 @@ class GuildRichPresenceService(
             val guild = guildService.getGuild(guildId) ?: return
             val members = memberService.getGuildMembers(guildId)
             val onlineMembers = members.count { member ->
-                org.bukkit.Bukkit.getPlayer(member.playerId) != null
+                GuildPlayerPresence.visible(org.bukkit.Bukkit.getPlayer(member.playerId))
             }
 
             // Get server IP from config
