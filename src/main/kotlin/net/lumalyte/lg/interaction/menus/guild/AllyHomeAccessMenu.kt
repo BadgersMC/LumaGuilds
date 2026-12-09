@@ -88,7 +88,7 @@ class AllyHomeAccessMenu(
                 .lore(lang.gui("menu.ally_home_access.ally.configure"))
             pane.addItem(GuiItem(item) { event ->
                 if (event.isRightClick) {
-                    menuNavigator.openMenu(AllyHomeVisitorMenu(menuNavigator, player, guild, allyId, allyName, services))
+                    menuNavigator.openMenu(AllyHomeVisitorMenu(menuNavigator, player, guild, allyId, allyName, services = services))
                     return@GuiItem
                 }
                 if (allyId in allowed) allowed.remove(allyId) else allowed.add(allyId)

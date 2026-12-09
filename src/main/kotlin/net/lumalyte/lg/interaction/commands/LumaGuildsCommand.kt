@@ -37,7 +37,7 @@ import kotlin.io.path.exists
  * Explicit collaborators for [LumaGuildsCommand] (REQ-NEXUS-DI-1..3). Required services are lazy and resolve on
  * first use; optional lookups are typed providers invoked at each use, matching the former optional lookups.
  */
-data class LumaGuildsCommandDependencies(
+internal data class LumaGuildsCommandDependencies(
     val lang: Lazy<LangService>,
     val guildService: Lazy<GuildService>,
     val adminOverrideService: Lazy<AdminOverrideService>,
@@ -65,7 +65,7 @@ data class LumaGuildsCommandDependencies(
 /**
  * Main LumaGuilds command handler for administrative functions
  */
-class LumaGuildsCommand(
+internal class LumaGuildsCommand(
     private val dependencies: LumaGuildsCommandDependencies,
     private val xpWorker: (Runnable) -> Unit = { task ->
         Bukkit.getScheduler().runTaskAsynchronously(JavaPlugin.getPlugin(LumaGuilds::class.java), task)
