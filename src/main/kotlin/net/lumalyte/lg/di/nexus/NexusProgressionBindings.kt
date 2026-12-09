@@ -259,6 +259,9 @@ internal fun NexusContext.registerProgressionBindings() {
     progressionSingleton<GuildPrestigeAnnouncement> {
         GuildPrestigeAnnouncementBukkit(getBean(), getBean<LangService>())
     }
+    progressionSingleton<net.lumalyte.lg.infrastructure.listeners.PrestigeCreditJoinListener> {
+        net.lumalyte.lg.infrastructure.listeners.PrestigeCreditJoinListener(getBean(), getBean())
+    }
     progressionSingleton<GuildPrestigeService> {
         GuildPrestigeService(
             getBean<RewardOwnershipRepositorySQL>(),
@@ -268,6 +271,20 @@ internal fun NexusContext.registerProgressionBindings() {
             getBean<GuildRewardPurchaseAccess>(),
             getBean<ConfigService>(),
             getBean<GuildPrestigeAnnouncement>(),
+            history = getBean<PrestigeRepository>() as net.lumalyte.lg.application.persistence.PrestigeHistory,
+            notifiers = listOf(
+                getBean<net.lumalyte.lg.application.services.GuildPrestigeStandings>(),
+                net.lumalyte.lg.infrastructure.services.GuildPrestigeEventBukkit(),
+                net.lumalyte.lg.infrastructure.listeners.PrestigeCreditNotifier(getBean()),
+                getBean<net.lumalyte.lg.application.services.PrestigeFanfare>(),
+                prestigeDiscordPost(),
+            ),
+            refreshGuildLevel = { guildId ->
+                getBean<net.lumalyte.lg.application.persistence.GuildRepository>().refreshCachedLevel(guildId)
+            },
+            grantHallTheme = { guildId, theme ->
+                getBean<net.lumalyte.lg.application.services.HallThemeService>().earnFromPrestige(guildId, theme)
+            },
         )
     }
     progressionSingleton<RewardStateRepositorySQL> {
@@ -403,3 +420,26 @@ private inline fun <reified T : Any> NexusContext.progressionSingleton(noinline 
 private fun progressionBeanName(type: KClass<*>): String =
     requireNotNull(type.simpleName) { "Anonymous classes cannot be Nexus beans" }
         .replaceFirstChar { it.lowercase() }
+
+private fun NexusContext.prestigeDiscordPost(): net.lumalyte.lg.application.services.PrestigeDiscordPost {
+    val config = getBean<net.lumalyte.lg.application.services.ConfigService>()
+    val lang = getBean<net.badgersmc.nexus.i18n.LangService>()
+    val guilds = getBean<net.lumalyte.lg.application.services.GuildService>()
+    val catalog = getBean<net.lumalyte.lg.domain.rewards.RewardCatalog>()
+    return net.lumalyte.lg.application.services.PrestigeDiscordPost(
+        settings = { config.loadConfig().progression.prestige.discord },
+        text = {
+            net.lumalyte.lg.application.services.PrestigeDiscordText(
+                title = lang.raw("discord.prestige.title"),
+                actor = lang.raw("discord.prestige.actor"),
+                kept = lang.raw("discord.prestige.kept"),
+                first = lang.raw("discord.prestige.first"),
+                footer = lang.raw("discord.prestige.footer"),
+            )
+        },
+        guildName = { id -> guilds.getGuild(id)?.name },
+        playerName = { id -> org.bukkit.Bukkit.getOfflinePlayer(id).name },
+        rewardName = { id -> catalog.find(id)?.name },
+        send = net.lumalyte.lg.infrastructure.services.DiscordWebhookSender(),
+    )
+}

@@ -81,7 +81,6 @@ internal class GuildListenerRegistration(
         listen(graph.spawnBannerListener)
         listen(net.lumalyte.lg.interaction.listeners.GuildVaultCraftingPreventionListener())
         listen(GuildVaultFuelPreventionListener())
-        listen(graph.bannermanListeners)
 
         val progressionEventListener = graph.progressionEventListener
         // Cancels/joins only its child flush job, then drains pending XP before the context closes.
@@ -135,7 +134,8 @@ internal class GuildListenerRegistration(
     /** The listener is always registered; role sync is a no-op unless discord.guild_roles.enabled. */
     private fun registerDiscord() {
         listen(graph.guildDiscordRoleListener)
-        if (graph.configService.loadConfig().discordGuildRoles.enabled) {
+        val config = graph.configService.loadConfig()
+        if (config.discordGuildRoles.enabled || config.discordPrestigeRoles.enabled) {
             val accountLinks = graph.discordAccountLinkSubscription
             accountLinks.subscribe()
             shutdown.register(ShutdownStage.INTEGRATIONS, "DiscordSRV account-link listener") { accountLinks.unsubscribe() }

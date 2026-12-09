@@ -876,6 +876,7 @@ class MenuFactory(
         return net.lumalyte.lg.interaction.menus.guild.GuildLeaderboardDialogMenu(
             menuNavigator, player, guild,
             services.guildService.value, services.memberService.value, services.questService.value, services.langService.value,
+            prestige = { services.prestigeHistory.value.standings().associate { it.guildId to it.prestige } },
             openRecruitment = { selected ->
                 menuNavigator.openMenu(net.lumalyte.lg.interaction.menus.guild.GuildRecruitmentMenu(
                     menuNavigator, player, services = menuServices, initialGuild = selected.id,

@@ -88,6 +88,7 @@ internal class PaperGuildRuntime(
         val beans = context.foundation.context
         plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener>(), plugin)
         plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.PrestigeDiscordRoleListener>(), plugin)
+        plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.PrestigeCreditJoinListener>(), plugin)
     }
 
     override fun registerCommands(context: ActiveGuildRuntime, shutdown: RuntimeShutdown) {
@@ -106,7 +107,17 @@ internal class PaperGuildRuntime(
         val preview = beans.getBean<net.lumalyte.lg.infrastructure.services.HallPreviewService>()
         shutdown.register(ShutdownStage.INTEGRATIONS, "Hall previews") { preview.stop() }
         plugin.server.pluginManager.registerEvents(preview, plugin)
-        beans.getBean<net.lumalyte.lg.application.services.PrivatePartyRetirement>().run()
+        runCatching { beans.getBean<net.lumalyte.lg.application.services.PrivatePartyRetirement>().run() }
+            .onFailure { logger.log(Level.WARNING, "Could not retire old single-guild parties", it) }
+        if (context.graph.configService.loadConfig().discordPrestigeRoles.enabled) {
+            val roles = beans.getBean<net.lumalyte.lg.application.services.PrestigeDiscordRoleService>()
+            val task = plugin.server.scheduler.runTaskTimer(plugin, Runnable {
+                roles.reconcileAll().whenComplete { _, error ->
+                    if (error != null) logger.log(Level.WARNING, "Prestige Discord reconciliation failed", error)
+                }
+            }, 1L, 30L * 60 * 20)
+            shutdown.register(ShutdownStage.TASKS, "prestige Discord reconciliation") { task.cancel() }
+        }
     }
 
     private fun reconcileRewardAccounts(graph: GuildRuntimeGraph) {

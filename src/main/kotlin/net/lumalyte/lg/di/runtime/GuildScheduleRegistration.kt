@@ -78,11 +78,6 @@ internal class GuildScheduleRegistration(
         shutdown.register(ShutdownStage.INTEGRATIONS, "spawn banner refresh") { spawnBanners.stop() }
 
         val bannermanRenderer = graph.bannermanRenderService
-        net.lumalyte.lg.infrastructure.bukkit.bannerman.BannermanTickTask(
-            plugin,
-            bannermanRenderer,
-            graph.bannermanListeners::trySpawn, // respawn banners despawned for swim/elytra poses
-        ).start()
         bannermanRenderer.sweepOrphans()
         shutdown.register(ShutdownStage.FLUSH, "bannerman displays") { bannermanRenderer.despawnAll() }
     }

@@ -29,6 +29,7 @@ internal class GuildLeaderboardDialogMenu(
     private val lang: LangService,
     private val dialog: GuildDialogPresenter = GuildMenuDialog(),
     private val openRecruitment: ((Guild) -> Unit)? = null,
+    private val prestige: () -> Map<java.util.UUID, Int> = { emptyMap() },
 ) : Menu {
     private var tab = 0
     private var page = 0
@@ -40,7 +41,7 @@ internal class GuildLeaderboardDialogMenu(
             navigator.goBack()
             return
         }
-        val snapshot = GuildLeaderboardSource(guilds, members, quests).snapshot(player, tab, page)
+        val snapshot = GuildLeaderboardSource(guilds, members, quests, prestige).snapshot(player, tab, page)
         val pages = snapshot.pages
         page = snapshot.page
         val cards =
