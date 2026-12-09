@@ -23,6 +23,20 @@ import kotlin.test.assertSame
 class NexusProgressionBindingsTest {
 
     private val expectedNames = setOf(
+        "prestigeMemberCredits",
+        "prestigeStaffService",
+        "prestigeCreditJoinListener",
+        "hallStatueService",
+        "prestigeCreditLedger",
+        "guildPrestigePerks",
+        "guildKillLog",
+        "guildPrestigeStandings",
+        "hallDisplayRepository",
+        "hallPreviewService",
+        "hallThemeService",
+        "prestigeFanfare",
+        "menuLoader",
+        "hallPedestalRepository",
         // Rewards, chronicle and prestige
         "guildAchievementRuntime", "guildActionCoordinator", "rewardCatalog",
         "chronicleGoalRepository", "guildChronicleService", "rewardPurchaseRepositorySQL",
@@ -64,7 +78,7 @@ class NexusProgressionBindingsTest {
         context.registerProgressionBindings()
         val added = context.getBeanNames().toSet() - before
 
-        assertEquals(36, expectedNames.size)
+        assertEquals(50, expectedNames.size)
         assertEquals(expectedNames, added)
     }
 

@@ -49,6 +49,7 @@ import kotlin.test.assertSame
 class NexusWarBindingsTest {
 
     private val expectedNames = setOf(
+        "guildMomentPresenter",
         "warRepository", "warNotificationRepository",
         "guildDisbandAnnouncementService", "warNotificationService", "guildLoginNotificationService",
         "warPaymentService", "warService", "dailyWarCostsService",
@@ -113,7 +114,7 @@ class NexusWarBindingsTest {
         context.registerWarBindings()
         val added = context.getBeanNames().toSet() - before
 
-        assertEquals(8, expectedNames.size)
+        assertEquals(9, expectedNames.size)
         assertEquals(expectedNames, added)
     }
 

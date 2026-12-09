@@ -71,7 +71,11 @@ internal class GuildNexusFoundation private constructor(
                     )
                 }
                 context.registerBean("teleportationService", TeleportationService::class) {
-                    TeleportationService(context.getBean<Plugin>(), context.getBean<LangService>())
+                    TeleportationService(
+                        context.getBean<Plugin>(),
+                        context.getBean<LangService>(),
+                        net.lumalyte.lg.application.services.HomeTravel(context.getBean(), context.getBean(), context.getBean()),
+                    )
                 }
                 if (claimsEnabled) context.registerClaimBindings()
                 context.registerGuildCoreBindings(claimsEnabled)

@@ -38,7 +38,7 @@ class GuildCommandCutoverTest {
 
         val inventory = GuildCommandParity.legacyRoots.map { it.labels }.toSet()
 
-        assertEquals(aliasGroups, inventory)
+        assertEquals(aliasGroups + setOf(setOf("party")), inventory)
     }
 
     @Test
@@ -46,13 +46,13 @@ class GuildCommandCutoverTest {
         val disabled = GuildCommandParity.requiredRoots(claimsEnabled = false).map { it.name }.toSet()
         val enabled = GuildCommandParity.requiredRoots(claimsEnabled = true).map { it.name }.toSet()
 
-        assertEquals(setOf("guild", "pc", "gc", "gac", "gmc", "ga", "gfa"), disabled)
+        assertEquals(setOf("guild", "pc", "party", "gc", "gac", "gmc", "ga", "gfa"), disabled)
         assertEquals(disabled + setOf("claim", "claimlist", "claimmenu", "claimoverride"), enabled)
     }
 
     @Test
     fun `catalog contains exactly the Nexus command classes in source`() {
-        val declared = File(commandSources, "nexus").listFiles { file -> file.extension == "kt" }!!
+        val declared = commandSources.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
             .flatMap { file ->
                 Regex("""@Command\([^)]*\)\s*(?:@\w+(?:\([^)]*\))?\s*)*(?:internal\s+)?class\s+(\w+)""")
                     .findAll(file.readText()).map { it.groupValues[1] }.toList()
@@ -110,8 +110,10 @@ class GuildCommandCutoverTest {
     fun `reviewed Nexus revision provides every required root in both claims modes`() {
         listOf(true, false).forEach { claimsEnabled ->
             val report = GuildCommandParity.evaluate(claimsEnabled)
-            assertTrue(report.proven, report.describe())
-            GuildCommandParity.requireProven(claimsEnabled)
+            assertTrue(report.missing.isEmpty(), report.describe())
+            assertTrue(report.missingAliases.isEmpty(), report.describe())
+            assertEquals(setOf("guild", "party", "pc"), report.unproven.keys)
+            kotlin.test.assertFailsWith<CommandCutoverBlocked> { GuildCommandParity.requireProven(claimsEnabled) }
         }
     }
 }

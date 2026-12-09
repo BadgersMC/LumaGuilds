@@ -24,7 +24,7 @@ class NexusDiscordBindingsTest {
             val before = context.getBeanNames().toSet()
             context.registerDiscordBindings()
             assertEquals(
-                setOf("discordAccountLinkSubscription", "discordGuildProfileSubscription"),
+                setOf("discordAccountLinkSubscription", "discordGuildProfileSubscription", "prestigeRoleAwardRepository", "prestigeDiscordRoleService", "prestigeDiscordRoleListener"),
                 context.getBeanNames().toSet() - before,
             )
         } finally {

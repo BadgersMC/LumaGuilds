@@ -60,6 +60,11 @@ class BedrockWorkerConstructorInjectionTest {
         BedrockGuildEmojiMenu::class,
         BedrockGuildHomeMenu::class,
         BedrockGuildInfoMenu::class,
+        BedrockGuildBanConfirmationMenu::class,
+        BedrockGuildBannedPlayersMenu::class,
+        BedrockGuildDiplomacyHistoryMenu::class,
+        BedrockHallDisplayMenu::class,
+        BedrockPrestigeThemeMenu::class,
         BedrockGuildInviteConfirmationMenu::class,
         BedrockGuildInviteMenu::class,
         BedrockGuildKickConfirmationMenu::class,
@@ -103,8 +108,8 @@ class BedrockWorkerConstructorInjectionTest {
     )
 
     @Test
-    fun `manifest lists all 68 forms plus BedrockFormUtils`() {
-        assertTrue(forms.size == 68, "expected 68 Bedrock forms, got ${forms.size}")
+    fun `manifest lists all 71 forms plus BedrockFormUtils`() {
+        assertTrue(forms.size == 71, "expected 71 Bedrock forms, got ${forms.size}")
         assertTrue(forms.toSet().size == forms.size)
     }
 

@@ -19,7 +19,6 @@ internal object NexusGuildSuggestionKeys {
     const val UNLOCKED_EMOJIS = "guild.unlockedemojis"
     const val ON_OFF = "guild.onoff"
     const val ON_OFF_TOGGLE = "guild.onofftoggle"
-    const val MODES = "guild.modes"
 }
 
 /**
@@ -56,7 +55,6 @@ internal fun nexusGuildSuggestionProviders(
             UNLOCKED_EMOJIS to player(completions::unlockedEmojis),
             ON_OFF to any { GuildCommandCompletions.ON_OFF },
             ON_OFF_TOGGLE to any { GuildCommandCompletions.ON_OFF_TOGGLE },
-            MODES to any { GuildCommandCompletions.GUILD_MODES },
         )
     }
 }

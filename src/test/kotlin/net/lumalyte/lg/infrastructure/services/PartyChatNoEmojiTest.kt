@@ -47,7 +47,7 @@ class PartyChatNoEmojiTest {
         mockkStatic(Bukkit::class) {
             every { Bukkit.getPlayer(sender) } returns player
             every { Bukkit.getPluginManager() } returns mockk { every { isPluginEnabled("PlaceholderAPI") } returns false }
-            assertEquals("[P] Cedar Sender: hello party", chat.formatMessage(sender, "hello party", ChatChannel.PARTY))
+            assertEquals("[Party] [Cedar] Sender » hello party", chat.formatMessage(sender, "hello party", ChatChannel.PARTY))
         }
     }
 }

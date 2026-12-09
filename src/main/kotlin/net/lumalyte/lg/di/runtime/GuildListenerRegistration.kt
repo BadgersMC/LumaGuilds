@@ -73,6 +73,15 @@ internal class GuildListenerRegistration(
             plugin,
             false, // run even if RoseChat/other plugins already cancelled
         )
+        @Suppress("DEPRECATION")
+        server.pluginManager.registerEvent(
+            org.bukkit.event.player.AsyncPlayerChatEvent::class.java,
+            partyChatListener,
+            org.bukkit.event.EventPriority.LOWEST,
+            { _, event -> partyChatListener.onLegacyChat(event as org.bukkit.event.player.AsyncPlayerChatEvent) },
+            plugin,
+            false,
+        )
         plugin.logColored("✓ Party chat auto-routing registered (priority: ${config.party.partyChatListenerPriority})")
 
         listen(graph.bannerSelectionListener)
@@ -99,10 +108,12 @@ internal class GuildListenerRegistration(
         listen(graph.guildDisbandedListener)
 
         listen(graph.guildEmojiGrantListener)
-        val emojiResult = graph.guildEmojiGrantService.reconcileAll()
-        if (!emojiResult.successful) {
-            plugin.logger.warning("Emoji permission reconciliation completed with ${emojiResult.failed} failure(s)")
-        }
+        server.scheduler.runTask(plugin, Runnable {
+            val emojiResult = graph.guildEmojiGrantService.reconcileAll()
+            if (!emojiResult.successful) {
+                plugin.logger.warning("Emoji permission reconciliation completed with ${emojiResult.failed} failure(s)")
+            }
+        })
 
         registerDiscord()
         registerRoseChat()

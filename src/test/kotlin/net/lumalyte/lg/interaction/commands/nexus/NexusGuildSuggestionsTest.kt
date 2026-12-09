@@ -73,6 +73,5 @@ class NexusGuildSuggestionsTest {
         assertEquals(setOf("Alex"), suggest(NexusGuildSuggestionKeys.PLAYERS, player))
         assertEquals(setOf("off"), suggest(NexusGuildSuggestionKeys.ON_OFF, player, "of"))
         assertEquals(setOf("on", "off", "toggle"), suggest(NexusGuildSuggestionKeys.ON_OFF_TOGGLE, player))
-        assertEquals(setOf("peaceful", "hostile"), suggest(NexusGuildSuggestionKeys.MODES, player))
     }
 }

@@ -41,6 +41,7 @@ class NexusVaultBindingsTest {
 
     /** Exact legacy vaultModule() definitions (Modules.kt), keyed by registered contract. */
     private val expectedNames = setOf(
+        "secondVaultRepository", "secondVaultService", "secondVaultListener",
         "guildVaultRepository",
         "vaultTransactionLogger",
         "vaultInventoryManager",
@@ -100,7 +101,7 @@ class NexusVaultBindingsTest {
         context.registerVaultBindings()
         val added = context.getBeanNames().toSet() - before
 
-        assertEquals(8, expectedNames.size)
+        assertEquals(11, expectedNames.size)
         assertEquals(expectedNames, added)
         // Claims graph is optional and owned by NexusClaimsBindings; never registered here.
         assertFalse("getClaimAtPosition" in added)

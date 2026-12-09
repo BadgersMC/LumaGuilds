@@ -42,8 +42,8 @@ class NexusGuildCoreBindingsTest {
         try {
             standalone.registerGuildCoreBindings(claimsEnabled = false)
             withClaims.registerGuildCoreBindings(claimsEnabled = true)
-            assertEquals(32, standalone.getBeanNames().size)
-            assertEquals(33, withClaims.getBeanNames().size)
+            assertEquals(37, standalone.getBeanNames().size)
+            assertEquals(38, withClaims.getBeanNames().size)
             assertTrue("guildRolePermissionResolver" in withClaims.getBeanNames())
         } finally {
             standalone.close()

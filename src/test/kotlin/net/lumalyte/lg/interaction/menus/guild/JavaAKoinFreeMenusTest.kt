@@ -61,7 +61,7 @@ class JavaAKoinFreeMenusTest {
     fun everyPartitionMenuIsKoinFreeAndTakesExplicitMenuServices() {
         stopKoin()
         assertNull(GlobalContext.getOrNull(), "no global Koin may be started for this regression")
-        assertEquals(40, partition.toSet().size, "39 manifest files declare 40 menu classes")
+        assertEquals(39, partition.toSet().size, "retired mode menu is not part of the constructor inventory")
         partition.forEach { type ->
             assertFalse(KoinComponent::class.java.isAssignableFrom(type), "${type.simpleName} must not be a KoinComponent")
             assertTrue(

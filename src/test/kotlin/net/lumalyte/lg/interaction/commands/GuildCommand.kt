@@ -59,11 +59,11 @@ class GuildCommand internal constructor(
 
     @Subcommand("setallyhome")
     @CommandPermission("lumaguilds.guild.sethome")
-    fun onSetAllyHome(player: Player) = handlers.onSetAllyHome(player)
+    fun onSetAllyHome(player: Player, @Optional @co.aikar.commands.annotation.Single slot: String? = null) = handlers.onSetAllyHome(player, slot)
 
     @Subcommand("removeallyhome")
     @CommandPermission("lumaguilds.guild.sethome")
-    fun onRemoveAllyHome(player: Player) = handlers.onRemoveAllyHome(player)
+    fun onRemoveAllyHome(player: Player, @Optional @co.aikar.commands.annotation.Single slot: String? = null) = handlers.onRemoveAllyHome(player, slot)
 
     @Subcommand("allyhome")
     @CommandPermission("lumaguilds.guild.allyhome")
@@ -197,6 +197,16 @@ class GuildCommand internal constructor(
     @CommandPermission("lumaguilds.guild.invites")
     fun onInvites(player: Player) = handlers.onInvites(player)
 
+    @Subcommand("ban")
+    @CommandPermission("lumaguilds.guild.ban")
+    @CommandCompletion("@guildmembers")
+    fun onBan(player: Player, target: String, @Optional @co.aikar.commands.annotation.Single confirm: String?) =
+        handlers.onBan(player, target, confirm)
+
+    @Subcommand("unban")
+    @CommandPermission("lumaguilds.guild.ban")
+    fun onUnban(player: Player, @co.aikar.commands.annotation.Single target: String) = handlers.onUnban(player, target)
+
     @Subcommand("kick")
     @CommandPermission("lumaguilds.guild.kick")
     @CommandCompletion("@guildmembers")
@@ -234,11 +244,11 @@ class GuildCommand internal constructor(
 
     @Subcommand("getvault")
     @CommandPermission("lumaguilds.guild.getvault")
-    fun onVaultGet(player: Player) = handlers.onVaultGet(player)
+    fun onVaultGet(player: Player, @Optional @co.aikar.commands.annotation.Single which: String? = null) = handlers.onVaultGet(player, which)
 
     @Subcommand("vault")
     @CommandPermission("lumaguilds.guild.vault")
-    fun onVault(player: Player) = handlers.onVault(player)
+    fun onVault(player: Player, @Optional @co.aikar.commands.annotation.Single which: String? = null) = handlers.onVault(player, which)
 
 
 

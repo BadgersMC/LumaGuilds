@@ -296,7 +296,7 @@ class MenuTitleBuilderTest {
     // REQ-232: titles fit the title bar.
     @Test
     fun `long guild names are shortened to fit the title bar`() {
-        val built = MenuTitleBuilder.build(GuiTheme.DEFAULT, 4, "§fDIPLOMATIC RELATIONS - GoldProofOct26")
+        val built = MenuTitleBuilder.format(GuiTheme.DEFAULT, 4, "§fDIPLOMATIC RELATIONS - GoldProofOct26")
         val visible = built.substringAfter("<shift:-162>")
         assertTrue(visible.endsWith("..."), visible)
         assertTrue(MenuTitleBuilder.width(visible) <= MenuTitleBuilder.TITLE_WIDTH, "$visible is ${MenuTitleBuilder.width(visible)}px")

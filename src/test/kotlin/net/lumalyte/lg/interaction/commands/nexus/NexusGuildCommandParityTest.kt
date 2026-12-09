@@ -42,10 +42,10 @@ class NexusGuildCommandParityTest {
     )
 
     @Test
-    fun `ACF guild command exposes 61 handlers and 71 alias-expanded routes`() {
+    fun `ACF guild command exposes 59 handlers and 68 alias-expanded routes`() {
         val handlers = acfHandlers()
-        assertEquals(61, handlers.size, "ACF handler count")
-        assertEquals(71, acfRoutes().size, "ACF alias-expanded route count (including default)")
+        assertEquals(59, handlers.size, "ACF handler count")
+        assertEquals(68, acfRoutes().size, "ACF alias-expanded route count (including default)")
     }
 
     @Test
@@ -145,7 +145,7 @@ class NexusGuildCommandParityTest {
         /** Every Nexus suggestion key the guild family may reference. */
         val suggestionKeys: List<String> = listOf(
             "allplayers", "guildmembers", "guilds", "pendinginvites", "guildsorplayers", "allyguilds",
-            "guildhomes", "guildaccessiblehomes", "unlockedemojis", "players", "onoff", "onofftoggle", "modes",
+            "guildhomes", "guildaccessiblehomes", "unlockedemojis", "players", "onoff", "onofftoggle",
         ).map { "guild.$it" }
 
         /** ACF completion id → Nexus suggestion provider key (guild-prefixed to avoid central-map collisions). */
@@ -153,7 +153,6 @@ class NexusGuildCommandParityTest {
             acfCompletion.startsWith("@") -> "guild." + acfCompletion.removePrefix("@")
             acfCompletion == "on|off" -> "guild.onoff"
             acfCompletion == "on|off|toggle" -> "guild.onofftoggle"
-            acfCompletion == "peaceful|hostile" -> "guild.modes"
             else -> error("Unmapped ACF completion '$acfCompletion'")
         }
     }

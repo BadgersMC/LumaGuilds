@@ -101,8 +101,8 @@ class BedrockWorkerFamilyBehaviorTest {
         val (navigator, opened) = navigatorCapturing()
         val menu = BedrockGuildControlPanelMenu(navigator, fixture.player, guild, logger, fixture.deps())
 
-        menu.getForm().respond("4")
-        menu.getForm().respond("6")
+        menu.getForm().respond("3")
+        menu.getForm().respond("5")
 
         assertIs<BedrockGuildMemberListMenu>(opened[0])
         assertIs<BedrockGuildBankMenu>(opened[1])

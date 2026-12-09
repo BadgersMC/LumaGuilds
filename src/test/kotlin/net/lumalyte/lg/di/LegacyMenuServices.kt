@@ -65,7 +65,7 @@ internal fun Scope.legacyMenuServices(factory: MenuFactory): MenuServices {
         rewardCatalog = lazy { scope.get<net.lumalyte.lg.domain.rewards.RewardCatalog>() },
         hallThemeService = lazy { scope.get<net.lumalyte.lg.application.services.HallThemeService>() },
         hallPreviewService = lazy { scope.get<net.lumalyte.lg.infrastructure.services.HallPreviewService>() },
-        menuLoader = lazy { scope.get<net.lumalyte.lg.interaction.menus.MenuLoader>() },
+        menuLoader = lazy { scope.getOrNull<net.lumalyte.lg.interaction.menus.MenuLoader>() ?: net.lumalyte.lg.interaction.menus.MenuLoader.Immediate },
         guildRecruitmentService = lazy { scope.get<net.lumalyte.lg.application.services.GuildRecruitmentService>() },
         guildRepository = lazy { scope.get<net.lumalyte.lg.application.persistence.GuildRepository>() },
         guildRewardPurchaseService = lazy { scope.get<net.lumalyte.lg.application.services.GuildRewardPurchaseService>() },

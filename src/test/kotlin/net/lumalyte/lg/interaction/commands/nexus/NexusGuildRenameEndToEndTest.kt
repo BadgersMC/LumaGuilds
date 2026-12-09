@@ -65,7 +65,7 @@ class NexusGuildRenameEndToEndTest {
     }
 
     @Test
-    fun `ally home success through alias starts the cooldown for the main home route`() {
+    fun `ally home confirmation and main home use the shared cooldown service`() {
         val lang = mockk<LangService>(relaxed = true)
         val guilds = mockk<GuildService>(relaxed = true)
         val config = mockk<ConfigService>()
@@ -83,7 +83,12 @@ class NexusGuildRenameEndToEndTest {
         every { guilds.canUseHome(playerId, guildId, "main") } returns true
         every { deps.progressionService.value.getHomeCooldownMultiplier(guildId) } returns 1.0
         val teleports = deps.teleportationService.value
-        every { teleports.startTeleport(player, any(), any()) } answers { thirdArg<() -> Unit>()() }
+        var coolingDown = false
+        every { teleports.startHomeTeleport(player, any(), any(), any()) } answers {
+            if (coolingDown) player.sendMessage(net.kyori.adventure.text.Component.text("cooldown"))
+            else coolingDown = true
+        }
+        every { teleports.startHomeTeleport(player, any(), null, null) } answers { coolingDown = true }
         val providers = NexusGuildCommandParityTest.suggestionKeys.associateWith {
             SuggestionProvider<CommandSourceStack> { _, builder -> builder.buildFuture() }
         }
@@ -92,9 +97,9 @@ class NexusGuildRenameEndToEndTest {
         GuildHomeSafety.checkAndRemember(player, Location(null, 1.0, 2.0, 3.0))
         kotlin.test.assertEquals(1, dispatcher.execute("g allyhome confirm", source))
         kotlin.test.assertEquals(1, dispatcher.execute("guild home", source))
-        verify(exactly = 1) { teleports.startTeleport(player, any(), any()) }
-        verify { lang.msg("command.migrated.guild.home.please_wait_s_before_teleporting_again", *anyVararg()) }
-        verify(exactly = 0) { teleports.startTeleportGuarded(any(), any(), any(), any()) }
+        verify(exactly = 2) { teleports.startHomeTeleport(player, any(), any(), any()) }
+        verify(exactly = 0) { teleports.startTeleport(player, any(), any()) }
+        verify { player.sendMessage(net.kyori.adventure.text.Component.text("cooldown")) }
     }
     private fun dependencies(
         lang: LangService,

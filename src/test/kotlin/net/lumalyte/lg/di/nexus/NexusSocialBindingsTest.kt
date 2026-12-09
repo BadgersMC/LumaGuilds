@@ -34,12 +34,11 @@ class NexusSocialBindingsTest {
     private val expectedNames = setOf(
         "guildRecruitmentNotifications", "guildRecruitmentDiscovery", "guildRecruitmentListener",
         "guildRecruitmentRepository", "recruitmentDirectoryRepository", "guildRecruitmentEligibility",
-        "guildRecruitmentService", "guildOnboardingRepository", "guildGettingStartedService",
-        "guildOnboardingListener", "partyRepository", "playerPartyPreferenceRepository",
+        "guildRecruitmentService", "partyRepository", "playerPartyPreferenceRepository", "privatePartyRetirement",
         "partyRequestRepository", "chatSettingsRepository", "guildChatRankSettingsRepository",
         "guildChatRankSettingsService", "guildChatReconnectSettingsRepository",
         "guildChatReconnectSettingsService", "guildChatReconnectListener", "partyService", "chatService",
-        "guildChannelCreationListener", "guildDisbandedListener", "guildEmojiGrantService",
+        "guildDisbandedListener", "guildEmojiGrantService",
         "emojiGrantRepository", "emojiPermissionGateway", "guildEmojiGrantReconciler",
         "guildEmojiGrantListener", "guildDiscordRoleRepository", "discordGuildRoleGateway",
         "guildDiscordRoleService", "guildDiscordRoleListener", "roseChatCleanupListener",
@@ -57,11 +56,11 @@ class NexusSocialBindingsTest {
     }
 
     @Test
-    fun `social bindings map 39 of 41 legacy registrations under their contract names`() = withContext { context ->
+    fun `social bindings expose exactly the current contract names`() = withContext { context ->
         context.registerSocialBindings()
         val names = context.getBeanNames().toSet()
         assertEquals(expectedNames, names)
-        assertEquals(39, names.size)
+        assertEquals(36, names.size)
         // Discord subscriptions are registered by the separate Nexus Discord group.
         assertFalse("discordAccountLinkSubscription" in names)
         assertFalse("discordGuildProfileSubscription" in names)
@@ -75,6 +74,11 @@ class NexusSocialBindingsTest {
         context.registerBean("guildService", GuildService::class, mockk<GuildService>())
         context.registerBean("memberService", MemberService::class, mockk<MemberService>())
         context.registerBean("penaltyService", PenaltyService::class, mockk<PenaltyService>())
+        val database = mockk<co.aikar.idb.Database>(relaxed = true)
+        every { database.getResults(any()) } returns emptyList()
+        val storage = mockk<Storage<*>>()
+        every { storage.connection } returns database
+        context.registerBean("storage", Storage::class, storage)
         context.registerBean("langService", LangService::class, mockk<LangService>())
         context.registerSocialBindings()
 

@@ -180,8 +180,6 @@ class NexusGuildCommandDispatchTest {
                 assertSame(handlers, field.get(bean), "${bean.javaClass.simpleName}.${field.name} must be the shared handlers")
             }
         }
-        val cooldown = GuildCommandHandlers::class.java.declaredFields.map { it.name }
-        assertTrue("lastHomeTeleport" in cooldown, "home cooldown state must live in GuildCommandHandlers")
     }
 
     @Test
@@ -276,7 +274,6 @@ class NexusGuildCommandDispatchTest {
             "guild truce " to "guild.guilds",
             "guild notify " to "guild.onofftoggle",
             "guild ranks chat " to "guild.onoff",
-            "guild mode " to "guild.modes",
             "guild invite " to "guild.allplayers",
             "guild decline " to "guild.pendinginvites",
             "guild info " to "guild.guildsorplayers",
