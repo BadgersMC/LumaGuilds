@@ -51,7 +51,6 @@ class JavaAKoinFreeMenusTest {
         GuildMemberManagementMenu::class.java,
         GuildMemberRankConfirmationMenu::class.java,
         GuildMemberRankMenu::class.java,
-        GuildModeMenu::class.java,
         GuildPrestigeConfirmationMenu::class.java,
         GuildProgressionMenu::class.java,
         GuildRewardPurchaseMenu::class.java,

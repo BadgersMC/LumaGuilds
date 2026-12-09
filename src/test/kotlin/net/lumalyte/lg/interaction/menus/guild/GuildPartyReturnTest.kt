@@ -109,7 +109,8 @@ internal class GuildPartyReturnTest : GuildParentReturnFixture() {
             net.lumalyte.lg.domain.entities.PartyRequest.create(guild.id, invited.id, player.uniqueId).copy(partyId = firstArg())
         }
         val menu = net.lumalyte.lg.interaction.menus.bedrock.BedrockPartyCreationMenu(
-            MenuNavigator(player), player, guild, java.util.logging.Logger.getLogger("party-test")
+            MenuNavigator(player), player, guild, java.util.logging.Logger.getLogger("party-test"),
+            dependencies = net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies()
         )
         menu.javaClass.getDeclaredMethod("handlePartyCreation", String::class.java, Guild::class.java)
             .also { it.isAccessible = true }.invoke(menu, "Expedition", invited)

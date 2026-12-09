@@ -35,7 +35,7 @@ internal class GuildInfoCardOrderTest : GuildRankMenuFixture() {
         every { wars.getWarStats(any()) } returns WarStats(war.id)
         every { wars.killTargetFor(war) } returns 10
 
-        GuildInfoMenu(MenuNavigator(player), player, guild).open()
+        GuildInfoMenu(MenuNavigator(player), player, guild, services = javaALegacyMenuServices()).open()
         val lore = checkNotNull(player.openInventory.topInventory.getItem(4)?.lore())
             .map(PlainTextComponentSerializer.plainText()::serialize)
         assertTrue(lore.first().contains("ᴘʀᴇꜱᴛɪɢᴇ II"), lore.toString())

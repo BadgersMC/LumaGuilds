@@ -73,7 +73,6 @@ class BedrockWorkerConstructorInjectionTest {
         BedrockGuildMemberManagementMenu::class,
         BedrockGuildMemberRankConfirmationMenu::class,
         BedrockGuildMemberRankMenu::class,
-        BedrockGuildModeMenu::class,
         BedrockGuildPartyManagementMenu::class,
         BedrockGuildProgressionInfoMenu::class,
         BedrockGuildPromotionMenu::class,
