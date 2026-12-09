@@ -80,21 +80,7 @@ internal class QuestStaffCommand(
         previews.entries.removeIf { now - it.value.createdAt >= PREVIEW_TIMEOUT_NANOS }
         val previous = previews.remove(senderKey)?.replacement
         if (confirm) {
-            if (previous == null || previous.index != number - 1) {
-                sender.sendMessage(lang.msg("admin.quests.preview_required"))
-                return
-            }
-            val current = planOrNull(sender, number) ?: return
-            if (current !is ReplacementPlan.Ready ||
-                current.replacement.weekId != previous.weekId ||
-                current.replacement.index != previous.index ||
-                current.replacement.old.id != previous.old.id ||
-                current.replacement.new != previous.new
-            ) {
-                sender.sendMessage(lang.msg("admin.quests.changed"))
-                return
-            }
-            apply(sender, number, previous)
+            confirmReplacement(sender, number, previous)
             return
         }
         when (val plan = planOrNull(sender, number)) {
@@ -106,6 +92,25 @@ internal class QuestStaffCommand(
             else -> explain(sender, number, plan)
         }
     }
+
+    private fun confirmReplacement(sender: CommandSender, number: Int, previous: QuestReplacement?) {
+        if (previous == null || previous.index != number - 1) {
+            sender.sendMessage(lang.msg("admin.quests.preview_required"))
+            return
+        }
+        val current = planOrNull(sender, number) ?: return
+        if (current !is ReplacementPlan.Ready || !matchesPreview(previous, current.replacement)) {
+            sender.sendMessage(lang.msg("admin.quests.changed"))
+            return
+        }
+        apply(sender, number, previous)
+    }
+
+    private fun matchesPreview(previous: QuestReplacement, current: QuestReplacement): Boolean =
+        current.weekId == previous.weekId &&
+            current.index == previous.index &&
+            current.old.id == previous.old.id &&
+            current.new == previous.new
 
     private fun planOrNull(sender: CommandSender, number: Int): ReplacementPlan? =
         runCatching { quests.planReplacement(number) }
