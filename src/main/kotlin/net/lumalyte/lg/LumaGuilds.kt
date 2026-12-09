@@ -1,5 +1,6 @@
 package net.lumalyte.lg
 
+import net.lumalyte.lg.config.GuildEmojiCatalog
 import co.aikar.commands.PaperCommandManager
 import co.aikar.idb.Database
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,10 @@ import java.sql.SQLException
  * The entry point for the Luma Guilds plugin.
  */
 class LumaGuilds : JavaPlugin() {
+    @Volatile
+    internal lateinit var guildEmojiCatalog: GuildEmojiCatalog
+        private set
+
     private lateinit var commandManager: PaperCommandManager
     var metadata: Chat? = null // Nullable - only initialized if Vault plugin exists
     private lateinit var scheduler: BukkitScheduler
@@ -297,6 +302,9 @@ class LumaGuilds : JavaPlugin() {
     fun initConfig() {
         // Save default config if it doesn't exist
         saveDefaultConfig()
+        val emojis = dataFolder.resolve(GuildEmojiCatalog.FILE)
+        if (!emojis.exists()) saveResource(GuildEmojiCatalog.FILE, false)
+        guildEmojiCatalog = emojis.bufferedReader(Charsets.UTF_8).use(GuildEmojiCatalog::load)
         net.lumalyte.lg.infrastructure.services.ConfigCompatibilityMigrator.migrate(dataFolder, logger)
         reloadConfig()
     }

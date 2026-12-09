@@ -530,6 +530,19 @@ chat:
 
 **What it does:** Controls chat channels and rate limits. `max_message_length: 256` is the Minecraft chat limit. Set `ally_chat_enabled: false` to disable ally-only chat.
 
+### Guild-earned emojis
+
+LumaGuilds creates `plugins/LumaGuilds/guild-emojis.yml` on first startup. Add an entry under `emojis` for each guild reward. For example, a spring event with an existing Nexo glyph at U+E120 could add this entry:
+
+```yaml
+  - key: SPRING_BLOSSOM
+    glyph: spring_blossom_icon
+    codepoint: U+E120
+    font: minecraft:default
+```
+
+Use the glyph ID, Unicode code point and font from your Nexo pack. The font defaults to `minecraft:default`. Run `/lumaguilds reload` to apply the file. Your event integration can then grant cosmetic type `EMOJI` with key `SPRING_BLOSSOM`. The guild can select `:spring_blossom_icon:` once it owns the reward. Keep unlock keys stable for existing owners and keep glyph IDs stable for equipped emojis. Public picker choices and guild-specific logos are configured separately under `guild.emoji_choices` in `config.yml`.
+
 ## Party system configuration
 
 Party creation, chat format (with MiniMessage support), and role-based access.

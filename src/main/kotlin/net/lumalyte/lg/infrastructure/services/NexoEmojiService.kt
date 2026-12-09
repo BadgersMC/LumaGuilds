@@ -3,6 +3,7 @@ package net.lumalyte.lg.infrastructure.services
 import com.nexomc.nexo.NexoPlugin
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildCosmeticUnlockService
+import net.lumalyte.lg.config.GuildEmojiCatalog
 import net.lumalyte.lg.domain.entities.HolidayGuildEmoji
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.values.GuildEmojiRules
@@ -37,7 +38,9 @@ internal object NexoPublicGlyphResolver : NexoGlyphResolver {
     override fun resolve(name: String): ResolvedNexoGlyph? {
         val manager = nexoFontManager() ?: return null
         val glyph = manager.glyphFromPlaceholder(":$name:") ?: manager.glyphFromName(name)
-        val character = glyph.chars.firstOrNull()?.toString() ?: return null
+        val chars = glyph.chars
+        if (chars.isEmpty()) return null
+        val character = String(Character.toChars(Character.codePointAt(chars, 0)))
         return ResolvedNexoGlyph(character, glyph.font.asString(), glyph.isEmoji, glyph.id)
     }
 }
@@ -78,16 +81,17 @@ class NexoEmojiService internal constructor(
     private val glyphResolver: NexoGlyphResolver = NexoPublicGlyphResolver,
     private val guildCosmetics: GuildCosmeticUnlockService? = null,
     private val guildLookup: (UUID) -> Guild? = { null },
+    private val emojiCatalog: () -> GuildEmojiCatalog = { GuildEmojiCatalog.bundled },
 ) {
 
     /** Creates the service using the optional installed Nexo plugin. */
     constructor(configService: ConfigService) : this(configService, NexoPublicGlyphResolver)
 
     constructor(configService: ConfigService, guildCosmetics: GuildCosmeticUnlockService) :
-        this(configService, NexoPublicGlyphResolver, guildCosmetics)
+        this(configService, NexoPublicGlyphResolver, guildCosmetics, emojiCatalog = guildCosmetics.emojiCatalog)
 
     constructor(configService: ConfigService, guildCosmetics: GuildCosmeticUnlockService, guildLookup: (UUID) -> Guild?) :
-        this(configService, NexoPublicGlyphResolver, guildCosmetics, guildLookup)
+        this(configService, NexoPublicGlyphResolver, guildCosmetics, guildLookup, guildCosmetics.emojiCatalog)
 
     private val logger = LoggerFactory.getLogger(NexoEmojiService::class.java)
 
@@ -146,7 +150,7 @@ class NexoEmojiService internal constructor(
     @Suppress("UNUSED_PARAMETER")
     fun hasGuildEmojiPermission(player: Player, emoji: String, guildId: UUID?): Boolean {
         val canonical = validatedEmojiName(emoji) ?: return false
-        HolidayGuildEmoji.forGlyph(canonical)?.let { holiday ->
+        emojiCatalog().byGlyph[canonical]?.let { holiday ->
             return emoji == holiday.placeholder && guildId != null &&
                 guildCosmetics?.ownsHolidayEmoji(guildId, holiday.key) == true
         }
@@ -197,10 +201,14 @@ class NexoEmojiService internal constructor(
     private fun resolveEmoji(emoji: String?): ResolvedNexoGlyph? {
         val name = emoji?.let(::extractEmojiName) ?: return null
         return resolveOptionalGlyph(glyphResolver, name)?.takeIf {
-            val holiday = HolidayGuildEmoji.forGlyph(name)?.let { h ->
-                (it.id == null || it.id == name) && it.character == h.character && it.font == h.font
-            } == true
-            (it.isEmoji || holiday) && it.character.isNotBlank()
+            val catalog = emojiCatalog()
+            val earned = catalog.byGlyph[name] ?: catalog.byGlyph[it.id]
+            if (earned == null) {
+                it.isEmoji && it.character.isNotBlank()
+            } else {
+                name == earned.glyph && (it.id == null || it.id == name) &&
+                    it.character == earned.character && it.font == earned.font
+            }
         }
     }
 
@@ -323,15 +331,12 @@ class NexoEmojiService internal constructor(
     fun getPlayerUnlockedEmojis(player: Player, guildId: UUID?): List<String> {
         // Without Nexo no glyph resolves, so doesEmojiExist leaves the list empty.
         val guild = guildId?.let(guildLookup)
-        val holiday =
-            if (guildId == null) {
-                emptyList()
-            } else {
-                HolidayGuildEmoji.ALL.filter {
-                    guildCosmetics?.ownsHolidayEmoji(guildId, it.key) == true && doesEmojiExist(it.placeholder)
-                }.map { it.glyph }
-            }
-        // REQ-216/217: only the approved list (plus this guild's logo), whatever the player holds.
-        return (emojiRules().choices(guild?.name).filter { doesEmojiExist(createEmojiPlaceholder(it)) } + holiday).distinct()
+        val catalog = emojiCatalog()
+        val publicChoices = emojiRules().choices(guild?.name).filter { glyph ->
+            glyph !in catalog.byGlyph && doesEmojiExist(createEmojiPlaceholder(glyph))
+        }
+        val owned = guildId?.let { guildCosmetics?.unlockedKeys(it, HolidayGuildEmoji.TYPE) }.orEmpty()
+        val earned = catalog.entries.filter { it.key in owned && doesEmojiExist(it.placeholder) }
+        return (publicChoices + earned.map { it.glyph }).distinct()
     }
 }

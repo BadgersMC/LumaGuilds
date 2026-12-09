@@ -1,5 +1,6 @@
 package net.lumalyte.lg.application.services
 
+import net.lumalyte.lg.config.GuildEmojiCatalog
 import net.lumalyte.lg.application.persistence.GuildCosmeticUnlockRepository
 import net.lumalyte.lg.application.persistence.GuildRepository
 import net.lumalyte.lg.domain.entities.GuildCosmeticUnlock
@@ -20,11 +21,15 @@ import java.util.UUID
  * theme keeps its existing behavior.
  */
 @Suppress("LibraryEntitiesShouldNotBePublic")
-class GuildCosmeticUnlockService(
+class GuildCosmeticUnlockService internal constructor(
     private val guilds: GuildRepository,
     private val unlocks: GuildCosmeticUnlockRepository,
+    internal val emojiCatalog: () -> GuildEmojiCatalog,
     private val clock: () -> Instant = Instant::now,
 ) {
+    constructor(guilds: GuildRepository, unlocks: GuildCosmeticUnlockRepository, clock: () -> Instant = Instant::now) :
+        this(guilds, unlocks, { GuildEmojiCatalog.bundled }, clock)
+
     /** Idempotent. False for a missing guild, invalid input or a persistence failure. */
     fun unlock(guildId: UUID, type: String, key: String, displayName: String, source: String): Boolean {
         val identity = identity(type, key) ?: return false
@@ -61,7 +66,7 @@ class GuildCosmeticUnlockService(
         val removed = guild != null && unlocks.delete(guildId, identity.type, identity.key)
         return if (removed) {
             resetEquippedTheme(requireNotNull(guild), identity)
-            val holiday = HolidayGuildEmoji.forKey(identity.key)?.takeIf { identity.type == HolidayGuildEmoji.TYPE }
+            val holiday = emojiCatalog().byKey[identity.key]?.takeIf { identity.type == HolidayGuildEmoji.TYPE }
             if (holiday != null && guild.emoji == holiday.placeholder) {
                 guilds.clearEmoji(guildId, holiday.placeholder)
             } else {
@@ -104,7 +109,7 @@ class GuildCosmeticUnlockService(
         !theme.requiresUnlock || unlocks.get(guildId, MENU_THEME_COSMETIC, theme.name) != null
 
     /** Explicit guild ownership is required, independent of an actor's wildcard permissions. */
-    fun ownsPumpkinEmoji(guildId: UUID): Boolean = ownsHolidayEmoji(guildId, HolidayGuildEmoji.PUMPKIN_KING.key)
+    fun ownsPumpkinEmoji(guildId: UUID): Boolean = ownsHolidayEmoji(guildId, "PUMPKIN_KING")
 
     /** Whether the guild owns the holiday emoji unlocked under [key] (type EMOJI, e.g. PEPPERMINT). */
     fun ownsHolidayEmoji(guildId: UUID, key: String): Boolean =

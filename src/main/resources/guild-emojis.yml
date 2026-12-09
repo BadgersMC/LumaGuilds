@@ -1,0 +1,11 @@
+# Guild-earned emojis. Add one entry for each existing Nexo glyph and run /lumaguilds reload.
+# Keep the key stable: rewards grant cosmetic type EMOJI using this key.
+# The glyph ID, Unicode code point and font must match the resource pack.
+# The font defaults to minecraft:default. Use emojis: [] to clear the catalog.
+emojis:
+  - key: PUMPKIN_KING
+    glyph: pumpkin_king_icon
+    codepoint: U+A0A0
+  - key: PEPPERMINT
+    glyph: peppermint_find_icon
+    codepoint: U+A0A2
