@@ -7,6 +7,8 @@ import net.lumalyte.lg.infrastructure.services.ReplacementPlan
 import net.lumalyte.lg.infrastructure.services.WeeklyQuestEditor
 import net.lumalyte.lg.utils.QuestDisplayFormatter
 import org.bukkit.command.CommandSender
+import org.bukkit.entity.Player
+import java.util.concurrent.TimeUnit
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -36,7 +38,11 @@ internal class QuestStaffCommand(
     private val lang: LangService,
     private val describe: (QuestDefinition) -> String = QuestDisplayFormatter::description,
     private val log: QuestStaffLog = LumaGuildsQuestStaffLog,
+    private val nanoTime: () -> Long = System::nanoTime,
 ) {
+    private data class PendingPreview(val replacement: QuestReplacement, val createdAt: Long)
+    private val previews = mutableMapOf<Any, PendingPreview>()
+
     fun execute(sender: CommandSender, args: Array<out String>) {
         if (!sender.hasPermission(PERMISSION)) {
             sender.sendMessage(lang.msg("admin.common.no_permission"))
@@ -64,12 +70,39 @@ internal class QuestStaffCommand(
     }
 
     private fun replace(sender: CommandSender, number: Int?, confirm: Boolean) {
-        val plan = number?.let { planOrNull(sender, it) }
-        when {
-            number == null -> sender.sendMessage(lang.msg("admin.quests.usage"))
-            plan == null -> Unit
-            plan is ReplacementPlan.Ready && confirm -> apply(sender, number, plan.replacement)
-            plan is ReplacementPlan.Ready -> preview(sender, number, plan.replacement)
+        if (number == null) {
+            sender.sendMessage(lang.msg("admin.quests.usage"))
+            return
+        }
+
+        val senderKey = (sender as? Player)?.uniqueId ?: sender
+        val now = nanoTime()
+        previews.entries.removeIf { now - it.value.createdAt >= PREVIEW_TIMEOUT_NANOS }
+        val previous = previews.remove(senderKey)?.replacement
+        if (confirm) {
+            if (previous == null || previous.index != number - 1) {
+                sender.sendMessage(lang.msg("admin.quests.preview_required"))
+                return
+            }
+            val current = planOrNull(sender, number) ?: return
+            if (current !is ReplacementPlan.Ready ||
+                current.replacement.weekId != previous.weekId ||
+                current.replacement.index != previous.index ||
+                current.replacement.old.id != previous.old.id ||
+                current.replacement.new != previous.new
+            ) {
+                sender.sendMessage(lang.msg("admin.quests.changed"))
+                return
+            }
+            apply(sender, number, previous)
+            return
+        }
+        when (val plan = planOrNull(sender, number)) {
+            null -> Unit
+            is ReplacementPlan.Ready -> {
+                previews[senderKey] = PendingPreview(plan.replacement, now)
+                preview(sender, number, plan.replacement)
+            }
             else -> explain(sender, number, plan)
         }
     }
@@ -132,5 +165,6 @@ internal class QuestStaffCommand(
     companion object {
         const val PERMISSION = "lumaguilds.admin.quests"
         val SUBCOMMANDS = listOf("list", "replace")
+        private val PREVIEW_TIMEOUT_NANOS = TimeUnit.MINUTES.toNanos(2)
     }
 }

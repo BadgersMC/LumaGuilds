@@ -6877,9 +6877,10 @@ admin:
     nothing_fits: '<red>No other quest fits this week without repeating one. Nothing was changed.'
     preview: '<yellow>Quest #<number>: <white><old> <gray>→ <green><new> <gray>(<xp> guild XP)'
     preview_progress: '<gray><progress> guilds have progress on the old quest and <completed> finished it. Rewards already claimed stay; progress on the old quest no longer counts.'
+    preview_required: '<yellow>Preview this quest replacement first. Previews expire after two minutes.'
     preview_confirm: '<gray>Nothing has changed yet. Run <white>/lumaguilds quests replace <number> confirm <gray>to replace it.'
     replaced: '<green>Quest #<number> replaced with: <white><new>'
-    changed: '<red>This week''s quests changed since the preview. Run the command again without confirm to see the current replacement.'
+    changed: '<red>The quest replacement changed since the preview. Run the command again without confirm to see the current replacement.'
     failed: '<red>The quest could not be replaced. Nothing was changed; check the console.'
   prestige:
     help: '<yellow>/lumaguilds prestige info|set|grant|rerun \<guild> <gray>- Inspect or correct a guild''s prestige (Tab shows what to type). <yellow>/lumaguilds prestige preview \<tier> <gray>- Watch the rank-up yourself'

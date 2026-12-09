@@ -37,6 +37,8 @@ internal class QuestStaffCommandTest {
     private val snow = quest("old", "snow_block")
     private val stone = quest("new", "stone")
     private val week = WeeklyQuestSet("2026-12-07", Instant.EPOCH, Instant.EPOCH.plusSeconds(604_800), listOf(snow))
+    private var planned = QuestReplacement(week.weekId, 0, snow, stone, 3, 0)
+    private var nowNanos = 0L
     private val applied = mutableListOf<QuestReplacement>()
     private var applyResult = true
     private val audits = mutableListOf<String>()
@@ -45,7 +47,7 @@ internal class QuestStaffCommandTest {
         override fun activeQuests() = week
         override fun planReplacement(number: Int): ReplacementPlan =
             if (number == 1) {
-                ReplacementPlan.Ready(QuestReplacement(week.weekId, 0, snow, stone, 3, 0))
+                ReplacementPlan.Ready(planned)
             } else {
                 ReplacementPlan.NoSuchQuest(1)
             }
@@ -60,7 +62,7 @@ internal class QuestStaffCommandTest {
         }
         override fun failure(message: String, error: Throwable) = Unit
     }
-    private val command = QuestStaffCommand(editor, lang, describe = { it.target.value }, log = log)
+    private val command = QuestStaffCommand(editor, lang, describe = { it.target.value }, log = log, nanoTime = { nowNanos })
     private val staff = mockk<CommandSender>(relaxed = true).also {
         every { it.hasPermission(QuestStaffCommand.PERMISSION) } returns true
         every { it.name } returns "Fain"
@@ -91,6 +93,7 @@ internal class QuestStaffCommandTest {
 
     @Test
     fun `confirm replaces and is logged`() {
+        run("replace", "1")
         run("replace", "1", "confirm")
         assertEquals(listOf(stone), applied.map { it.new })
         assertEquals("admin.quests.replaced", keys.last())
@@ -98,11 +101,49 @@ internal class QuestStaffCommandTest {
     }
 
     @Test
-    fun `a week that changed since the preview is not overwritten`() {
+    fun `a stale plan rejected by storage is not logged as applied`() {
         applyResult = false
+        run("replace", "1")
         run("replace", "1", "confirm")
         assertEquals("admin.quests.changed", keys.last())
         assertTrue(audits.isEmpty())
+    }
+
+    @Test
+    fun `confirmation requires a fresh preview from the same sender`() {
+        run("replace", "1", "confirm")
+        assertEquals("admin.quests.preview_required", keys.last())
+        run("replace", "1")
+        val other = mockk<CommandSender>(relaxed = true)
+        every { other.hasPermission(QuestStaffCommand.PERMISSION) } returns true
+        command.execute(other, arrayOf("quests", "replace", "1", "confirm"))
+        assertEquals("admin.quests.preview_required", keys.last())
+        assertTrue(applied.isEmpty())
+        run("replace", "1", "confirm")
+        run("replace", "1", "confirm")
+        assertEquals(1, applied.size)
+        assertEquals("admin.quests.preview_required", keys.last())
+    }
+
+    @Test
+    fun `changed week or proposed quest cannot be confirmed`() {
+        for (changed in listOf(planned.copy(weekId = "next-week"), planned.copy(new = quest("other", "dirt")))) {
+            planned = QuestReplacement(week.weekId, 0, snow, stone, 3, 0)
+            run("replace", "1")
+            planned = changed
+            run("replace", "1", "confirm")
+            assertEquals("admin.quests.changed", keys.last())
+        }
+        assertTrue(applied.isEmpty())
+    }
+
+    @Test
+    fun `expired previews cannot be confirmed`() {
+        run("replace", "1")
+        nowNanos = java.util.concurrent.TimeUnit.MINUTES.toNanos(2)
+        run("replace", "1", "confirm")
+        assertEquals("admin.quests.preview_required", keys.last())
+        assertTrue(applied.isEmpty())
     }
 
     @Test
