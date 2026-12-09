@@ -6652,7 +6652,7 @@ menu:
         example_basic: '<gray>  diamond, gold_ingot, emerald'
         example_tools: '<gray>  diamond_sword, golden_apple'
         example_blocks: '<gray>  iron_block, netherite_ingot'
-        valid_material: '<gray>Must be a valid Bukkit Material enum'
+        valid_material: '<gray>Choose an inventory item or type AIR to clear the icon'
         link_prefix: 'Full material list: '
         link_action: '[CLICK HERE]'
     validation:
