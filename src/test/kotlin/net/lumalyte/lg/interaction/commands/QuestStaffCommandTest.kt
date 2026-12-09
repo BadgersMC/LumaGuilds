@@ -127,7 +127,12 @@ internal class QuestStaffCommandTest {
 
     @Test
     fun `changed week or proposed quest cannot be confirmed`() {
-        for (changed in listOf(planned.copy(weekId = "next-week"), planned.copy(new = quest("other", "dirt")))) {
+        val changedPlans = listOf(
+            QuestReplacement("next-week", 0, snow, stone, 3, 0),
+            QuestReplacement(week.weekId, 0, quest("other-old", "sand"), stone, 3, 0),
+            QuestReplacement(week.weekId, 0, snow, quest("other-new", "dirt"), 3, 0),
+        )
+        for (changed in changedPlans) {
             planned = QuestReplacement(week.weekId, 0, snow, stone, 3, 0)
             run("replace", "1")
             planned = changed
