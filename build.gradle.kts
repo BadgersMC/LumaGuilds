@@ -12,7 +12,6 @@ version = findProperty("releaseVersion")?.toString() ?: "3.0.0"
 repositories {
     mavenLocal()
     mavenCentral()
-    maven("https://central.sonatype.com/repository/maven-snapshots/")
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://repo.aikar.co/content/groups/aikar/")
     maven("https://jitpack.io")
@@ -40,7 +39,12 @@ repositories {
     //   - Geyser / Floodgate / Cumulus → OpenCollab
     //   - ACF / IDB → Aikar
     //   - CombatLogX → SirBlobman
-    maven("https://oss.sonatype.org/content/repositories/snapshots")
+    maven("https://central.sonatype.com/repository/maven-snapshots/") {
+        mavenContent { snapshotsOnly() }
+    }
+    maven("https://oss.sonatype.org/content/repositories/snapshots") {
+        mavenContent { snapshotsOnly() }
+    }
 }
 
 dependencies {

@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import net.lumalyte.lg.application.services.GuildInfoPrestige
 import net.lumalyte.lg.domain.values.PrestigeNumeral
 import net.lumalyte.lg.infrastructure.i18n.bedrock
@@ -185,7 +186,7 @@ class BedrockGuildInfoMenu(
         val totalMembers = members.size
         val onlineMembers = members.count { member ->
             try {
-                player.server.getPlayer(member.playerId)?.isOnline == true
+                GuildPlayerPresence.visible(player.server.getPlayer(member.playerId), player)
             } catch (e: Exception) {
                 // Menu operation - catching all exceptions to prevent UI failure
             // Menu operation - catching all exceptions to prevent UI failure

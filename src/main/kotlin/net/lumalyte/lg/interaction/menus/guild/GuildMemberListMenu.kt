@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import net.lumalyte.lg.utils.inventoryframework.addPane
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.infrastructure.i18n.gui
@@ -79,17 +80,10 @@ class GuildMemberListMenu(private val menuNavigator: MenuNavigator, private val 
                 "joined" to member.joinedAt.atZone(java.time.ZoneId.systemDefault()).format(joinFormatter),
             ))
 
-            if (offlinePlayer.isOnline) {
+            if (GuildPlayerPresence.visible(offlinePlayer.player, player)) {
                 memberItem.lore(lang.gui("menu.member_list.item.member.lore.online"))
             } else {
-                offlinePlayer.lastPlayed.takeIf { it > 0 }?.let { lastPlayed ->
-                    val lastSeenDate = java.time.Instant.ofEpochMilli(lastPlayed)
-                        .atZone(java.time.ZoneId.systemDefault())
-                    memberItem.lore(lang.gui(
-                        "menu.member_list.item.member.lore.last_seen",
-                        "last_seen" to lastSeenDate.format(joinFormatter),
-                    ))
-                }
+                memberItem.lore(lang.gui("guild_page.roster.offline"))
             }
 
             memberItem.setData(

@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import net.badgersmc.nexus.i18n.LangService
@@ -74,7 +75,7 @@ class GuildPromotionMenu(
         val memberItems = members.map { member ->
             val rank = rankById[member.rankId]
             val playerName = Bukkit.getOfflinePlayer(member.playerId).name ?: member.playerId.toString().take(8)
-            val isOnline = Bukkit.getPlayer(member.playerId)?.isOnline == true
+            val isOnline = GuildPlayerPresence.visible(Bukkit.getPlayer(member.playerId), player)
 
             val rankName = rank?.name ?: lang.raw("menu.guild_promotion.fallback.unknown_rank")
             val item = ItemStack.of(if (isOnline) Material.PLAYER_HEAD else Material.SKELETON_SKULL)
