@@ -68,8 +68,9 @@ class NexusPartyChatCommandParityTest {
             every { lang.raw(any()) } answers { "raw:${firstArg<String>()}" }
         }
         private val chatService = mockk<ChatService>().also { chat ->
-            every { chat.routeMessage(PLAYER_ID, any(), ChatChannel.PARTY) } answers {
-                routed += secondArg<String>()
+            every { chat.routePartyMessage(PLAYER_ID, any(), any()) } answers {
+                assertTrue(parties.any { it.id == secondArg<UUID>() })
+                routed += thirdArg<String>()
                 routeSucceeds
             }
             every { chat.getVisibilitySettings(PLAYER_ID) } answers {

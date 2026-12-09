@@ -213,7 +213,7 @@ class PartyChatHandler(dependencies: PartyChatCommandDependencies) {
         }
 
         // Route the message through the chat service
-        val success = chatService.routeMessage(playerId, message, ChatChannel.PARTY)
+        val success = chatService.routePartyMessage(playerId, party.id, message)
 
         if (!success) {
             // Check if there are any online party members to provide better feedback
