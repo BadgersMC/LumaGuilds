@@ -19,4 +19,5 @@ data class PartyChatCommandDependencies(
     val partyRepository: Lazy<PartyRepository>,
     val preferenceRepository: Lazy<PlayerPartyPreferenceRepository>,
     val configService: Lazy<ConfigService>,
+    val guildChatListener: Lazy<net.lumalyte.lg.interaction.listeners.GuildChatListener> = lazy { error("Guild chat not bound") },
 )

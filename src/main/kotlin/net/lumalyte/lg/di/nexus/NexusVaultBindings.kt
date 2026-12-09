@@ -102,6 +102,18 @@ internal fun NexusContext.registerVaultBindings() {
     }
 
     // --- Listeners (constructed lazily; registration with Bukkit stays with the runtime) ---
+    vaultSingleton<net.lumalyte.lg.application.persistence.SecondVaultRepository> {
+        net.lumalyte.lg.infrastructure.persistence.guilds.SecondVaultRepositorySQL(vaultStorage())
+    }
+    vaultSingleton<net.lumalyte.lg.infrastructure.services.SecondVaultService> {
+        net.lumalyte.lg.infrastructure.services.SecondVaultService(
+            getBean<net.lumalyte.lg.LumaGuilds>(), getBean(), getBean(), getBean(),
+            getBean(), getBean(), getBean(), getBean(),
+        )
+    }
+    vaultSingleton<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener> {
+        net.lumalyte.lg.infrastructure.listeners.SecondVaultListener(getBean(), getBean(), getBean(), getBean(), getBean(), getBean())
+    }
     vaultSingleton<VaultInventoryListener> {
         val config = getBean<ConfigService>().loadConfig()
         VaultInventoryListener(

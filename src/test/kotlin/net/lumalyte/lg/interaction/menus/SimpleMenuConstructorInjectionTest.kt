@@ -10,10 +10,6 @@ import net.lumalyte.lg.domain.entities.Claim
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimCreationMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimPlayerMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimTransferNamingMenu
-import net.lumalyte.lg.interaction.menus.guild.GuildGettingStartedMenu
-import net.lumalyte.lg.interaction.menus.guild.GuildGettingStartedNavigationDependencies
-import net.lumalyte.lg.application.services.GuildGettingStartedService
-import net.lumalyte.lg.application.persistence.GuildOnboardingRepository
 import org.bukkit.Location
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Test
@@ -33,22 +29,12 @@ class SimpleMenuConstructorInjectionTest {
             this.bedrock.bedrockMenusEnabled = bedrock
             this.bedrock.forceBedrockMenus = bedrock
         }
-        return boundTestMenuFactory(mockk<PlatformDetectionService>(), config, Logger.getAnonymousLogger(), lang).apply {
-            bindGettingStartedDependencies { factory ->
-                GuildGettingStartedNavigationDependencies(
-                    mockk<GuildGettingStartedService>(),
-                    factory,
-                    mockk<GuildOnboardingRepository>(),
-                    lang,
-                )
-            }
-        }
+        return boundTestMenuFactory(mockk<PlatformDetectionService>(), config, Logger.getAnonymousLogger(), lang)
     }
 
     @Test
-    fun `four menu constructors require LangService and do not use their own Koin property delegate`() {
+    fun `three menu constructors require LangService and do not use their own Koin property delegate`() {
         val types: List<KClass<*>> = listOf(
-            GuildGettingStartedMenu::class,
             BedrockClaimCreationMenu::class,
             BedrockClaimPlayerMenu::class,
             BedrockClaimTransferNamingMenu::class,
@@ -60,17 +46,14 @@ class SimpleMenuConstructorInjectionTest {
             assertTrue(argument != null && !argument.isOptional, "${type.simpleName} requires LangService")
             assertTrue(type.java.declaredFields.none { it.name == "lang\$delegate" })
         }
-        assertFalse(KoinComponent::class.java.isAssignableFrom(GuildGettingStartedMenu::class.java))
         // Bedrock classes still inherit BaseBedrockMenu's legacy Koin internals.
     }
 
     @Test
-    fun `MenuFactory passes its language service to Java and Bedrock forms`() {
+    fun `MenuFactory passes its language service to Bedrock forms`() {
         val lang = mockk<LangService>()
         val navigator = mockk<MenuNavigator>(relaxed = true)
         val player = mockk<Player>(relaxed = true)
-        val javaMenu = factory(lang, false).createGuildGettingStartedMenu(navigator, player, null)
-        assertSame(lang, declaredLang(javaMenu))
 
         val claim = mockk<Claim>()
         every { claim.id } returns UUID.randomUUID()

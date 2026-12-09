@@ -47,13 +47,11 @@ import net.lumalyte.lg.infrastructure.bukkit.bannerman.BannermanListeners
 import net.lumalyte.lg.infrastructure.bukkit.bannerman.BannermanRenderService
 import net.lumalyte.lg.infrastructure.listeners.ChatDestinationIndicator
 import net.lumalyte.lg.infrastructure.listeners.CombatAntiGriefListener
-import net.lumalyte.lg.infrastructure.listeners.GuildChannelCreationListener
 import net.lumalyte.lg.infrastructure.listeners.GuildChatReconnectListener
 import net.lumalyte.lg.infrastructure.listeners.GuildDisbandedListener
 import net.lumalyte.lg.infrastructure.listeners.GuildDiscordRoleListener
 import net.lumalyte.lg.infrastructure.listeners.GuildEmojiGrantListener
 import net.lumalyte.lg.infrastructure.listeners.GuildMuteChatListener
-import net.lumalyte.lg.infrastructure.listeners.GuildOnboardingListener
 import net.lumalyte.lg.infrastructure.listeners.GuildRecruitmentListener
 import net.lumalyte.lg.infrastructure.listeners.InviteBlockChatListener
 import net.lumalyte.lg.infrastructure.listeners.PlayerSessionListener
@@ -187,10 +185,8 @@ internal interface GuildRuntimeGraph {
     val spawnBannerListener: SpawnBannerListener
     val progressionEventListener: ProgressionEventListener
     val questProgressListener: QuestProgressListener
-    val guildChannelCreationListener: GuildChannelCreationListener
     val vaultProtectionListener: VaultProtectionListener
     val vaultInventoryListener: VaultInventoryListener
-    val guildOnboardingListener: GuildOnboardingListener
     val guildRecruitmentListener: GuildRecruitmentListener
     val playerSessionListener: PlayerSessionListener
     val warKillTrackingListener: WarKillTrackingListener
@@ -318,10 +314,8 @@ internal class NexusGuildRuntimeGraph(
     override val spawnBannerListener: SpawnBannerListener get() = bean()
     override val progressionEventListener: ProgressionEventListener get() = bean()
     override val questProgressListener: QuestProgressListener get() = bean()
-    override val guildChannelCreationListener: GuildChannelCreationListener get() = bean()
     override val vaultProtectionListener: VaultProtectionListener get() = bean()
     override val vaultInventoryListener: VaultInventoryListener get() = bean()
-    override val guildOnboardingListener: GuildOnboardingListener get() = bean()
     override val guildRecruitmentListener: GuildRecruitmentListener get() = bean()
     override val playerSessionListener: PlayerSessionListener get() = bean()
     override val warKillTrackingListener: WarKillTrackingListener get() = bean()

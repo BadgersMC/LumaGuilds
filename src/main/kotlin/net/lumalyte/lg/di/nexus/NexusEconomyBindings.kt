@@ -236,6 +236,7 @@ internal fun NexusContext.registerEconomyBindings() {
         VaultGuildCreationPaymentAdapter(
             vaultPersonalEconomy(),
             GuildCreationVaultJournal(economyStorage()),
+            net.lumalyte.lg.infrastructure.services.PhysicalGoldJournal(economyStorage())::pending,
         )
     }
     economySingleton<GuildCostService> {

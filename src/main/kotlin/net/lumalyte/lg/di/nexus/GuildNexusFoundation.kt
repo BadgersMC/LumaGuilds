@@ -92,6 +92,12 @@ internal class GuildNexusFoundation private constructor(
                 context.registerBean("partyChatHandler", PartyChatHandler::class) {
                     PartyChatHandler(context.nexusPartyChatCommandDependencies())
                 }
+                context.registerBean("partyCommand", net.lumalyte.lg.interaction.commands.PartyCommand::class) {
+                    net.lumalyte.lg.interaction.commands.PartyCommand(
+                        context.getBean(), context.getBean(), context.getBean(), context.getBean(),
+                        context.getBean(), context.getBean(), context.getBean(), context.getBean(),
+                    )
+                }
                 context.registerBean("guildCommandCompletions", GuildCommandCompletions::class) {
                     GuildCommandCompletions(
                         guildService = lazy { context.getBean() },

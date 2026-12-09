@@ -585,14 +585,6 @@ class RankCreationMenu(private val menuNavigator: MenuNavigator, private val pla
         return null
     }
 
-    private fun validateMaterial(materialName: String): Material? {
-        return try {
-            Material.valueOf(materialName.uppercase())
-        } catch (e: IllegalArgumentException) {
-            null
-        }
-    }
-
     // ChatInputHandler interface methods
     override fun onChatInput(player: Player, input: String) {
         when (inputMode) {
@@ -609,7 +601,7 @@ class RankCreationMenu(private val menuNavigator: MenuNavigator, private val pla
                 }
             }
             "icon" -> {
-                val material = validateMaterial(input)
+                val material = rankIconMaterial(input, allowClear = true)
                 if (material == null) {
                     player.sendMessage(lang.msg("menu.rank_edit.feedback.invalid_material", "material" to input))
                     player.sendMessage(lang.msg("menu.rank_edit.feedback.material_examples"))

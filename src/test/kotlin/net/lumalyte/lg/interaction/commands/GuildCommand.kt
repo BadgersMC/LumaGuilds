@@ -85,10 +85,6 @@ class GuildCommand internal constructor(
     @CommandCompletion("@unlockedemojis")
     fun onEmoji(player: Player, @Optional emoji: String?) = handlers.onEmoji(player, emoji)
 
-    @Subcommand("mode")
-    @CommandPermission("lumaguilds.guild.mode")
-    @CommandCompletion("peaceful|hostile")
-    fun onMode(player: Player, mode: String) = handlers.onMode(player, mode)
 
     @Subcommand("history")
     @CommandPermission("lumaguilds.guild.history")
@@ -219,9 +215,6 @@ class GuildCommand internal constructor(
     @CommandPermission("lumaguilds.guild.tag")
     fun onTag(player: Player, @Optional tag: String?) = handlers.onTag(player, tag)
 
-    @Subcommand("bannerman")
-    @CommandPermission("lumaguilds.guild.bannerman")
-    fun onBannerman(player: Player) = handlers.onBannerman(player)
 
     @Subcommand("description|desc")
     @CommandPermission("lumaguilds.guild.description")
@@ -247,13 +240,7 @@ class GuildCommand internal constructor(
     @CommandPermission("lumaguilds.guild.vault")
     fun onVault(player: Player) = handlers.onVault(player)
 
-    @Subcommand("start|gettingstarted")
-    @CommandPermission("lumaguilds.guild.help")
-    fun onGettingStarted(player: Player, @Optional guildId: String?) = handlers.onGettingStarted(player, guildId)
 
-    @Subcommand("start dismiss")
-    @CommandPermission("lumaguilds.guild.help")
-    fun onDismissGettingStarted(player: Player) = handlers.onDismissGettingStarted(player)
 
     @Subcommand("help")
     @CommandPermission("lumaguilds.guild.help")

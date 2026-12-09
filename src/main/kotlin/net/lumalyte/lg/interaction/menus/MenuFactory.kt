@@ -21,7 +21,7 @@ import net.lumalyte.lg.interaction.menus.bedrock.BedrockJoinRequirementsMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockTagEditorMenu
 import net.lumalyte.lg.interaction.menus.common.ConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildInfoMenu
-import net.lumalyte.lg.interaction.menus.guild.GuildGettingStartedNavigationDependencies
+
 import net.lumalyte.lg.interaction.menus.guild.GuildDisbandConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildInviteConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildKickConfirmationMenu
@@ -60,8 +60,8 @@ class MenuFactory(
     /** Typed lazy menu collaborators bound by the active composition root; never a global Koin lookup. */
     internal val menuServices: MenuServices
         get() = checkNotNull(menuServicesOrNull) { "Menu services were not bound" }
+    internal fun javaMenuServices(): MenuServices = menuServices
     private var guildListServiceProvider: (() -> GuildListService)? = null
-    private var gettingStartedDependenciesProvider: ((MenuFactory) -> GuildGettingStartedNavigationDependencies)? = null
     private var claimTrustDependenciesProvider: (() -> ClaimTrustMenuDependencies)? = null
     private var claimPlayerDependenciesProvider: (() -> ClaimPlayerMenuDependencies)? = null
 
@@ -77,15 +77,6 @@ class MenuFactory(
         claimPlayerDependenciesProvider = provider
     }
 
-    /** Bind shared onboarding navigation explicitly without constructing cyclic service graphs at startup. */
-    internal fun bindGettingStartedDependencies(provider: (MenuFactory) -> GuildGettingStartedNavigationDependencies) {
-        check(gettingStartedDependenciesProvider == null) { "Onboarding navigation provider already bound" }
-        gettingStartedDependenciesProvider = provider
-    }
-
-    private fun gettingStartedDependencies(): GuildGettingStartedNavigationDependencies =
-        checkNotNull(gettingStartedDependenciesProvider) { "Onboarding navigation provider was not bound" }(this)
-
     /** Only the Nexus graph configures this internal directory-service provider. */
     internal fun bindGuildListService(provider: () -> GuildListService) {
         check(guildListServiceProvider == null) { "Guild directory provider already bound" }
@@ -96,7 +87,7 @@ class MenuFactory(
      * Determines if Bedrock menus should be used for a player based on configuration and platform detection
      * Includes enhanced error handling and logging
      */
-    private fun shouldUseBedrockMenus(player: Player): Boolean {
+    internal fun shouldUseBedrockMenus(player: Player): Boolean {
         return try {
             val config = configService.loadConfig()
 
@@ -371,7 +362,8 @@ class MenuFactory(
             // Use Bedrock guild member list menu with SimpleForm and player heads
             BedrockGuildMemberListMenu(menuNavigator, player, guild, logger, dependencies = requiredBedrockDependencies())
         } else {
-            GuildMemberListMenu(menuNavigator, player, guild, services = menuServices)
+            // REQ-191: on Java the member list is part of the guild page.
+            GuildInfoMenu(menuNavigator, player, guild, services = menuServices)
         }
     }
 
@@ -545,21 +537,6 @@ class MenuFactory(
     }
 
     /**
-     * Creates a guild mode menu appropriate for the player's platform
-     */
-    fun createGuildModeMenu(
-        menuNavigator: MenuNavigator,
-        player: Player,
-        guild: net.lumalyte.lg.domain.entities.Guild
-    ): Menu {
-        return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildModeMenu(menuNavigator, player, guild, logger, dependencies = requiredBedrockDependencies())
-        } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildModeMenu(menuNavigator, player, guild, services = menuServices)
-        }
-    }
-
-    /**
      * Creates a guild home menu appropriate for the player's platform
      */
     fun createGuildHomeMenu(
@@ -663,9 +640,13 @@ class MenuFactory(
         return if (shouldUseBedrockMenus(player)) {
             net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberManagementMenu(menuNavigator, player, guild, logger, dependencies = requiredBedrockDependencies())
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildMemberManagementMenu(menuNavigator, player, guild, services = menuServices)
+            // REQ-191/REQ-193: on Java members are managed from the guild page.
+            GuildInfoMenu(menuNavigator, player, guild, services = menuServices)
         }
     }
+
+    internal fun createPartyInviteGuildMenu(navigator: MenuNavigator, player: Player, guild: net.lumalyte.lg.domain.entities.Guild, partyId: java.util.UUID): Menu =
+        net.lumalyte.lg.interaction.menus.guild.PartyInviteGuildMenu(navigator, player, guild, partyId, menuServices)
 
     /**
      * Creates a guild party management menu appropriate for the player's platform
@@ -744,17 +725,6 @@ class MenuFactory(
         }
     }
 
-    /** Permission-aware guild onboarding for both menu clients. */
-    fun createGuildGettingStartedMenu(navigator: MenuNavigator, player: Player, guildId: java.util.UUID?): Menu {
-        val dependencies = gettingStartedDependencies()
-        return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildGettingStartedMenu(
-                navigator, player, guildId, logger, dependencies, requiredBedrockDependencies(),
-            )
-        } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildGettingStartedMenu(navigator, player, guildId, lang, dependencies)
-        }
-    }
 
     fun createPlayerChatSettingsMenu(navigator: MenuNavigator, player: Player): Menu =
         if (shouldUseBedrockMenus(player)) net.lumalyte.lg.interaction.menus.bedrock.BedrockPlayerChatSettingsMenu(

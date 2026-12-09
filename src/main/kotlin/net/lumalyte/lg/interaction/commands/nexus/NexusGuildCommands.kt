@@ -16,7 +16,6 @@ import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_ACCESSIBLE_HOMES
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_HOMES
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_MEMBERS
-import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.MODES
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ON_OFF
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ON_OFF_TOGGLE
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.PENDING_INVITES
@@ -105,12 +104,12 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @Subcommand("setallyhome")
     @Permission("lumaguilds.guild.sethome")
     @PlayerOnly
-    fun setAllyHome(@Context player: Player) = handlers.onSetAllyHome(player)
+    fun setAllyHome(@Context player: Player, @Arg("slot", required = false) slot: String? = null) = handlers.onSetAllyHome(player, slot)
 
     @Subcommand("removeallyhome")
     @Permission("lumaguilds.guild.sethome")
     @PlayerOnly
-    fun removeAllyHome(@Context player: Player) = handlers.onRemoveAllyHome(player)
+    fun removeAllyHome(@Context player: Player, @Arg("slot", required = false) slot: String? = null) = handlers.onRemoveAllyHome(player, slot)
 
     @Subcommand("allyhome")
     @Permission("lumaguilds.guild.allyhome")
@@ -139,11 +138,6 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
         @Context player: Player,
         @Arg("emoji", required = false) @Greedy @Suggests(UNLOCKED_EMOJIS) emoji: String? = null,
     ) = handlers.onEmoji(player, emoji)
-
-    @Subcommand("mode")
-    @Permission("lumaguilds.guild.mode")
-    @PlayerOnly
-    fun mode(@Context player: Player, @Arg("mode") @Greedy @Suggests(MODES) mode: String) = handlers.onMode(player, mode)
 
     @Subcommand("history")
     @Permission("lumaguilds.guild.history")
@@ -322,6 +316,17 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun invites(@Context player: Player) = handlers.onInvites(player)
 
+    @Subcommand("ban")
+    @Permission("lumaguilds.guild.ban")
+    @PlayerOnly
+    fun ban(@Context player: Player, @Arg("target") @Suggests(GUILD_MEMBERS) target: String,
+            @Arg("confirm", required = false) confirm: String? = null) = handlers.onBan(player, target, confirm)
+
+    @Subcommand("unban")
+    @Permission("lumaguilds.guild.ban")
+    @PlayerOnly
+    fun unban(@Context player: Player, @Arg("target") target: String) = handlers.onUnban(player, target)
+
     @Subcommand("kick")
     @Permission("lumaguilds.guild.kick")
     @PlayerOnly
@@ -344,11 +349,6 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun tag(@Context player: Player, @Arg("tag", required = false) @Greedy tag: String? = null) =
         handlers.onTag(player, tag)
-
-    @Subcommand("bannerman")
-    @Permission("lumaguilds.guild.bannerman")
-    @PlayerOnly
-    fun bannerman(@Context player: Player) = handlers.onBannerman(player)
 
     @Subcommand("description")
     @Permission("lumaguilds.guild.description")
@@ -380,31 +380,13 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @Subcommand("getvault")
     @Permission("lumaguilds.guild.getvault")
     @PlayerOnly
-    fun getVault(@Context player: Player) = handlers.onVaultGet(player)
+    fun getVault(@Context player: Player, @Arg("which", required = false) which: String? = null) = handlers.onVaultGet(player, which)
 
     @Subcommand("vault")
     @Permission("lumaguilds.guild.vault")
     @PlayerOnly
-    fun vault(@Context player: Player) = handlers.onVault(player)
+    fun vault(@Context player: Player, @Arg("which", required = false) which: String? = null) = handlers.onVault(player, which)
 
-    @Subcommand("start")
-    @Permission("lumaguilds.guild.help")
-    @PlayerOnly
-    fun start(@Context player: Player, @Arg("guildId", required = false) @Greedy guildId: String? = null) =
-        handlers.onGettingStarted(player, guildId)
-
-    @Subcommand("gettingstarted")
-    @Permission("lumaguilds.guild.help")
-    @PlayerOnly
-    fun gettingStarted(@Context player: Player, @Arg("guildId", required = false) @Greedy guildId: String? = null) =
-        handlers.onGettingStarted(player, guildId)
-
-    @Subcommand("start dismiss")
-    @Permission("lumaguilds.guild.help")
-    @PlayerOnly
-    fun startDismiss(@Context player: Player) = handlers.onDismissGettingStarted(player)
-
-    /** The only `/guild help` route (the former standalone GuildHelpCommands duplicate was folded in). */
     @Subcommand("help")
     @Permission("lumaguilds.guild.help")
     @PlayerOnly

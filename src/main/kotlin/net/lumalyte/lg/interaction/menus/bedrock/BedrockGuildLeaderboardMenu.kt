@@ -66,7 +66,9 @@ internal class BedrockGuildLeaderboardMenu(
         builder: SimpleForm.Builder,
         action: (String, () -> Unit) -> Unit,
     ) {
-        val snapshot = GuildLeaderboardSource(guilds, members, quests).snapshot(player, tab, page)
+        val snapshot = GuildLeaderboardSource(guilds, members, quests) {
+            services.prestigeHistory.value.standings().associate { it.guildId to it.prestige }
+        }.snapshot(player, tab, page)
         page = snapshot.page
         builder.content("${page + 1}/${snapshot.pages} · " + lang.bedrock("dialog_v2.guild_rankings"))
         val labels = listOf(
@@ -81,7 +83,8 @@ internal class BedrockGuildLeaderboardMenu(
         }
         snapshot.rows.forEach { row ->
             action("#${row.rank} ${row.guild.name}${if (row.guild.id == own?.id) " (you)" else ""}\n" +
-                "${row.score} ${labels[tab]} · ${row.members} ${lang.bedrock("dialog_v2.members")}") {
+                "${row.score} ${labels[tab]} · ${row.members} ${lang.bedrock("dialog_v2.members")}" +
+                (if (row.prestige > 0) " · Prestige ${net.lumalyte.lg.domain.values.PrestigeNumeral.of(row.prestige)}" else "")) {
                 menuNavigator.openMenu(BedrockGuildRecruitmentMenu(menuNavigator, player, logger, row.guild.id, dependencies = bedrockDependencies))
             }
         }

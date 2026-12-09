@@ -129,6 +129,5 @@ class NexusGuildRenameEndToEndTest {
         relationService = lazy { mockk(relaxed = true) },
         nexoEmojiService = lazy { mockk(relaxed = true) },
         guildRecruitmentService = lazy { mockk(relaxed = true) },
-        guildOnboardingRepository = lazy { mockk(relaxed = true) },
     )
 }

@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
+
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.GuildRecruitmentPermissions
 import net.lumalyte.lg.application.services.GuildService
@@ -71,6 +73,10 @@ class BedrockGuildInviteConfirmationMenu(
     }
 
     private fun sendInvite() {
+        if (!GuildPlayerPresence.visible(targetPlayer, player)) {
+            player.sendMessage(lang.msg("command.migrated.guild.invite.player_is_not_online", "target_player_name" to targetPlayer.name))
+            return
+        }
         if (guildService.getGuild(guild.id) == null ||
             !GuildRecruitmentPermissions.canInvite(memberService, player.uniqueId, guild.id)
         ) {

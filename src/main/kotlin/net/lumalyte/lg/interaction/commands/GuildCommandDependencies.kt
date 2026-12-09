@@ -12,6 +12,10 @@ import net.lumalyte.lg.interaction.menus.MenuFactory
 internal data class GuildCommandDependencies(
     val lang: Lazy<LangService>,
     val guildService: Lazy<GuildService>,
+    val guildBanService: Lazy<net.lumalyte.lg.application.services.GuildBanService> = lazy { error("guildBanService not bound") },
+    val prestigeStandings: Lazy<net.lumalyte.lg.application.services.GuildPrestigeStandings> = lazy { error("prestigeStandings not bound") },
+    val secondVault: Lazy<net.lumalyte.lg.infrastructure.services.SecondVaultService> = lazy { error("secondVault not bound") },
+    val secondVaultListener: Lazy<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener> = lazy { error("secondVaultListener not bound") },
     val lfgService: Lazy<net.lumalyte.lg.application.services.LfgService>,
     val guildRepository: Lazy<net.lumalyte.lg.application.persistence.GuildRepository>,
     val rankService: Lazy<RankService>,
@@ -40,6 +44,4 @@ internal data class GuildCommandDependencies(
     val nexoEmojiService: Lazy<net.lumalyte.lg.infrastructure.services.NexoEmojiService>,
     /** Used only by `/g join` open-recruitment admission; resolved on first use. */
     val guildRecruitmentService: Lazy<net.lumalyte.lg.application.services.GuildRecruitmentService>,
-    /** Used only by `/g start dismiss`; resolved on first use. */
-    val guildOnboardingRepository: Lazy<net.lumalyte.lg.application.persistence.GuildOnboardingRepository>,
 )

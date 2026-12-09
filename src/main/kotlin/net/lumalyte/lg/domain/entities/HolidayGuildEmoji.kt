@@ -1,11 +1,19 @@
 package net.lumalyte.lg.domain.entities
 
-/** Existing Pumpkin King artwork; a guild entitlement, not a personal tag grant. */
-internal object HolidayGuildEmoji {
-    const val TYPE = "EMOJI"
-    const val KEY = "PUMPKIN_KING"
-    const val GLYPH = "pumpkin_king_icon"
-    const val PLACEHOLDER = ":pumpkin_king_icon:"
-    const val CHARACTER = "\uA0A0"
-    const val FONT = "minecraft:default"
+/** A guild cosmetic bound to an exact resource-pack glyph. */
+internal data class HolidayGuildEmoji(
+    /** Cosmetic unlock key (type [TYPE]). */
+    val key: String,
+    /** Nexo glyph id. */
+    val glyph: String,
+    /** Character the glyph must resolve to. */
+    val character: String,
+    /** Font the glyph must resolve to. */
+    val font: String = "minecraft:default",
+) {
+    val placeholder: String get() = ":$glyph:"
+
+    companion object {
+        const val TYPE = "EMOJI"
+    }
 }

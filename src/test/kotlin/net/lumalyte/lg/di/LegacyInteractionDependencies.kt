@@ -42,6 +42,7 @@ internal fun Scope.legacyVaultProtectionListenerDependencies(): net.lumalyte.lg.
         configService = lazy { get<net.lumalyte.lg.application.services.ConfigService>() },
         hologramService = lazy { get<net.lumalyte.lg.infrastructure.services.VaultHologramService>() },
         lang = lazy { get<net.badgersmc.nexus.i18n.LangService>() },
+        secondVault = lazy { getOrNull<net.lumalyte.lg.infrastructure.services.SecondVaultService>() },
     )
 
 internal fun Scope.legacyWarKillTrackingListener(): net.lumalyte.lg.infrastructure.listeners.WarKillTrackingListener =
@@ -49,6 +50,7 @@ internal fun Scope.legacyWarKillTrackingListener(): net.lumalyte.lg.infrastructu
         warService = lazy { get<net.lumalyte.lg.application.services.WarService>() },
         memberService = lazy { get<net.lumalyte.lg.application.services.MemberService>() },
         lang = lazy { get<net.badgersmc.nexus.i18n.LangService>() },
+        moments = getOrNull<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter>(),
     )
 
 internal fun Scope.legacyLumaGuildsExpansion(): net.lumalyte.lg.infrastructure.placeholders.LumaGuildsExpansion =
@@ -73,6 +75,7 @@ internal fun Scope.legacyLumaGuildsExpansionDependencies(): net.lumalyte.lg.infr
         questService = lazy { get<net.lumalyte.lg.application.services.QuestService>() },
         storage = lazy { get<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         seasonalElo = lazy { get<net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator>() },
+        prestigeStandings = lazy { get<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     )
 
 internal fun Scope.legacyLumaGuildsChannelDependencies(): net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies =
@@ -179,7 +182,10 @@ internal fun Scope.legacyGuildCommandDependencies(): net.lumalyte.lg.interaction
         relationService = lazy { get<net.lumalyte.lg.application.services.RelationService>() },
         nexoEmojiService = lazy { get<net.lumalyte.lg.infrastructure.services.NexoEmojiService>() },
         guildRecruitmentService = lazy { get<net.lumalyte.lg.application.services.GuildRecruitmentService>() },
-        guildOnboardingRepository = lazy { get<net.lumalyte.lg.application.persistence.GuildOnboardingRepository>() },
+        guildBanService = lazy { get<net.lumalyte.lg.application.services.GuildBanService>() },
+        prestigeStandings = lazy { get<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
+        secondVault = lazy { get<net.lumalyte.lg.infrastructure.services.SecondVaultService>() },
+        secondVaultListener = lazy { get<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener>() },
     )
 
 internal fun Scope.legacyInfoCommand(): net.lumalyte.lg.interaction.commands.InfoCommand =
@@ -212,6 +218,13 @@ internal fun Scope.legacyLumaGuildsCommandDependencies(): net.lumalyte.lg.intera
         guildEmojiGrantService = lazy { get<net.lumalyte.lg.infrastructure.services.GuildEmojiGrantService>() },
         guildRolePermissionResolver = { getOrNull<net.lumalyte.lg.application.services.GuildRolePermissionResolver>() },
         progressionEventListener = { getOrNull<net.lumalyte.lg.infrastructure.listeners.ProgressionEventListener>() },
+        weeklyQuestCoordinator = lazy { get<net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator>() },
+        hallPedestals = lazy { get<net.lumalyte.lg.application.persistence.HallPedestalRepository>() },
+        hallStatues = lazy { get<net.lumalyte.lg.infrastructure.services.HallStatueService>() },
+        rewardCatalog = lazy { get<net.lumalyte.lg.domain.rewards.RewardCatalog>() },
+        prestigeStaffService = lazy { get<net.lumalyte.lg.application.services.PrestigeStaffService>() },
+        prestigeFanfare = lazy { get<net.lumalyte.lg.application.services.PrestigeFanfare>() },
+        guildMoments = lazy { get<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter>() },
     )
 
 internal fun Scope.legacyPartitionsCommand(): net.lumalyte.lg.interaction.commands.PartitionsCommand =
@@ -235,6 +248,7 @@ internal fun Scope.legacyPartyChatCommandDependencies(): net.lumalyte.lg.interac
         partyRepository = lazy { get<net.lumalyte.lg.application.persistence.PartyRepository>() },
         preferenceRepository = lazy { get<net.lumalyte.lg.application.persistence.PlayerPartyPreferenceRepository>() },
         configService = lazy { get<net.lumalyte.lg.application.services.ConfigService>() },
+        guildChatListener = lazy { get<net.lumalyte.lg.interaction.listeners.GuildChatListener>() },
     )
 
 internal fun Scope.legacyQuickAllyChatCommand(): net.lumalyte.lg.interaction.commands.QuickAllyChatCommand =

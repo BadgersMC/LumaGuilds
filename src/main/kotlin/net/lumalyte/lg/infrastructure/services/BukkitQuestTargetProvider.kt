@@ -42,6 +42,8 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
                 val rarity = blockRarity(material, compressionBlocks)
 
                 if (ageable) {
+                    // REQ-176: only farm crops; frosted ice, stems and vines are not harvests.
+                    if (!QuestTargetPool.isHarvestTarget(material.name)) return@forEach
                     result += target(
                         id = blockId(material),
                         action = QuestAction.HARVEST_CROPS,
@@ -49,15 +51,18 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
                         provenance = BlockProvenancePolicy.ANY
                     )
                 } else {
-                    if (isNaturalMineTarget(material, playerProducibleBlocks)) {
+                    if (isNaturalMineTarget(material, playerProducibleBlocks) && QuestTargetPool.isMineTarget(material.name)) {
+                        val yRange = QuestTargetPool.mineYRange(material.name)
                         result += target(
                             id = blockId(material),
                             action = QuestAction.MINE_BLOCKS,
                             rarity = rarity,
-                            provenance = BlockProvenancePolicy.NATURAL_ONLY
+                            provenance = BlockProvenancePolicy.NATURAL_ONLY,
+                            conditions = conditionsWithY(QuestAction.MINE_BLOCKS, allowY = yRange != null),
+                            naturalYRange = yRange,
                         )
                     }
-                    if (material.isItem) {
+                    if (material.isItem && QuestTargetPool.isPlaceTarget(material.name)) {
                         result += target(
                             id = blockId(material),
                             action = QuestAction.PLACE_BLOCKS,
@@ -75,15 +80,14 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
                 type.entityClass?.let { LivingEntity::class.java.isAssignableFrom(it) && !Player::class.java.isAssignableFrom(it) } == true
             }
             .forEach { type ->
-                val rarity = when (type.name) {
-                    "ENDER_DRAGON", "WITHER" -> QuestTargetRarity.PRECIOUS
-                    "WARDEN", "ELDER_GUARDIAN", "RAVAGER" -> QuestTargetRarity.RARE
-                    else -> QuestTargetRarity.COMMON
-                }
+                // REQ-176: hostiles, bosses and farm animals only.
+                val rarity = QuestTargetPool.mobRarity(type.name) ?: return@forEach
                 result += target(
                     id = entityId(type),
                     action = QuestAction.KILL_MOBS,
-                    rarity = rarity
+                    rarity = rarity,
+                    conditions = conditionsWithY(QuestAction.KILL_MOBS, allowY = QuestTargetPool.mobAllowsY(type.name)),
+                    naturalYRange = QuestTargetPool.mobYRange(type.name),
                 )
             }
 
@@ -98,6 +102,7 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
             .filter(::isCraftingMatrixRecipe)
             .map(Recipe::getResult)
             .filter { !it.type.isLegacy && !it.type.isAir }
+            .filter { QuestTargetPool.isCraftTarget(it.type.name) }
             .distinctBy { it.type.key }
             .forEach { stack ->
                 result += target(
@@ -110,6 +115,7 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
         recipes.filterIsInstance<CookingRecipe<*>>()
             .map { it.result }
             .filter { !it.type.isLegacy && !it.type.isAir }
+            .filter { QuestTargetPool.isSmeltTarget(it.type.name) }
             .distinctBy { it.type.key }
             .forEach { stack ->
                 result += target(
@@ -147,7 +153,8 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
         rarity: QuestTargetRarity,
         provenance: BlockProvenancePolicy = BlockProvenancePolicy.ANY,
         conditions: Set<QuestConditionType> = defaultConditionsFor(action),
-        naturalDimensions: Set<String> = emptySet()
+        naturalDimensions: Set<String> = emptySet(),
+        naturalYRange: IntRange? = null,
     ): QuestTarget {
         val range = QuestAmountPolicy.range(action, rarity)
         return QuestTarget(
@@ -158,7 +165,8 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
             naturalDimensions = naturalDimensions,
             supportedConditions = conditions,
             provenancePolicy = provenance,
-            rarity = rarity
+            rarity = rarity,
+            naturalYRange = naturalYRange
         )
     }
 
@@ -207,10 +215,16 @@ class BukkitQuestTargetProvider(private val plugin: Plugin) : QuestTargetProvide
             QuestConditionType.BELOW_Y
         )
 
+        val Y_CONDITIONS = setOf(QuestConditionType.ABOVE_Y, QuestConditionType.BELOW_Y)
+
         val PLAYER_CONDITIONS = SPATIAL_CONDITIONS + setOf(
             QuestConditionType.IN_DIMENSION,
             QuestConditionType.WITHOUT_ELYTRA
         )
+
+        /** REQ-304: the action's default conditions, without Y conditions when [allowY] is false. */
+        internal fun conditionsWithY(action: QuestAction, allowY: Boolean): Set<QuestConditionType> =
+            if (allowY) defaultConditionsFor(action) else defaultConditionsFor(action) - Y_CONDITIONS
 
         internal fun defaultConditionsFor(action: QuestAction): Set<QuestConditionType> = when (action) {
             QuestAction.KILL_PLAYERS -> PLAYER_CONDITIONS

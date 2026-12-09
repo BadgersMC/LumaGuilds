@@ -42,6 +42,7 @@ internal fun NexusContext.nexusVaultProtectionListenerDependencies(): net.lumaly
         configService = lazy { getBean<net.lumalyte.lg.application.services.ConfigService>() },
         hologramService = lazy { getBean<net.lumalyte.lg.infrastructure.services.VaultHologramService>() },
         lang = lazy { getBean<net.badgersmc.nexus.i18n.LangService>() },
+        secondVault = lazy { getBean<net.lumalyte.lg.infrastructure.services.SecondVaultService>() },
     )
 
 internal fun NexusContext.nexusWarKillTrackingListener(): net.lumalyte.lg.infrastructure.listeners.WarKillTrackingListener =
@@ -49,6 +50,7 @@ internal fun NexusContext.nexusWarKillTrackingListener(): net.lumalyte.lg.infras
         warService = lazy { getBean<net.lumalyte.lg.application.services.WarService>() },
         memberService = lazy { getBean<net.lumalyte.lg.application.services.MemberService>() },
         lang = lazy { getBean<net.badgersmc.nexus.i18n.LangService>() },
+        moments = getBean<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter>(),
     )
 
 internal fun NexusContext.nexusLumaGuildsExpansion(): net.lumalyte.lg.infrastructure.placeholders.LumaGuildsExpansion =
@@ -73,6 +75,7 @@ internal fun NexusContext.nexusLumaGuildsExpansionDependencies(): net.lumalyte.l
         questService = lazy { getBean<net.lumalyte.lg.application.services.QuestService>() },
         storage = lazy { getBean<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         seasonalElo = lazy { getBean<net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator>() },
+        prestigeStandings = lazy { getBean<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     )
 
 internal fun NexusContext.nexusLumaGuildsChannelDependencies(): net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies =
@@ -120,7 +123,10 @@ internal fun NexusContext.nexusGuildCommandDependencies(): net.lumalyte.lg.inter
         relationService = lazy { getBean<net.lumalyte.lg.application.services.RelationService>() },
         nexoEmojiService = lazy { getBean<net.lumalyte.lg.infrastructure.services.NexoEmojiService>() },
         guildRecruitmentService = lazy { getBean<net.lumalyte.lg.application.services.GuildRecruitmentService>() },
-        guildOnboardingRepository = lazy { getBean<net.lumalyte.lg.application.persistence.GuildOnboardingRepository>() },
+        guildBanService = lazy { getBean<net.lumalyte.lg.application.services.GuildBanService>() },
+        prestigeStandings = lazy { getBean<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
+        secondVault = lazy { getBean<net.lumalyte.lg.infrastructure.services.SecondVaultService>() },
+        secondVaultListener = lazy { getBean<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener>() },
     )
 
 internal fun NexusContext.nexusLumaGuildsCommand(): net.lumalyte.lg.interaction.commands.LumaGuildsCommand =
@@ -143,6 +149,13 @@ internal fun NexusContext.nexusLumaGuildsCommandDependencies(): net.lumalyte.lg.
         guildEmojiGrantService = lazy { getBean<net.lumalyte.lg.infrastructure.services.GuildEmojiGrantService>() },
         guildRolePermissionResolver = { if (containsBean("guildRolePermissionResolver")) getBean<net.lumalyte.lg.application.services.GuildRolePermissionResolver>() else null },
         progressionEventListener = { if (containsBean("progressionEventListener")) getBean<net.lumalyte.lg.infrastructure.listeners.ProgressionEventListener>() else null },
+        weeklyQuestCoordinator = lazy { getBean<net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator>() },
+        hallPedestals = lazy { getBean<net.lumalyte.lg.application.persistence.HallPedestalRepository>() },
+        hallStatues = lazy { getBean<net.lumalyte.lg.infrastructure.services.HallStatueService>() },
+        rewardCatalog = lazy { getBean<net.lumalyte.lg.domain.rewards.RewardCatalog>() },
+        prestigeStaffService = lazy { getBean<net.lumalyte.lg.application.services.PrestigeStaffService>() },
+        prestigeFanfare = lazy { getBean<net.lumalyte.lg.application.services.PrestigeFanfare>() },
+        guildMoments = lazy { getBean<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter>() },
     )
 
 internal fun NexusContext.nexusPartyChatCommandDependencies(): net.lumalyte.lg.interaction.commands.PartyChatCommandDependencies =
@@ -155,6 +168,7 @@ internal fun NexusContext.nexusPartyChatCommandDependencies(): net.lumalyte.lg.i
         partyRepository = lazy { getBean<net.lumalyte.lg.application.persistence.PartyRepository>() },
         preferenceRepository = lazy { getBean<net.lumalyte.lg.application.persistence.PlayerPartyPreferenceRepository>() },
         configService = lazy { getBean<net.lumalyte.lg.application.services.ConfigService>() },
+        guildChatListener = lazy { getBean<net.lumalyte.lg.interaction.listeners.GuildChatListener>() },
     )
 
 internal fun NexusContext.nexusBannerSelectionListener(): net.lumalyte.lg.interaction.listeners.BannerSelectionListener =

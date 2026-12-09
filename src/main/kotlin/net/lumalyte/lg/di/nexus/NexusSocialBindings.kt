@@ -9,7 +9,7 @@ import net.lumalyte.lg.application.persistence.EmojiGrantRepository
 import net.lumalyte.lg.application.persistence.GuildChatRankSettingsRepository
 import net.lumalyte.lg.application.persistence.GuildChatReconnectSettingsRepository
 import net.lumalyte.lg.application.persistence.GuildDiscordRoleRepository
-import net.lumalyte.lg.application.persistence.GuildOnboardingRepository
+
 import net.lumalyte.lg.application.persistence.GuildRecruitmentRepository
 import net.lumalyte.lg.application.persistence.GuildRepository
 import net.lumalyte.lg.application.persistence.PartyRepository
@@ -24,7 +24,7 @@ import net.lumalyte.lg.application.services.GuildChatRankSettingsService
 import net.lumalyte.lg.application.services.GuildChatReconnectSettingsService
 import net.lumalyte.lg.application.services.GuildDiscordRoleService
 import net.lumalyte.lg.application.services.GuildEmojiGrantReconciler
-import net.lumalyte.lg.application.services.GuildGettingStartedService
+
 import net.lumalyte.lg.application.services.GuildRecruitmentEligibility
 import net.lumalyte.lg.application.services.GuildRecruitmentListings
 import net.lumalyte.lg.application.services.GuildRecruitmentRules
@@ -37,13 +37,13 @@ import net.lumalyte.lg.application.services.PenaltyService
 import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.infrastructure.listeners.ChatDestinationIndicator
 import net.lumalyte.lg.infrastructure.listeners.GlobalChatVisibilityListener
-import net.lumalyte.lg.infrastructure.listeners.GuildChannelCreationListener
+
 import net.lumalyte.lg.infrastructure.listeners.GuildChatReconnectListener
 import net.lumalyte.lg.infrastructure.listeners.GuildDisbandedListener
 import net.lumalyte.lg.infrastructure.listeners.GuildDiscordRoleListener
 import net.lumalyte.lg.infrastructure.listeners.GuildEmojiGrantListener
 import net.lumalyte.lg.infrastructure.listeners.GuildMuteChatListener
-import net.lumalyte.lg.infrastructure.listeners.GuildOnboardingListener
+
 import net.lumalyte.lg.infrastructure.listeners.GuildRecruitmentDiscovery
 import net.lumalyte.lg.infrastructure.listeners.GuildRecruitmentListener
 import net.lumalyte.lg.infrastructure.listeners.GuildRecruitmentNotifications
@@ -54,7 +54,7 @@ import net.lumalyte.lg.infrastructure.persistence.guilds.EmojiGrantRepositorySQL
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildChatRankSettingsRepositorySQL
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildChatReconnectSettingsRepositorySQL
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildDiscordRoleRepositorySQL
-import net.lumalyte.lg.infrastructure.persistence.guilds.GuildOnboardingRepositorySQL
+
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildRecruitmentRepositorySQL
 import net.lumalyte.lg.infrastructure.persistence.guilds.PartyRepositorySQLite
 import net.lumalyte.lg.infrastructure.persistence.guilds.PartyRequestRepositorySQLite
@@ -123,17 +123,13 @@ internal fun NexusContext.registerSocialBindings() {
         GuildRecruitmentService(getBean(), listings, getBean(), getBean(), getBean(), rules)
     }
 
-    // Onboarding
-    socialSingleton<GuildOnboardingRepository> { GuildOnboardingRepositorySQL(socialStorage()) }
-    socialSingleton<GuildGettingStartedService> { GuildGettingStartedService(getBean(), getBean(), getBean()) }
-    socialSingleton<GuildOnboardingListener> {
-        GuildOnboardingListener(getBean<Plugin>(), getBean(), getBean(), getBean(), getBean<LangService>())
-    }
-
     // Repositories
     socialSingleton<PartyRepository> { PartyRepositorySQLite(socialStorage()) }
     socialSingleton<PlayerPartyPreferenceRepository> { PlayerPartyPreferenceRepositorySQLite(socialStorage()) }
     socialSingleton<PartyRequestRepository> { PartyRequestRepositorySQLite(socialStorage()) }
+    socialSingleton<net.lumalyte.lg.application.services.PrivatePartyRetirement> {
+        net.lumalyte.lg.application.services.PrivatePartyRetirement(getBean(), getBean())
+    }
     socialSingleton<ChatSettingsRepository> {
         ChatSettingsRepositorySQLite(
             socialStorage(),
@@ -163,7 +159,6 @@ internal fun NexusContext.registerSocialBindings() {
     }
 
     // Listeners and emoji grants
-    socialSingleton<GuildChannelCreationListener> { GuildChannelCreationListener(getBean(), getBean()) }
     socialSingleton<GuildDisbandedListener> {
         GuildDisbandedListener(getBean(), getBean(), getBean<LangService>(), getBean())
     }
@@ -204,6 +199,7 @@ internal fun NexusContext.registerSocialBindings() {
             getBean<MemberService>(),
             getBean<PenaltyService>(),
             getBean<LangService>(),
+            getBean<PlayerPartyPreferenceRepository>(),
         )
     }
 }

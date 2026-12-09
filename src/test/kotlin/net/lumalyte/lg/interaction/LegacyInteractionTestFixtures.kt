@@ -26,6 +26,7 @@ internal fun testListenerLumaGuildsExpansionDependencies(): net.lumalyte.lg.infr
         questService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.QuestService>() },
         storage = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         seasonalElo = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator>() },
+        prestigeStandings = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     )
 
 
@@ -85,7 +86,10 @@ internal fun testListenerGuildCommandDependencies(): net.lumalyte.lg.interaction
         relationService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.RelationService>() },
         nexoEmojiService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.NexoEmojiService>() },
         guildRecruitmentService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildRecruitmentService>() },
-        guildOnboardingRepository = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.persistence.GuildOnboardingRepository>() },
+        guildBanService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildBanService>() },
+        prestigeStandings = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
+        secondVault = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.SecondVaultService>() },
+        secondVaultListener = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener>() },
     )
 
 
@@ -104,6 +108,13 @@ internal fun testListenerLumaGuildsCommandDependencies(): net.lumalyte.lg.intera
         guildEmojiGrantService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.GuildEmojiGrantService>() },
         guildRolePermissionResolver = { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<net.lumalyte.lg.application.services.GuildRolePermissionResolver>() },
         progressionEventListener = { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<net.lumalyte.lg.infrastructure.listeners.ProgressionEventListener>() },
+        weeklyQuestCoordinator = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator>() },
+        hallPedestals = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.persistence.HallPedestalRepository>() },
+        hallStatues = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.HallStatueService>() },
+        rewardCatalog = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.domain.rewards.RewardCatalog>() },
+        prestigeStaffService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.PrestigeStaffService>() },
+        prestigeFanfare = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.PrestigeFanfare>() },
+        guildMoments = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter>() },
     )
 
 

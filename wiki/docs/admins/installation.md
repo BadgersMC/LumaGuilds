@@ -530,6 +530,19 @@ chat:
 
 **What it does:** Controls chat channels and rate limits. `max_message_length: 256` is the Minecraft chat limit. Set `ally_chat_enabled: false` to disable ally-only chat.
 
+### Guild-earned emojis
+
+LumaGuilds creates `plugins/LumaGuilds/guild-emojis.yml` on first startup. Add an entry under `emojis` for each guild reward. For example, a spring event with an existing Nexo glyph at U+E120 could add this entry:
+
+```yaml
+  - key: SPRING_BLOSSOM
+    glyph: spring_blossom_icon
+    codepoint: U+E120
+    font: minecraft:default
+```
+
+Use the glyph ID, Unicode code point and font from your Nexo pack. The font defaults to `minecraft:default`. Run `/lumaguilds reload` to apply the file. Your event integration can then grant cosmetic type `EMOJI` with key `SPRING_BLOSSOM`. The guild can select `:spring_blossom_icon:` once it owns the reward. Keep unlock keys stable for existing owners and keep glyph IDs stable for equipped emojis. Public picker choices and guild-specific logos are configured separately under `guild.emoji_choices` in `config.yml`.
+
 ## Party system configuration
 
 Party creation, chat format (with MiniMessage support), and role-based access.
@@ -541,17 +554,10 @@ party:
   min_party_name_length: 1
   default_party_duration_hours: 24
   max_simultaneous_parties_per_guild: 3
-  allow_private_parties: true  # Allow creation of private guild-only parties
 
   # Party Chat
   party_chat_enabled: true
   party_chat_priority: 100
-  use_minimessage: true  # Enable MiniMessage formatting support (allows tags like <gradient>, <rainbow>, <bold>, etc.)
-  party_chat_format: "[{lumaguilds_party_name}] %lumaguilds_guild_rank% %lumaguilds_guild_emoji%%lumaguilds_guild_tag% %luckperms-suffix% {player_name} ⋙ {message}"
-  use_simplified_guild_party_format: true  # Use simplified format for guild-internal parties (Guild_Chat, Officer_Chat, etc.)
-  guild_party_chat_format: "[{lumaguilds_party_name}] %lumaguilds_guild_rank% {player_name} ⋙ {message}"  # Simplified format for guild-internal parties - no guild tag/emoji spam
-  party_chat_prefix: "[PARTY]"
-  party_chat_suffix: ""
   chat_input_listener_priority: "HIGHEST"  # HIGHEST, HIGH, NORMAL, LOW, LOWEST
 
   # Party chat auto-routing listener priority (for /pc switch auto-routing)

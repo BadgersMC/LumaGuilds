@@ -88,13 +88,11 @@ internal class GuildListenerRegistration(
         shutdown.register(ShutdownStage.FLUSH, "progression XP flush") { progressionEventListener.shutdown() }
         listen(progressionEventListener)
         listen(graph.questProgressListener)
-        listen(graph.guildChannelCreationListener)
 
         val vaultProtectionListener = graph.vaultProtectionListener
         plugin.vaultProtectionListener = vaultProtectionListener
         listen(vaultProtectionListener)
         listen(graph.vaultInventoryListener)
-        listen(graph.guildOnboardingListener)
         listen(graph.guildRecruitmentListener)
         listen(graph.playerSessionListener)
         listen(graph.warKillTrackingListener)

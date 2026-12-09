@@ -9,7 +9,7 @@ import io.mockk.verify
 import net.lumalyte.lg.application.persistence.GuildCosmeticUnlockRepository
 import net.lumalyte.lg.application.persistence.GuildRepository
 import net.lumalyte.lg.domain.entities.Guild
-import net.lumalyte.lg.domain.entities.HolidayGuildEmoji
+import net.lumalyte.lg.config.GuildEmojiCatalog
 import net.lumalyte.lg.domain.entities.GuildCosmeticUnlock
 import net.lumalyte.lg.utils.GuiTheme
 import org.junit.jupiter.api.DisplayName
@@ -22,6 +22,7 @@ import kotlin.test.assertTrue
 
 /** REQ-121: unlock/revoke policy and holiday theme availability. */
 internal class GuildCosmeticUnlockServiceTest {
+    private val pumpkin = GuildEmojiCatalog.bundled.byKey.getValue("PUMPKIN_KING")
     private val guildId = UUID.randomUUID()
     private val now = Instant.parse("2026-10-20T12:00:00Z")
     private val guilds = mockk<GuildRepository>(relaxed = true)
@@ -29,15 +30,42 @@ internal class GuildCosmeticUnlockServiceTest {
     private val service = GuildCosmeticUnlockService(guilds, unlocks) { now }
 
     @Test
+    fun customUnlockCanBeGrantedAndRevokedWhileEquipped() {
+        val catalog = GuildEmojiCatalog.load("emojis: [{key: BLOSSOM, glyph: spring_icon, codepoint: U+E120}]".reader())
+        val custom = GuildCosmeticUnlockService(guilds, unlocks, { catalog }, { now })
+        every { guilds.getById(guildId) } returns guild().copy(emoji = ":spring_icon:")
+        every { guilds.clearEmoji(guildId, ":spring_icon:") } returns true
+        assertTrue(custom.unlock(guildId, "emoji", "blossom", "Spring blossom", "event:spring"))
+        assertTrue(custom.ownsHolidayEmoji(guildId, "BLOSSOM"))
+        assertTrue(custom.revoke(guildId, "emoji", "blossom"))
+        verify(exactly = 1) { guilds.clearEmoji(guildId, ":spring_icon:") }
+        assertFalse(custom.ownsHolidayEmoji(guildId, "BLOSSOM"))
+    }
+
+    @Test
     fun pumpkinEmojiOwnershipAndRevoke() {
-        every { guilds.getById(guildId) } returns guild().copy(emoji = HolidayGuildEmoji.PLACEHOLDER)
+        every { guilds.getById(guildId) } returns guild().copy(emoji = pumpkin.placeholder)
         assertFalse(service.ownsPumpkinEmoji(guildId))
         assertTrue(service.unlock(guildId, "EMOJI", "PUMPKIN_KING", "Pumpkin King Guild Emoji", "event:halloween-2026"))
         assertTrue(service.ownsPumpkinEmoji(guildId))
-        every { guilds.clearEmoji(guildId, HolidayGuildEmoji.PLACEHOLDER) } returns true
+        every { guilds.clearEmoji(guildId, pumpkin.placeholder) } returns true
         assertTrue(service.revoke(guildId, "EMOJI", "PUMPKIN_KING"))
         assertFalse(service.ownsPumpkinEmoji(guildId))
-        verify { guilds.clearEmoji(guildId, HolidayGuildEmoji.PLACEHOLDER) }
+        verify { guilds.clearEmoji(guildId, pumpkin.placeholder) }
+    }
+
+    @Test
+    fun peppermintEmojiOwnershipAndRevoke() {
+        val peppermint = GuildEmojiCatalog.bundled.byKey.getValue("PEPPERMINT")
+        every { guilds.getById(guildId) } returns guild().copy(emoji = peppermint.placeholder)
+        assertFalse(service.ownsHolidayEmoji(guildId, "PEPPERMINT"))
+        assertTrue(service.unlock(guildId, "emoji", "peppermint", "Peppermint Guild Emoji", "event:christmas-2026"))
+        assertTrue(service.ownsHolidayEmoji(guildId, "PEPPERMINT"))
+        assertFalse(service.ownsPumpkinEmoji(guildId))
+        every { guilds.clearEmoji(guildId, peppermint.placeholder) } returns true
+        assertTrue(service.revoke(guildId, "EMOJI", "PEPPERMINT"))
+        assertFalse(service.ownsHolidayEmoji(guildId, "PEPPERMINT"))
+        verify { guilds.clearEmoji(guildId, peppermint.placeholder) }
     }
 
     private fun guild(theme: GuiTheme = GuiTheme.DEFAULT) =

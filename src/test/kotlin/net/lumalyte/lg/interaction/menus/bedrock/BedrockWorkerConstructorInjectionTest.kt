@@ -58,7 +58,6 @@ class BedrockWorkerConstructorInjectionTest {
         BedrockGuildControlPanelMenu::class,
         BedrockGuildDisbandConfirmationMenu::class,
         BedrockGuildEmojiMenu::class,
-        BedrockGuildGettingStartedMenu::class,
         BedrockGuildHomeMenu::class,
         BedrockGuildInfoMenu::class,
         BedrockGuildInviteConfirmationMenu::class,

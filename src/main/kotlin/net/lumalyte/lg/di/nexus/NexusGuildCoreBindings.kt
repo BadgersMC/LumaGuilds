@@ -103,11 +103,28 @@ internal fun NexusContext.registerGuildCoreBindings(claimsEnabled: Boolean) {
     guildSingleton<AuditRepository> { AuditRepositorySQLite(guildStorage()) }
     guildSingleton<MembershipHistoryRepository> { MembershipHistoryRepositorySQLite(guildStorage()) }
     guildSingleton<GuildCosmeticUnlockRepository> { GuildCosmeticUnlockRepositorySQLite(guildStorage()) }
-    guildSingleton<GuildCosmeticUnlockService> { GuildCosmeticUnlockService(getBean(), getBean()) }
+    guildSingleton<GuildCosmeticUnlockService> {
+        GuildCosmeticUnlockService(getBean(), getBean(), emojiCatalog = { getBean<net.lumalyte.lg.LumaGuilds>().guildEmojiCatalog })
+    }
 
     guildSingleton<AdminOverrideService> { AdminOverrideServiceImpl() }
     guildSingleton<NexoEmojiService> {
-        NexoEmojiService(getBean<ConfigService>(), getBean<GuildCosmeticUnlockService>())
+        NexoEmojiService(getBean<ConfigService>(), getBean<GuildCosmeticUnlockService>()) { guildId -> getBean<GuildRepository>().getById(guildId) }
+    }
+    guildSingleton<net.lumalyte.lg.application.persistence.MemberCapacityFloors> {
+        net.lumalyte.lg.infrastructure.persistence.guilds.MemberCapacityFloorsSQL(guildStorage()).also { it.snapshotOnce() }
+    }
+    guildSingleton<net.lumalyte.lg.application.persistence.GuildBanRepository> {
+        net.lumalyte.lg.infrastructure.persistence.guilds.GuildBanRepositorySQL(guildStorage())
+    }
+    guildSingleton<net.lumalyte.lg.application.services.GuildBanService> {
+        val members = getBean<MemberService>()
+        val ranks = getBean<RankRepository>()
+        net.lumalyte.lg.application.services.GuildBanServiceImpl(
+            getBean(), members,
+            rankPriority = { playerId, guildId -> members.getPlayerRankId(playerId, guildId)?.let { ranks.getById(it)?.priority } },
+            removeInvites = net.lumalyte.lg.infrastructure.services.GuildInvitationManager::removeInvite,
+        )
     }
     guildSingleton<MemberService> {
         MemberServiceBukkit(
@@ -120,6 +137,10 @@ internal fun NexusContext.registerGuildCoreBindings(claimsEnabled: Boolean) {
             adminOverrideService = getBean(),
             guildRewards = getBean(),
             invalidateClaimPermissionCache = { playerId -> invalidatePlayerClaims(claimsEnabled, playerId) },
+            memberCapacity = { getBean<ConfigService>().loadConfig() },
+            prestigeCount = { guildId -> getBean<net.lumalyte.lg.application.services.GuildPrestigeStandings>().standing(guildId)?.tier },
+            capacityFloors = getBean(),
+            guildBans = getBean(),
             guildTeamProvider = { optionalGuildBean<net.lumalyte.lg.infrastructure.services.apollo.GuildTeamService>("guildTeamService") },
             guildWaypointProvider = { optionalGuildBean<net.lumalyte.lg.infrastructure.services.apollo.GuildWaypointService>("guildWaypointService") },
             guildNotificationProvider = { optionalGuildBean<net.lumalyte.lg.infrastructure.services.apollo.GuildNotificationService>("guildNotificationService") }
@@ -156,12 +177,24 @@ internal fun NexusContext.registerGuildCoreBindings(claimsEnabled: Boolean) {
             configServiceProvider = { getBean<ConfigService>() },
             rewardServiceProvider = { getBean<net.lumalyte.lg.application.services.GuildRewardService>() },
             progressionServiceProvider = { getBean<net.lumalyte.lg.application.services.ProgressionService>() },
+            onSecondVaultDisband = { guildId ->
+                getBean<net.lumalyte.lg.infrastructure.services.SecondVaultService>().disband(guildId)
+            },
+            onHallDisband = { guildId ->
+                getBean<net.lumalyte.lg.application.services.HallThemeService>().disbanded(guildId)
+            },
             onBannermanBannerChanged = { guildId ->
                 getBean<BannermanListeners>().onGuildBannerChanged(guildId)
             }
         )
     }
-    guildSingleton<RelationService> { RelationServiceBukkit(getBean(), getBean(), getBean()) }
+    guildSingleton<net.lumalyte.lg.application.persistence.DiplomacyHistory> {
+        net.lumalyte.lg.infrastructure.persistence.guilds.DiplomacyHistorySQL(guildStorage())
+    }
+    guildSingleton<net.lumalyte.lg.application.services.DiplomacyLog> {
+        net.lumalyte.lg.application.services.DiplomacyLog(getBean())
+    }
+    guildSingleton<RelationService> { RelationServiceBukkit(getBean(), getBean(), getBean(), getBean()) }
     guildSingleton<LfgService> {
         LfgServiceBukkit(
             guildRepository = getBean(),

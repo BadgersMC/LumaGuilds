@@ -87,6 +87,9 @@ internal fun NexusContext.registerWarBindings() {
             getBean<ToastSender>(),
         )
     }
+    warSingleton<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter> {
+        net.lumalyte.lg.infrastructure.services.GuildMomentPresenter(getBean<net.lumalyte.lg.LumaGuilds>(), getBean())
+    }
     warSingleton<WarNotificationService> {
         WarNotificationServiceBukkit(
             getBean<LumaGuilds>(),

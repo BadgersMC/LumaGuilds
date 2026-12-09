@@ -32,6 +32,8 @@ import java.util.logging.Level
  */
 class LumaGuilds : JavaPlugin() {
     internal lateinit var vaultProtectionListener: net.lumalyte.lg.infrastructure.listeners.VaultProtectionListener
+    internal lateinit var guildEmojiCatalog: net.lumalyte.lg.config.GuildEmojiCatalog
+        private set
     internal var enabledAtMillis: Long = 0L
         private set
     private val componentLogger = getComponentLogger()
@@ -81,6 +83,9 @@ class LumaGuilds : JavaPlugin() {
     fun initConfig() {
         // Save default config if it doesn't exist
         saveDefaultConfig()
+        val emojis = dataFolder.resolve(net.lumalyte.lg.config.GuildEmojiCatalog.FILE)
+        if (!emojis.exists()) saveResource(net.lumalyte.lg.config.GuildEmojiCatalog.FILE, false)
+        guildEmojiCatalog = emojis.bufferedReader(Charsets.UTF_8).use(net.lumalyte.lg.config.GuildEmojiCatalog::load)
         net.lumalyte.lg.infrastructure.services.ConfigCompatibilityMigrator.migrate(dataFolder, logger)
         reloadConfig()
     }
@@ -216,12 +221,7 @@ class LumaGuilds : JavaPlugin() {
         logColored("📈 Progression: XP rate ${config.progression.playerKillXp} (player kills), ${config.progression.cropBreakXp} (crops)")
 
         // Party system info
-        val partyStatus = if (config.party.allowPrivateParties) {
-            "✓ Private parties allowed"
-        } else {
-            "✗ Private parties disabled"
-        }
-        logColored(partyStatus)
+        logColored(if (config.partiesEnabled) "Party chat enabled for guild parties" else "Party chat disabled")
 
         // War system info
         logColored("⚔️ War system: Kill-based objectives, High-stakes wagering")

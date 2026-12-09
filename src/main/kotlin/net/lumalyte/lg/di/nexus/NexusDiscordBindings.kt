@@ -25,10 +25,28 @@ import org.bukkit.Bukkit
  * Registering these definitions never subscribes listeners or accesses Bukkit.
  */
 internal fun NexusContext.registerDiscordBindings() {
+    registerBean("prestigeRoleAwardRepository", net.lumalyte.lg.application.persistence.PrestigeRoleAwardRepository::class) {
+        @Suppress("UNCHECKED_CAST")
+        val storage = getBean<net.lumalyte.lg.infrastructure.persistence.storage.Storage<*>>() as
+            net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>
+        net.lumalyte.lg.infrastructure.persistence.guilds.PrestigeRoleAwardRepositorySQL(storage)
+    }
+    registerBean("prestigeDiscordRoleService", net.lumalyte.lg.application.services.PrestigeDiscordRoleService::class) {
+        val prestige = getBean<net.lumalyte.lg.application.persistence.PrestigeRepository>()
+        net.lumalyte.lg.application.services.PrestigeDiscordRoleService(
+            getBean(), getBean(), prestige as net.lumalyte.lg.application.persistence.PrestigeHistory,
+            prestige as? net.lumalyte.lg.application.persistence.PrestigeAdministration,
+            getBean(), getBean(), getBean(), getBean(), nexusVirtualExecutor(),
+        ) { _, path -> net.lumalyte.lg.infrastructure.services.PrestigeRoleIcons.load(Bukkit.getWorldContainer(), path) }
+    }
+    registerBean("prestigeDiscordRoleListener", net.lumalyte.lg.infrastructure.listeners.PrestigeDiscordRoleListener::class) {
+        net.lumalyte.lg.infrastructure.listeners.PrestigeDiscordRoleListener(getBean())
+    }
     registerBean("discordAccountLinkSubscription", DiscordAccountLinkSubscription::class) {
         if (Bukkit.getPluginManager().getPlugin("DiscordSRV") != null) {
             DiscordSrvAccountLinkSubscription(
                 getBean<GuildDiscordRoleService>(),
+                getBean<net.lumalyte.lg.application.services.PrestigeDiscordRoleService>(),
                 nexusVirtualExecutor(),
             )
         } else {

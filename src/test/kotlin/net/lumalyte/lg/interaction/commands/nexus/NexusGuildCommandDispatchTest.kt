@@ -77,7 +77,6 @@ class NexusGuildCommandDispatchTest {
         Case("ranks chat", "guild ranks chat on") { onRanksChat(it, "on") },
         Case("emoji", "guild emoji") { onEmoji(it, null) },
         Case("emoji", "guild emoji :fire:") { onEmoji(it, ":fire:") },
-        Case("mode", "guild mode peaceful") { onMode(it, "peaceful") },
         Case("history", "guild history Some Player") { onHistory(it, "Some Player") },
         Case("chatsettings", "guild chatsettings") { onChatSettings(it) },
         Case("chat", "guild chat") { onGuildChat(it) },
@@ -112,24 +111,23 @@ class NexusGuildCommandDispatchTest {
         Case("unblock", "guild unblock Steve") { onUnblock(it, "Steve") },
         Case("blocked", "guild blocked") { onBlocked(it) },
         Case("invites", "guild invites") { onInvites(it) },
+        Case("ban", "guild ban OfflineAlex") { onBan(it, "OfflineAlex", null) },
+        Case("ban", "guild ban OfflineAlex confirm") { onBan(it, "OfflineAlex", "confirm") },
+        Case("unban", "guild unban OfflineAlex") { onUnban(it, "OfflineAlex") },
         Case("kick", "guild kick OfflineAlex") { onKick(it, "OfflineAlex") },
         Case("leave", "guild leave") { onLeave(it) },
         Case("transfer", "guild transfer OfflineAlex") { onTransfer(it, "OfflineAlex") },
         Case("tag", "guild tag") { onTag(it, null) },
         Case("tag", "guild tag <red>Iron Order</red>") { onTag(it, "<red>Iron Order</red>") },
-        Case("bannerman", "guild bannerman") { onBannerman(it) },
         Case("description", "guild description") { onDescription(it, null) },
         Case("desc", "guild desc We ride at dawn") { onDescription(it, "We ride at dawn") },
         Case("warbanner", "guild warbanner") { onWarBanner(it) },
         Case("warbanner tp", "guild warbanner tp") { onWarBannerTeleport(it) },
         Case("war", "guild war") { onWar(it) },
         Case("getvault", "guild getvault") { onVaultGet(it) },
+        Case("getvault", "guild getvault 2") { onVaultGet(it, "2") },
         Case("vault", "guild vault") { onVault(it) },
-        Case("start", "guild start") { onGettingStarted(it, null) },
-        Case("gettingstarted", "guild gettingstarted 0f8fad5b-d9cb-469f-a165-70867728950e") {
-            onGettingStarted(it, "0f8fad5b-d9cb-469f-a165-70867728950e")
-        },
-        Case("start dismiss", "guild start dismiss") { onDismissGettingStarted(it) },
+        Case("vault", "guild vault 2") { onVault(it, "2") },
         Case("help", "guild help") { onHelp(it, null) },
         Case("help", "guild help war guide") { onHelp(it, "war guide") },
         Case("ally", "guild ally Iron Order") { onAlly(it, "Iron Order") },
@@ -143,8 +141,18 @@ class NexusGuildCommandDispatchTest {
     )
 
     @Test
-    fun `cases cover all 71 alias-expanded guild routes`() {
-        assertEquals(71, cases.map { it.path }.toSet().size)
+    fun `cases cover all 68 alias-expanded guild routes`() {
+        assertEquals(68, cases.map { it.path }.toSet().size)
+    }
+
+    @Test
+    fun removedModeOnboardingAndBannermanRoutesStayAbsent() {
+        val playerSource = source(player(all = true))
+        listOf("mode peaceful", "start", "start dismiss", "gettingstarted", "bannerman").forEach { tail ->
+            kotlin.test.assertFailsWith<com.mojang.brigadier.exceptions.CommandSyntaxException> {
+                guild.dispatcher.execute("guild $tail", playerSource)
+            }
+        }
     }
 
     @Test

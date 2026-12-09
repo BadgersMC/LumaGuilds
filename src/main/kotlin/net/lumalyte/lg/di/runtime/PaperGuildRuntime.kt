@@ -85,6 +85,9 @@ internal class PaperGuildRuntime(
 
     override fun registerListeners(context: ActiveGuildRuntime, shutdown: RuntimeShutdown) {
         GuildListenerRegistration(plugin, context.graph, shutdown).register(claimsEnabled)
+        val beans = context.foundation.context
+        plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener>(), plugin)
+        plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.PrestigeDiscordRoleListener>(), plugin)
     }
 
     override fun registerCommands(context: ActiveGuildRuntime, shutdown: RuntimeShutdown) {
@@ -93,6 +96,17 @@ internal class PaperGuildRuntime(
 
     override fun startSchedules(context: ActiveGuildRuntime, shutdown: RuntimeShutdown) {
         GuildScheduleRegistration(plugin, context.graph, context.storage, shutdown).start()
+        val beans = context.foundation.context
+        val secondVault = beans.getBean<net.lumalyte.lg.infrastructure.services.SecondVaultService>()
+        shutdown.register(ShutdownStage.FLUSH, "second guild vault") { secondVault.stop() }
+        secondVault.start()
+        val statues = beans.getBean<net.lumalyte.lg.infrastructure.services.HallStatueService>()
+        shutdown.register(ShutdownStage.INTEGRATIONS, "Hall statues") { statues.stop() }
+        statues.start()
+        val preview = beans.getBean<net.lumalyte.lg.infrastructure.services.HallPreviewService>()
+        shutdown.register(ShutdownStage.INTEGRATIONS, "Hall previews") { preview.stop() }
+        plugin.server.pluginManager.registerEvents(preview, plugin)
+        beans.getBean<net.lumalyte.lg.application.services.PrivatePartyRetirement>().run()
     }
 
     private fun reconcileRewardAccounts(graph: GuildRuntimeGraph) {

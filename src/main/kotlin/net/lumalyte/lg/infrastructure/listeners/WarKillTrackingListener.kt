@@ -20,6 +20,7 @@ class WarKillTrackingListener(
     warService: Lazy<WarService>,
     memberService: Lazy<MemberService>,
     lang: Lazy<LangService>,
+    private val moments: net.lumalyte.lg.infrastructure.services.GuildMomentPresenter? = null,
 ) : Listener {
 
     private val warService: WarService by warService
@@ -82,6 +83,8 @@ class WarKillTrackingListener(
                         }
 
                         killer.sendMessage(lang.msg("notification.war.kill.killer", "victim" to victim.name))
+                        // REQ-235: the mockup's war-kill cue.
+                        moments?.play(killer, net.lumalyte.lg.domain.values.GuildMoment.KILL)
                         victim.sendMessage(lang.msg("notification.war.kill.victim", "killer" to killer.name))
 
                         // A decisive kill is persisted first, but the terminal war transition

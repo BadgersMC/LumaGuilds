@@ -48,7 +48,7 @@ class RankEditMenu(private val menuNavigator: MenuNavigator, private val player:
     
     // Edit state
     private var inputMode: String = "" // "name" or "icon"
-    private var selectedIcon: Material = loadRankIcon() // Track selected icon
+    private var selectedIcon: Material = rankIconMaterial(rank.icon) ?: Material.AIR
     
     // Check if the rank being edited is the owner rank
     private fun isOwnerRank(): Boolean {
@@ -122,16 +122,6 @@ class RankEditMenu(private val menuNavigator: MenuNavigator, private val player:
         }, 8, 0)
     }
 
-    // Load the current rank's icon or default to AIR
-    private fun loadRankIcon(): Material {
-        return try {
-            rank.icon?.let { Material.valueOf(it) } ?: Material.AIR
-        } catch (e: IllegalArgumentException) {
-            // If the stored icon name is invalid, default to AIR
-            Material.AIR
-        }
-    }
-    
     // Check if claims are enabled
     private fun areClaimsEnabled(): Boolean {
         return configService.loadConfig().claimsEnabled
@@ -573,14 +563,6 @@ class RankEditMenu(private val menuNavigator: MenuNavigator, private val player:
         return null
     }
 
-    private fun validateMaterial(materialName: String): Material? {
-        return try {
-            Material.valueOf(materialName.uppercase())
-        } catch (e: IllegalArgumentException) {
-            null
-        }
-    }
-
     // ChatInputHandler interface methods
     override fun onChatInput(player: Player, input: String) {
         when (inputMode) {
@@ -609,18 +591,18 @@ class RankEditMenu(private val menuNavigator: MenuNavigator, private val player:
                 }
             }
             "icon" -> {
-                val material = validateMaterial(input)
+                val material = rankIconMaterial(input, allowClear = true)
                 if (material == null) {
                     player.sendMessage(lang.msg("menu.rank_edit.feedback.invalid_material", "material" to input))
                     player.sendMessage(lang.msg("menu.rank_edit.feedback.material_examples"))
                     player.sendMessage(lang.msg("menu.rank_edit.feedback.try_again"))
                     // Keep input mode active and reopen menu for retry
                 } else {
-                    selectedIcon = material
-                    // Update rank icon in database
-                    rank = rank.copy(icon = material.name)
-                    val success = rankService.updateRank(rank, player.uniqueId)
+                    val updatedRank = rank.copy(icon = material.takeUnless(Material::isAir)?.name)
+                    val success = rankService.updateRank(updatedRank, player.uniqueId)
                     if (success) {
+                        rank = updatedRank
+                        selectedIcon = material
                         player.sendMessage(lang.msg("menu.rank_edit.feedback.icon_updated", "material" to material.name))
                     } else {
                         player.sendMessage(lang.msg("menu.rank_edit.feedback.icon_update_failed"))

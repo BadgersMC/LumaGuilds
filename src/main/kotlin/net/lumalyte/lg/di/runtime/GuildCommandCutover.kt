@@ -90,6 +90,7 @@ internal object NexusCommandCatalog {
     private val shared: List<KClass<*>> = listOf(
         NexusGuildCommands::class,
         NexusPartyChatCommand::class,
+        net.lumalyte.lg.interaction.commands.PartyCommand::class,
         NexusQuickGuildChatCommand::class,
         NexusQuickAllyChatCommand::class,
         NexusQuickModChatCommand::class,
@@ -134,6 +135,7 @@ internal object GuildCommandParity {
     val legacyRoots: List<CommandRoot> = listOf(
         CommandRoot("guild", setOf("g")),
         CommandRoot("pc", setOf("pchat", "partychat")),
+        CommandRoot("party"),
         CommandRoot("gc"),
         CommandRoot("gac"),
         CommandRoot("gmc"),
@@ -152,7 +154,11 @@ internal object GuildCommandParity {
     val status: Map<String, RootParity> = setOf(
         "guild", "pc", "gc", "gac", "gmc", "ga", "gfa",
         "claim", "claimlist", "claimmenu", "claimoverride",
-    ).associateWith { RootParity.Proven }
+    ).associateWith { RootParity.Proven as RootParity } + mapOf(
+        "party" to RootParity.Unproven("current-main /party routes need Paper acceptance"),
+        "pc" to RootParity.Unproven("current-main party chat behavior needs Paper acceptance"),
+        "guild" to RootParity.Unproven("current-main guild routes need Paper acceptance"),
+    )
     fun requiredRoots(claimsEnabled: Boolean): List<CommandRoot> = legacyRoots.filter { claimsEnabled || !it.claimsOnly }
 
     fun evaluate(claimsEnabled: Boolean): CommandParityReport =

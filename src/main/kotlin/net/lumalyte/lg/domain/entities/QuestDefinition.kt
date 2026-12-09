@@ -40,7 +40,12 @@ data class QuestTarget(
     val naturalBiomes: Set<String> = emptySet(),
     val supportedConditions: Set<QuestConditionType> = emptySet(),
     val provenancePolicy: BlockProvenancePolicy = BlockProvenancePolicy.ANY,
-    val rarity: QuestTargetRarity = QuestTargetRarity.COMMON
+    val rarity: QuestTargetRarity = QuestTargetRarity.COMMON,
+    /**
+     * REQ-304: the Y band where this target naturally occurs. When set, ABOVE_Y and
+     * BELOW_Y conditions are only rolled inside it. Not persisted: it only steers generation.
+     */
+    val naturalYRange: IntRange? = null
 ) {
     init {
         require(id.isNotBlank()) { "Quest target id cannot be blank" }

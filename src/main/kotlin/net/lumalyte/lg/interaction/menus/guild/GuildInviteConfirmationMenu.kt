@@ -1,6 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
 import net.lumalyte.lg.interaction.menus.MenuServices
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import net.badgersmc.nexus.i18n.LangService
@@ -135,6 +136,10 @@ class GuildInviteConfirmationMenu(
     }
 
     private fun sendInvite() {
+        if (!GuildPlayerPresence.visible(targetPlayer, player)) {
+            player.sendMessage(lang.msg("command.migrated.guild.invite.player_is_not_online", "target_player_name" to targetPlayer.name))
+            return
+        }
         // Menu snapshots are not authority: rank or membership may have changed since opening.
         if (guildService.getGuild(guild.id) == null ||
             !GuildRecruitmentPermissions.canInvite(memberService, player.uniqueId, guild.id)

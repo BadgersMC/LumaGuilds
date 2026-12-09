@@ -110,8 +110,57 @@ import kotlin.reflect.KClass
  */
 internal fun NexusContext.registerProgressionBindings() {
     // --- Rewards, chronicle and prestige ---
+    progressionSingleton<net.lumalyte.lg.application.persistence.HallDisplayRepository> {
+        net.lumalyte.lg.infrastructure.persistence.guilds.HallDisplayRepositorySQL(progressionStorage())
+    }
+    progressionSingleton<net.lumalyte.lg.application.services.HallThemeService> {
+        net.lumalyte.lg.application.services.HallThemeService(
+            repository = getBean(),
+            prestigeCount = { guildId -> getBean<GuildPrestigeService>().overview(guildId)?.prestigeCount },
+            canManage = { actor, guildId ->
+                getBean<net.lumalyte.lg.application.services.MemberService>().hasPermission(
+                    actor, guildId, net.lumalyte.lg.domain.entities.RankPermission.MANAGE_BANNER,
+                )
+            },
+            isMember = { playerId, guildId ->
+                getBean<net.lumalyte.lg.application.services.MemberService>().getMember(playerId, guildId) != null
+            },
+            changed = {
+                if (containsBean("hallStatueService")) {
+                    getBean<net.lumalyte.lg.infrastructure.services.HallStatueService>().refreshSoon()
+                }
+            },
+        )
+    }
+    progressionSingleton<net.lumalyte.lg.application.persistence.HallPedestalRepository> {
+        net.lumalyte.lg.infrastructure.persistence.guilds.HallPedestalRepositorySQL(progressionStorage())
+    }
+    progressionSingleton<net.lumalyte.lg.infrastructure.services.HallStatueService> {
+        net.lumalyte.lg.infrastructure.services.HallStatueService(
+            getBean<LumaGuilds>(), getBean(),
+            getBean<PrestigeRepository>() as net.lumalyte.lg.application.persistence.PrestigeHistory,
+            getBean(), getBean(), getBean(), getBean(), getBean(),
+        )
+    }
+    progressionSingleton<net.lumalyte.lg.interaction.menus.MenuLoader> {
+        net.lumalyte.lg.interaction.menus.BukkitMenuLoader(getBean<LumaGuilds>())
+    }
+    progressionSingleton<net.lumalyte.lg.infrastructure.services.HallPreviewService> {
+        net.lumalyte.lg.infrastructure.services.HallPreviewService(getBean<LumaGuilds>()) {
+            getBean<net.lumalyte.lg.application.services.PlatformDetectionService>().isBedrockPlayer(it)
+        }
+    }
     progressionSingleton<GuildAchievementRuntime> {
-        GuildAchievementRuntime(getBean<LumaGuilds>(), getBean<MemberRepository>(), getBean<ProgressionRepository>())
+        GuildAchievementRuntime(
+            getBean<LumaGuilds>(), getBean<MemberRepository>(), getBean<ProgressionRepository>(),
+            createdAt = { id -> getBean<net.lumalyte.lg.application.persistence.GuildRepository>().getById(id)?.createdAt },
+            guildXp = { guild, amount, payout -> getBean<ProgressionService>()
+                .awardSystemExperienceOnce(guild, amount, net.lumalyte.lg.domain.values.ExperienceSource.GUILD_ADVANCEMENT, payout) },
+            playtimeStore = net.lumalyte.lg.infrastructure.persistence.guilds.MemberPlaytimeStoreSQL(progressionStorage()),
+            xpEligibility = net.lumalyte.lg.infrastructure.services.AdvancementXpConnections.check(
+                { getBean<ConfigService>().loadConfig().advancementXp }, getBean(),
+            ),
+        )
     }
     progressionSingleton<GuildActionCoordinator> { GuildActionCoordinator() }
     progressionSingleton<RewardCatalog> { RewardCatalog.chapterTwo() }
@@ -159,6 +208,54 @@ internal fun NexusContext.registerProgressionBindings() {
             getBean<GuildActionCoordinator>(),
         ) { getBean<ConfigService>().loadConfig() }
     }
+    progressionSingleton<net.lumalyte.lg.application.services.GuildPrestigeStandings> {
+        net.lumalyte.lg.application.services.GuildPrestigeStandings(
+            getBean<RewardOwnershipRepositorySQL>(),
+            getBean<PrestigeRepository>() as net.lumalyte.lg.application.persistence.PrestigeHistory,
+        )
+    }
+    progressionSingleton<net.lumalyte.lg.application.services.GuildPrestigePerks> {
+        net.lumalyte.lg.application.services.GuildPrestigePerks(getBean()) {
+            net.lumalyte.lg.domain.rewards.PrestigePerks(getBean<ConfigService>().loadConfig().progression.prestige.perks)
+        }
+    }
+    progressionSingleton<net.lumalyte.lg.application.persistence.PrestigeCreditLedger> {
+        net.lumalyte.lg.infrastructure.persistence.guilds.PrestigeCreditLedgerSQL(progressionStorage())
+    }
+    progressionSingleton<net.lumalyte.lg.application.services.PrestigeMemberCredits> {
+        net.lumalyte.lg.application.services.PrestigeMemberCredits(
+            getBean(), getBean<PrestigeRepository>() as net.lumalyte.lg.application.persistence.PrestigeHistory, getBean(),
+            settings = {
+                val config = getBean<ConfigService>().loadConfig().progression.prestige.memberCredits
+                net.lumalyte.lg.application.services.PrestigeMemberCreditSettings(
+                    config.enabled, java.time.Duration.ofHours(config.minTenureHours), config.commands, config.firstReachCommands,
+                )
+            },
+            dispatcher = net.lumalyte.lg.infrastructure.listeners.PrestigeCreditConsoleDispatcher(),
+        )
+    }
+    progressionSingleton<net.lumalyte.lg.application.services.PrestigeStaffService> {
+        val prestige = getBean<PrestigeRepository>()
+        val credits = getBean<net.lumalyte.lg.application.services.PrestigeMemberCredits>()
+        net.lumalyte.lg.application.services.PrestigeStaffService(
+            getBean<RewardOwnershipRepositorySQL>(), getBean(),
+            prestige as net.lumalyte.lg.application.persistence.PrestigeHistory,
+            prestige as net.lumalyte.lg.application.persistence.PrestigeAdministration,
+            getBean(), getBean(), getBean(), getBean(),
+            creditOnlineMembers = { guildId -> credits.deliverToOnlineMembers(guildId) { org.bukkit.Bukkit.getPlayer(it)?.name } },
+        )
+    }
+    progressionSingleton<net.lumalyte.lg.application.services.PrestigeFanfare> {
+        net.lumalyte.lg.application.services.PrestigeFanfare(
+            settings = { getBean<ConfigService>().loadConfig().progression.prestige.fanfare },
+            members = { guildId -> getBean<MemberService>().getGuildMembers(guildId).map { it.playerId } },
+            guildName = { guildId -> getBean<net.lumalyte.lg.application.services.GuildService>().getGuild(guildId)?.name },
+            stage = net.lumalyte.lg.infrastructure.services.PrestigeFanfareBukkit(
+                getBean<LumaGuilds>(), getBean<LangService>(),
+                bedrock = { player -> getBean<net.lumalyte.lg.application.services.PlatformDetectionService>().isBedrockPlayer(player) },
+            ),
+        )
+    }
     progressionSingleton<GuildPrestigeAnnouncement> {
         GuildPrestigeAnnouncementBukkit(getBean(), getBean<LangService>())
     }
@@ -193,6 +290,9 @@ internal fun NexusContext.registerProgressionBindings() {
 
     // --- Repositories ---
     progressionSingleton<KillRepository> { KillRepositorySQLite(progressionStorage()) }
+    progressionSingleton<net.lumalyte.lg.application.persistence.GuildKillLog> {
+        net.lumalyte.lg.infrastructure.persistence.guilds.GuildKillLogSQL(progressionStorage())
+    }
     progressionSingleton<ProgressionRepository> {
         ProgressionRepositorySQLite(progressionStorage(), getBean<ConfigService>())
     }
@@ -288,6 +388,7 @@ internal fun NexusContext.registerProgressionBindings() {
             getBean<PermanentExperienceService>(),
             getBean<ExperienceAwardRepositorySQL>(),
             getBean<GuildRewardService>(),
+            memberService = { getBean<MemberService>() },
         )
     }
 }

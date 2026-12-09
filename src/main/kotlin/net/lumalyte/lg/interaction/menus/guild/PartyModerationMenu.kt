@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
+
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
 import net.lumalyte.lg.utils.NexoItemProvider
@@ -280,7 +282,7 @@ class PartyModerationMenu(
             val guildMembers = memberService.getGuildMembers(guildId)
             for (member in guildMembers) {
                 val onlinePlayer = Bukkit.getPlayer(member.playerId)
-                if (onlinePlayer != null && onlinePlayer.isOnline) {
+                if (GuildPlayerPresence.visible(onlinePlayer, player)) {
                     onlineMembers.add(member.playerId)
                 }
             }

@@ -1,6 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
 import net.lumalyte.lg.interaction.menus.MenuServices
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
 import net.lumalyte.lg.utils.NexoItemProvider
@@ -82,7 +83,7 @@ class GuildInviteMenu(private val menuNavigator: MenuNavigator, private val play
     private fun addOnlinePlayersList(pane: StaticPane, x: Int, y: Int) {
         // Get online players (excluding current guild members)
         val onlinePlayers = Bukkit.getOnlinePlayers()
-            .filter { it != player }
+            .filter { it != player && GuildPlayerPresence.visible(it, player) }
             .filter { !memberService.isPlayerInGuild(it.uniqueId, guild.id) }
             .take(5) // Limit to 5 for display
 

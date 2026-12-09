@@ -8,6 +8,7 @@ import net.lumalyte.lg.application.services.QuestCompletionNotifier
 import net.lumalyte.lg.application.services.WarNotificationService
 import net.lumalyte.lg.interaction.listeners.GuildChatListener
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
@@ -45,8 +46,12 @@ class PlayerSessionListener(
         val playerId = event.player.uniqueId
         warNotificationService.deliverUnread(playerId)
         questCompletionNotifier.deliverUnread(playerId)
-        guildLoginNotificationService.onPlayerJoin(playerId)
         questAvailabilityNotifier.onJoin(event.player)
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onPublicPlayerJoin(event: PlayerJoinEvent) {
+        guildLoginNotificationService.onPlayerJoin(event.player.uniqueId)
     }
 
     @EventHandler

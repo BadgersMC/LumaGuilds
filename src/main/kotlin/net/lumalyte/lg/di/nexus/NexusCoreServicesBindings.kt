@@ -9,8 +9,7 @@ import net.lumalyte.lg.application.services.ChatService
 import net.lumalyte.lg.application.services.GuildListService
 import net.lumalyte.lg.application.services.FormCacheService
 import net.lumalyte.lg.application.services.FormValidationService
-import net.lumalyte.lg.application.services.GuildGettingStartedService
-import net.lumalyte.lg.application.persistence.GuildOnboardingRepository
+
 import net.lumalyte.lg.application.actions.claim.permission.GetClaimPlayerPermissions
 import net.lumalyte.lg.application.actions.claim.permission.GetPlayersWithPermissionInClaim
 import net.lumalyte.lg.application.services.PlatformDetectionService
@@ -24,7 +23,7 @@ import net.lumalyte.lg.infrastructure.services.playerMetadataService
 import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.management.ClaimPlayerMenuDependencies
 import net.lumalyte.lg.interaction.menus.management.ClaimTrustMenuDependencies
-import net.lumalyte.lg.interaction.menus.guild.GuildGettingStartedNavigationDependencies
+
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockMenuDependencies
 import org.bukkit.plugin.Plugin
 import net.lumalyte.lg.utils.MenuItemBuilder
@@ -96,14 +95,6 @@ internal fun NexusContext.registerCoreServiceBindings(plugin: LumaGuilds) {
                 )
             }
             bindGuildListService { getBean<GuildListService>() }
-            bindGettingStartedDependencies { factory ->
-                GuildGettingStartedNavigationDependencies(
-                    service = getBean<GuildGettingStartedService>(),
-                    menuFactory = factory,
-                    prompts = getBean<GuildOnboardingRepository>(),
-                    lang = getBean<LangService>(),
-                )
-            }
         }
     }
 }

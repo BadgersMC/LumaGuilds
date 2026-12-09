@@ -11,7 +11,6 @@ import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
 import net.lumalyte.lg.application.actions.player.ToggleClaimOverride
 import net.lumalyte.lg.application.persistence.BlockProvenanceRepository
-import net.lumalyte.lg.application.persistence.GuildOnboardingRepository
 import net.lumalyte.lg.application.persistence.MemberRepository
 import net.lumalyte.lg.application.results.player.ToggleClaimOverrideResult
 import net.lumalyte.lg.application.services.AdminOverrideService
@@ -109,32 +108,6 @@ class ListenersWorkerBehaviorTest {
 
         verify(exactly = 1) { guilds.getPlayerGuilds(playerId) }
         verify(exactly = 1) { lang.msg("guild.not_member") }
-    }
-
-    // --- Guild command (large bundle) -----------------------------------------------------------
-
-    @Test
-    fun guildCommandDismissUsesInjectedOnboardingRepositoryLazily() {
-        val guildId = UUID.randomUUID()
-        val guilds = mockk<GuildService>()
-        every { guilds.getPlayerGuilds(playerId) } returns setOf(Guild(guildId, "Vegas", createdAt = Instant.EPOCH))
-        val onboarding = mockk<GuildOnboardingRepository>()
-        every { onboarding.dismiss(playerId, guildId) } returns true
-        val wiring = ExplicitWiring(
-            mapOf(
-                LangService::class to lang,
-                GuildService::class to guilds,
-                GuildOnboardingRepository::class to onboarding,
-            ),
-        )
-        val command = wiring.build(GuildCommand::class)
-        assertEquals(emptyList(), wiring.initialized(), "GuildCommand must not resolve collaborators at construction")
-
-        command.onDismissGettingStarted(player)
-
-        verify(exactly = 1) { onboarding.dismiss(playerId, guildId) }
-        verify(exactly = 1) { lang.msg("onboarding.dismissed") }
-        assertFalse(wiring.lazies.single { it.first.endsWith(".bankService") }.second.isInitialized())
     }
 
     // --- LumaGuildsCommand: optional providers --------------------------------------------------

@@ -1,5 +1,7 @@
 package net.lumalyte.lg.infrastructure.services.apollo
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
+
 import com.lunarclient.apollo.Apollo
 import com.lunarclient.apollo.module.glow.GlowModule
 import com.lunarclient.apollo.module.team.TeamMember
@@ -84,7 +86,7 @@ class GuildTeamService(
     }
 
     private fun Player.isVanished(): Boolean =
-        getMetadata("vanished").any { it.asBoolean() }
+        GuildPlayerPresence.hidden(this)
 
     private fun initializeExistingGuilds() {
         val allGuilds = guildService.getAllGuilds()

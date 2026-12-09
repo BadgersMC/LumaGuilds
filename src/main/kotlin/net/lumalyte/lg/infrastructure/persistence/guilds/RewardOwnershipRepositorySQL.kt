@@ -9,6 +9,7 @@ import net.lumalyte.lg.domain.rewards.RewardOwnershipRead
 import net.lumalyte.lg.domain.rewards.RewardOwnershipSnapshot
 import net.lumalyte.lg.domain.rewards.RewardOwnershipWrite
 import net.lumalyte.lg.infrastructure.persistence.migrations.OutpostAcquisitionSchema
+import net.lumalyte.lg.infrastructure.persistence.migrations.LegacyAllyHomeRewardSchema
 import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import java.sql.Connection
@@ -41,6 +42,7 @@ class RewardOwnershipRepositorySQL(
             }
             // Also supports isolated repository tests that do not run plugin migrations.
             OutpostAcquisitionSchema.create(connection, storage.dialect == SqlDialect.MARIADB)
+            LegacyAllyHomeRewardSchema.create(connection, storage.dialect == SqlDialect.MARIADB)
         }
     }
 
@@ -153,11 +155,52 @@ class RewardOwnershipRepositorySQL(
             ownership.copy(currentRun = ownership.currentRun - ownership.permanent)))
     }
 
+    /**
+     * REQ-185: a staff lowering of the prestige count. Each prestige keeps exactly
+     * one reward, so the kept rewards of the removed tiers ([dropped]) go too. It
+     * bypasses the normal transition rules on purpose; the caller records it.
+     */
+    internal fun lowerPrestigeInTransaction(
+        connection: Connection,
+        guildId: UUID,
+        expectedVersion: Long,
+        count: Int,
+        dropped: Set<String>,
+    ): Boolean {
+        check(!connection.autoCommit)
+        val bumped = connection.prepareStatement(
+            "UPDATE guild_reward_accounts SET version = ?, prestige_count = ? WHERE guild_id = ? AND version = ?"
+        ).use {
+            it.setLong(1, Math.addExact(expectedVersion, 1))
+            it.setInt(2, count)
+            it.setString(3, guildId.toString())
+            it.setLong(4, expectedVersion)
+            it.executeUpdate() == 1
+        }
+        if (!bumped) return false
+        connection.prepareStatement("DELETE FROM guild_reward_ownership WHERE guild_id = ? AND reward_id = ? AND permanent = ?")
+            .use { statement ->
+                dropped.forEach { id ->
+                    statement.setString(1, guildId.toString())
+                    statement.setString(2, id)
+                    statement.setBoolean(3, true)
+                    statement.addBatch()
+                }
+                statement.executeBatch()
+            }
+        // Validates the result: the count must again match the kept selections.
+        resolver.resolve(100, requireNotNull(readSnapshot(connection, guildId)).ownership)
+        return true
+    }
+
     internal fun readSnapshot(connection: Connection, guildId: UUID): RewardOwnershipSnapshot? {
         val account = connection.prepareStatement(
-            "SELECT version, initial_home_capacity, prestige_count, base_home_slots_earned FROM guild_reward_accounts WHERE guild_id = ?"
+            """SELECT version, initial_home_capacity, prestige_count, base_home_slots_earned,
+                EXISTS (SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE r.guild_id = ?) AS legacy_ally_homes
+                FROM guild_reward_accounts WHERE guild_id = ?"""
         ).use {
             it.setString(1, guildId.toString())
+            it.setString(2, guildId.toString())
             it.executeQuery().use { rows ->
                 if (!rows.next()) {
                     require(!hasOrphanedRewardState(connection, guildId)) {
@@ -167,7 +210,8 @@ class RewardOwnershipRepositorySQL(
                 }
                 Account(
                     rows.getLong("version"), rows.getInt("initial_home_capacity"),
-                    rows.getInt("prestige_count"), rows.getInt("base_home_slots_earned")
+                    rows.getInt("prestige_count"), rows.getInt("base_home_slots_earned"),
+                    rows.getBoolean("legacy_ally_homes"),
                 )
             }
         }
@@ -202,7 +246,8 @@ class RewardOwnershipRepositorySQL(
         )
         val ownership = RewardOwnership(current, permanent, account.initialHomeCapacity,
             account.prestigeCount, earnedBase, activeOutposts,
-            homeOutpostAuditPending = !GuildHomeOutpostPurchasePolicy.isReady(connection, guildId))
+            homeOutpostAuditPending = !GuildHomeOutpostPurchasePolicy.isReady(connection, guildId),
+            legacyAllyHomes = account.legacyAllyHomes)
         resolver.resolve(100, ownership) // Unknown IDs or invalid permanence never turn into empty state.
         return RewardOwnershipSnapshot(account.version, ownership)
     }
@@ -211,7 +256,8 @@ class RewardOwnershipRepositorySQL(
         val version: Long,
         val initialHomeCapacity: Int,
         val prestigeCount: Int,
-        val baseHomeSlotsEarned: Int
+        val baseHomeSlotsEarned: Int,
+        val legacyAllyHomes: Boolean,
     )
 
     private fun insertAccount(connection: Connection, guildId: UUID, initialHomeCapacity: Int) {

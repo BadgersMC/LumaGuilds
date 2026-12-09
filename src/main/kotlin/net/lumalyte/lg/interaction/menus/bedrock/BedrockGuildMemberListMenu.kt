@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
@@ -103,7 +104,7 @@ class BedrockGuildMemberListMenu(
         val memberCount = members.size
         val onlineCount = members.count { member ->
             try {
-                player.server.getPlayer(member.playerId)?.isOnline == true
+                GuildPlayerPresence.visible(player.server.getPlayer(member.playerId), player)
             } catch (e: Exception) {
                 // Menu operation - catching all exceptions to prevent UI failure
             // Menu operation - catching all exceptions to prevent UI failure
@@ -260,7 +261,7 @@ class BedrockGuildMemberListMenu(
 
     private fun isPlayerOnline(member: Member): Boolean {
         return try {
-            player.server.getPlayer(member.playerId)?.isOnline == true
+            GuildPlayerPresence.visible(player.server.getPlayer(member.playerId), player)
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             false
