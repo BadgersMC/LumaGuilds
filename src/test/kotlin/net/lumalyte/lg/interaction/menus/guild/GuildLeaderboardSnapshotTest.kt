@@ -8,6 +8,7 @@ import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.Member
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
+import org.bukkit.metadata.MetadataValue
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -51,17 +52,21 @@ internal class GuildLeaderboardSnapshotTest {
     @Test fun onlineRankingsDoNotRevealHiddenOrOfflineMembers() {
         mockkStatic(Bukkit::class)
         val guild = guild("Private")
-        val ids = List(3) { UUID.randomUUID() }
+        val ids = List(4) { UUID.randomUUID() }
         every { guilds.getAllGuilds() } returns setOf(guild)
-        every { members.getMemberCount(guild.id) } returns 3
+        every { members.getMemberCount(guild.id) } returns ids.size
         every { members.getGuildMembers(guild.id) } returns ids.map {
             Member(it, guild.id, UUID.randomUUID(), Instant.EPOCH)
         }.toSet()
         ids.forEachIndexed { index, id ->
             val player = mockk<Player>()
+            val staffMetadata = mockk<MetadataValue>()
             every { Bukkit.getPlayer(id) } returns player
             every { player.isOnline } returns (index != 2)
-            every { viewer.canSee(player) } returns (index == 0)
+            every { viewer.canSee(player) } returns (index == 0 || index == 3)
+            every { player.getMetadata(any()) } returns emptyList()
+            every { player.getMetadata("enthusiastaff:hidden_presence") } returns listOf(staffMetadata)
+            every { staffMetadata.asBoolean() } returns (index == 3)
         }
         assertEquals(1, GuildLeaderboardSource(guilds, members, quests).snapshot(viewer, 2, 0).rows.single().score)
     }

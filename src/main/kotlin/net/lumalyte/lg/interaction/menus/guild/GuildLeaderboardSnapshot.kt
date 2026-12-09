@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.QuestService
@@ -26,7 +27,7 @@ internal class GuildLeaderboardSource(
             0 -> guild.level
             1 -> wins[guild.id] ?: 0
             else -> members.getGuildMembers(guild.id).count { member ->
-                Bukkit.getPlayer(member.playerId)?.let { it.isOnline && player.canSee(it) } == true
+                GuildPlayerPresence.visible(Bukkit.getPlayer(member.playerId), player)
             }
         } }
         val sorted = all.sortedWith(order(tab, scores, tiers))

@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.commands
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import co.aikar.commands.BaseCommand
 import co.aikar.commands.annotation.CommandAlias
 import co.aikar.commands.annotation.CommandCompletion
@@ -158,7 +159,7 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
         player.sendMessage(lang.msg("party_command.info.header", "party" to partyName(party)))
         player.sendMessage(lang.msg("party_command.info.leader", "player" to (Bukkit.getOfflinePlayer(party.leaderId).name ?: "?")))
         player.sendMessage(lang.msg("party_command.info.guilds", "guilds" to guildNames(party)))
-        player.sendMessage(lang.msg("party_command.info.online", "count" to partyService.getOnlinePartyMembers(party.id).size))
+        player.sendMessage(lang.msg("party_command.info.online", "count" to partyService.getOnlinePartyMembers(party.id).count { GuildPlayerPresence.visible(player.server.getPlayer(it), player) }))
         party.expiresAt?.let { player.sendMessage(lang.msg("party_command.info.ends", "date" to format.format(it))) }
         if (party.guildIds.size < 2) player.sendMessage(lang.msg("party_command.info.waiting"))
     }
