@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.commands
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
+
 import net.lumalyte.lg.utils.RankNameContent
 
 import co.aikar.commands.BaseCommand
@@ -1528,7 +1530,7 @@ class GuildCommand : BaseCommand(), KoinComponent {
         }
 
         // Find target player - handle Floodgate prefix
-        val targetPlayer = findPlayerByName(targetPlayerName)
+        val targetPlayer = findPlayerByName(targetPlayerName)?.takeIf { GuildPlayerPresence.visible(it, player) }
         player.server.logger.info("target player : ${targetPlayer}")
         if (targetPlayer == null) {
             player.sendMessage(lang.msg("command.migrated.guild.invite.player_is_not_online", "target_player_name" to targetPlayerName))

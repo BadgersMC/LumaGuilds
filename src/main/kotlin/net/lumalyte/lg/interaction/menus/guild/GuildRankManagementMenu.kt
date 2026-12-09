@@ -158,13 +158,7 @@ class GuildRankManagementMenu(private val menuNavigator: MenuNavigator, private 
     }
 
     private fun addRankButton(pane: StaticPane, rank: Rank, x: Int, y: Int, canManageRanks: Boolean) {
-        // Use rank's icon if available, otherwise default to DIAMOND_SWORD
-        val iconMaterial = try {
-            rank.icon?.let { Material.valueOf(it) } ?: Material.DIAMOND_SWORD
-        } catch (e: IllegalArgumentException) {
-            // If the stored icon name is invalid, fallback to default
-            Material.DIAMOND_SWORD
-        }
+        val iconMaterial = rankIconMaterial(rank.icon) ?: Material.DIAMOND_SWORD
 
         val rankItem = ItemStack.of(iconMaterial)
             .name(lang.gui("menu.rank_management.item.rank.name", "rank" to RankNameContent.miniMessage(rank.name)))

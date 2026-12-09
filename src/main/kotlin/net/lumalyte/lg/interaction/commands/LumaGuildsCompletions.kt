@@ -71,6 +71,19 @@ internal class LumaGuildsCompletions(
                 3 -> if (args[1].equals("pedestal", true)) listOf("<number>") else emptyList()
                 else -> emptyList()
             }
+            "quests", "quest" -> questArgument(args, index)
+            else -> emptyList()
+        }
+    }
+
+    /** REQ-305: `/lumaguilds quests list|replace <number> [confirm]`. */
+    private fun questArgument(args: List<String>, index: Int): List<String> {
+        val replacing = args.getOrNull(1).equals("replace", ignoreCase = true)
+        return when {
+            index == 1 -> QuestStaffCommand.SUBCOMMANDS
+            !replacing -> emptyList()
+            index == 2 -> listOf("<number>")
+            index == 3 -> listOf("confirm")
             else -> emptyList()
         }
     }
@@ -126,6 +139,7 @@ internal class LumaGuildsCompletions(
             "prestige" to PrestigeStaffCommand.PERMISSION,
             "sounds" to GuildSoundsCommand.PERMISSION,
             "hall" to HallStaffCommand.PERMISSION,
+            "quests" to QuestStaffCommand.PERMISSION,
             "help" to null,
         )
 

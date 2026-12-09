@@ -54,13 +54,7 @@ class QuestGenerator(
         require(questCount >= 0) { "Quest count cannot be negative" }
         if (questCount == 0) return emptyList()
 
-        val sortedTargets = targets.sortedWith(
-            compareBy<QuestTarget>({ it.allowedActions.minOf { action -> action.name } }, { it.id })
-        )
-        val actions = QuestAction.entries
-            .filter { action -> sortedTargets.any { action in it.allowedActions } }
-            .sortedBy { it.name }
-        require(actions.isNotEmpty()) { "Quest generation requires at least one discoverable action/target pair" }
+        val (actions, sortedTargets) = pool(targets)
 
         val selected = mutableListOf<QuestDefinition>()
         repeat(questCount) {
@@ -70,6 +64,33 @@ class QuestGenerator(
             selected += generated
         }
         return selected
+    }
+
+    /**
+     * REQ-305: one new quest to replace a quest of [current]. It never repeats the action and
+     * target of any quest in the current set, including the one it replaces.
+     */
+    fun replacement(
+        targets: List<QuestTarget>,
+        current: List<QuestDefinition>,
+        settings: QuestGenerationSettings,
+        history: QuestGenerationHistory = QuestGenerationHistory(),
+        rewardXp: (QuestRewardTier) -> Int,
+    ): QuestDefinition? {
+        val (actions, sortedTargets) = pool(targets)
+        return generateOne(actions, sortedTargets, current, settings, history, rewardXp)
+            ?: deterministicFallback(actions, sortedTargets, current, settings, history, rewardXp)
+    }
+
+    private fun pool(targets: List<QuestTarget>): Pair<List<QuestAction>, List<QuestTarget>> {
+        val sortedTargets = targets.sortedWith(
+            compareBy<QuestTarget>({ it.allowedActions.minOf { action -> action.name } }, { it.id })
+        )
+        val actions = QuestAction.entries
+            .filter { action -> sortedTargets.any { action in it.allowedActions } }
+            .sortedBy { it.name }
+        require(actions.isNotEmpty()) { "Quest generation requires at least one discoverable action/target pair" }
+        return actions to sortedTargets
     }
 
     private fun generateOne(
@@ -211,7 +232,9 @@ class QuestGenerator(
             QuestCondition(type, "$center:$width")
         }
         QuestConditionType.ABOVE_Y, QuestConditionType.BELOW_Y ->
-            QuestCondition(type, settings.yLevels[random.nextInt(settings.yLevels.size)].toString())
+            settings.yLevels.filter { QuestYBand.fits(type, it, target.naturalYRange) }
+                .takeIf { it.isNotEmpty() }
+                ?.let { QuestCondition(type, it[random.nextInt(it.size)].toString()) }
         QuestConditionType.IN_DIMENSION -> target.naturalDimensions.sorted().takeIf { it.isNotEmpty() }
             ?.let { QuestCondition(type, it[random.nextInt(it.size)]) }
         QuestConditionType.IN_BIOME -> target.naturalBiomes.sorted().takeIf { it.isNotEmpty() }
@@ -275,5 +298,25 @@ class QuestGenerator(
             conditions.map(QuestCondition::canonical).sorted().joinTo(this, separator = ",")
         }
         return "generated-" + canonical.hashCode().toUInt().toString(16)
+    }
+}
+
+/**
+ * REQ-304: a Y condition must leave a real band of the target's natural range to work in,
+ * and must not be trivially true for the whole range.
+ */
+object QuestYBand {
+    const val MIN_BAND = 16
+
+    /** True when [level] is a usable [type] condition for a target living in [range] (null: any height). */
+    fun fits(type: QuestConditionType, level: Int, range: IntRange?): Boolean {
+        val room = when {
+            range == null -> return true
+            level !in range -> return false
+            type == QuestConditionType.BELOW_Y -> level - range.first
+            type == QuestConditionType.ABOVE_Y -> range.last - level
+            else -> MIN_BAND
+        }
+        return room >= MIN_BAND
     }
 }

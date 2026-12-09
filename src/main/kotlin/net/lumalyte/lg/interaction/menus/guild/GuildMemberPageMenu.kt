@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import io.papermc.paper.datacomponent.DataComponentTypes
@@ -11,7 +12,6 @@ import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.RankService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.RankPermission
-import net.lumalyte.lg.domain.values.LastSeen
 import net.lumalyte.lg.domain.values.MemberAction
 import net.lumalyte.lg.domain.values.MemberActions
 import net.lumalyte.lg.domain.values.RankStep
@@ -83,7 +83,11 @@ class GuildMemberPageMenu(
         head.setData(DataComponentTypes.PROFILE, ResolvableProfile.resolvableProfile().uuid(targetId).build())
         head.name(lang.gui("guild_page.roster.name", "player" to name))
             .lore(lang.gui("guild_page.roster.rank", "rank" to RankNameContent.miniMessage(targetRank?.name ?: lang.raw("menu.guild_info.fallback.member"))))
-            .lore(if (Bukkit.getPlayer(targetId) != null) lang.gui("guild_page.roster.online") else lastSeenLine())
+            .lore(if (GuildPlayerPresence.visible(Bukkit.getPlayer(targetId), player)) {
+                lang.gui("guild_page.roster.online")
+            } else {
+                lang.gui("guild_page.roster.offline")
+            })
             .lore(
                 lang.gui(
                     "guild_page.roster.joined",
@@ -177,9 +181,6 @@ class GuildMemberPageMenu(
         open()
     }
 
-    private fun lastSeenLine(): Component {
-        return GuildPageText.lastSeen(lang, LastSeen.of(System.currentTimeMillis(), Bukkit.getOfflinePlayer(targetId).lastSeen))
-    }
 
     override fun passData(data: Any?) {
         guild = data as? Guild ?: return

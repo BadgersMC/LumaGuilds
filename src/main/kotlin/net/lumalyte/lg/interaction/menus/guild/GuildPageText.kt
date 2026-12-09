@@ -3,7 +3,6 @@ package net.lumalyte.lg.interaction.menus.guild
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
 import net.lumalyte.lg.domain.values.GuildCardFact
-import net.lumalyte.lg.domain.values.LastSeen
 import net.lumalyte.lg.domain.values.MemberActionDenial
 import net.lumalyte.lg.infrastructure.i18n.gui
 
@@ -17,13 +16,6 @@ internal object GuildPageText {
             GuildCardFact.VAULT -> lang.gui("guild_page.card.fact.vault", "value" to shown)
             GuildCardFact.SHOP -> lang.gui("guild_page.card.fact.shop", "value" to shown)
         }
-    }
-
-    fun lastSeen(lang: LangService, seen: LastSeen?): Component = when (seen?.unit) {
-        null -> lang.gui("guild_page.roster.last_seen.unknown")
-        LastSeen.Unit.MINUTES -> lang.gui("guild_page.roster.last_seen.minutes", "amount" to seen.amount)
-        LastSeen.Unit.HOURS -> lang.gui("guild_page.roster.last_seen.hours", "amount" to seen.amount)
-        LastSeen.Unit.DAYS -> lang.gui("guild_page.roster.last_seen.days", "amount" to seen.amount)
     }
 
     fun denial(lang: LangService, reason: MemberActionDenial): Component = when (reason) {

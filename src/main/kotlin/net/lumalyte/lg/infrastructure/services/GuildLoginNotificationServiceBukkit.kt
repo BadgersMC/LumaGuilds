@@ -5,6 +5,7 @@ import net.lumalyte.lg.application.persistence.PlayerNotificationPreferenceRepos
 import net.lumalyte.lg.application.services.GuildLoginNotificationService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.utils.createHead
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.Sound
@@ -32,7 +33,7 @@ class GuildLoginNotificationServiceBukkit(
         val now = nowMillis()
         if (now - startupAtMillis < STARTUP_GRACE_MILLIS) return
 
-        val joiner = playerLookup(playerId)?.takeIf { it.isOnline } ?: return
+        val joiner = playerLookup(playerId)?.takeIf { GuildPlayerPresence.visible(it) } ?: return
         val guildIds = memberService.getPlayerGuilds(playerId)
         if (guildIds.isEmpty()) return
 

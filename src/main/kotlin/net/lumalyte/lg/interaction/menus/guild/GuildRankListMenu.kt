@@ -85,12 +85,7 @@ class GuildRankListMenu(
                 pane.addItem(GuiItem(overflowItem), 4, height - 2)
                 break
             }
-            val displayIcon = try {
-                rank.icon?.let {
-                    val mat = Material.valueOf(it.uppercase())
-                    if (mat.isItem()) mat else Material.NAME_TAG
-                } ?: Material.NAME_TAG
-            } catch (_: Exception) { Material.NAME_TAG }
+            val displayIcon = rankIconMaterial(rank.icon) ?: Material.NAME_TAG
 
             val permCount = rank.permissions.size
             val item = ItemStack.of(displayIcon)

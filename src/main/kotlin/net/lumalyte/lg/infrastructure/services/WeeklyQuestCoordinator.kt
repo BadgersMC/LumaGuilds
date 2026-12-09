@@ -2,6 +2,7 @@ package net.lumalyte.lg.infrastructure.services
 
 import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.config.QuestSystemConfig
+import net.lumalyte.lg.domain.entities.QuestDefinition
 import net.lumalyte.lg.domain.entities.QuestRewardTier
 import net.lumalyte.lg.domain.entities.WeeklyQuestSet
 import net.lumalyte.lg.domain.services.QuestGenerationHistory
@@ -17,12 +18,12 @@ import java.time.ZoneOffset
 import java.time.temporal.TemporalAdjusters
 import kotlin.random.Random
 
-class WeeklyQuestCoordinator(
+internal class WeeklyQuestCoordinator(
     private val questService: QuestService,
     private val configService: ProgressionConfigService,
     private val targetCatalog: QuestTargetCatalog,
     private val onNewQuestSet: () -> Unit = {}
-) {
+) : WeeklyQuestEditor {
     private val logger = LoggerFactory.getLogger(WeeklyQuestCoordinator::class.java)
     private var task: BukkitTask? = null
 
@@ -71,7 +72,63 @@ class WeeklyQuestCoordinator(
         val history = QuestGenerationHistory(
             questService.recentQuestSets(maxHistory).map { it.quests }
         )
-        val settings = QuestGenerationSettings(
+        val quests = QuestGenerator(
+            QuestGenerationValidator(),
+            Random(period.weekId.hashCode())
+        ).generate(targets, config.questCount, settings(config), history) { rewardXp(config, it) }
+            .map { finish(config, it) }
+
+        questService.resetWeeklyQuests(
+            WeeklyQuestSet(period.weekId, period.startsAt, period.endsAt, quests)
+        )
+        onNewQuestSet()
+    }
+
+    override fun activeQuests(): WeeklyQuestSet? = questService.activeQuestSet()
+
+    /**
+     * The replacement is seeded by the week, slot and current quest, so a preview and its
+     * confirmation produce the same quest; replacing again gives a different one.
+     */
+    override fun planReplacement(number: Int): ReplacementPlan {
+        val active = questService.activeQuestSet()
+        val old = active?.quests?.getOrNull(number - 1)
+        return when {
+            active == null -> ReplacementPlan.NoActiveWeek
+            old == null -> ReplacementPlan.NoSuchQuest(active.quests.size)
+            else -> replacementFor(active, number - 1, old)
+                ?.let { ReplacementPlan.Ready(it) }
+                ?: ReplacementPlan.NothingFits
+        }
+    }
+
+    override fun applyReplacement(plan: QuestReplacement): Boolean =
+        questService.replaceActiveQuest(plan.weekId, plan.index, plan.old.id, plan.new)
+
+    private fun replacementFor(active: WeeklyQuestSet, index: Int, old: QuestDefinition): QuestReplacement? {
+        val config = configService.getProgressionConfig().quests
+        val cooldown = maxOf(
+            config.generation.exactRepeatCooldownWeeks,
+            config.generation.actionTargetCooldownWeeks,
+        )
+        val history = QuestGenerationHistory(
+            questService.recentQuestSets(cooldown)
+                .filter { it.weekId != active.weekId }
+                .map { it.quests },
+        )
+        val targets = targetCatalog.discoverTargets().toList()
+        val seed = Random("${active.weekId}|replace|$index|${old.id}".hashCode())
+        val new = targets.takeIf { it.isNotEmpty() }
+            ?.let { QuestGenerator(QuestGenerationValidator(), seed) }
+            ?.replacement(targets, active.quests, settings(config), history) { rewardXp(config, it) }
+            ?.let { finish(config, it) }
+            ?: return null
+        val (progress, completed) = questService.questActivity(active.weekId, old.id)
+        return QuestReplacement(active.weekId, index, old, new, progress, completed)
+    }
+
+    private fun settings(config: QuestSystemConfig): QuestGenerationSettings =
+        QuestGenerationSettings(
             conditionChancePercent = config.generation.conditionChancePercent,
             secondConditionChancePercent = config.generation.secondConditionChancePercent,
             maxConditions = config.generation.maxConditions,
@@ -79,33 +136,20 @@ class WeeklyQuestCoordinator(
             actionTargetCooldownWeeks = config.generation.actionTargetCooldownWeeks,
             axisCenters = config.generation.axisCenters,
             axisWidths = config.generation.axisWidths,
-            yLevels = config.generation.yLevels
+            yLevels = config.generation.yLevels,
         )
-        val quests = QuestGenerator(
-            QuestGenerationValidator(),
-            Random(period.weekId.hashCode())
-        ).generate(targets, config.questCount, settings, history) { tier ->
-            when (tier) {
-                QuestRewardTier.COMMON -> config.rewardXp.common
-                QuestRewardTier.CHALLENGING -> config.rewardXp.challenging
-                QuestRewardTier.HEADLINE -> config.rewardXp.headline
-                QuestRewardTier.CONDITIONED -> config.rewardXp.conditioned
-            }
-        }.map { quest ->
-            quest.copy(
-                leaderboard = true,
-                leaderboardPayouts = if (config.leaderboardWinnerXp > 0) {
-                    mapOf(1 to config.leaderboardWinnerXp)
-                } else {
-                    emptyMap()
-                }
-            )
+
+    private fun rewardXp(config: QuestSystemConfig, tier: QuestRewardTier): Int =
+        when (tier) {
+            QuestRewardTier.COMMON -> config.rewardXp.common
+            QuestRewardTier.CHALLENGING -> config.rewardXp.challenging
+            QuestRewardTier.HEADLINE -> config.rewardXp.headline
+            QuestRewardTier.CONDITIONED -> config.rewardXp.conditioned
         }
 
-        questService.resetWeeklyQuests(
-            WeeklyQuestSet(period.weekId, period.startsAt, period.endsAt, quests)
-        )
-        onNewQuestSet()
+    private fun finish(config: QuestSystemConfig, quest: QuestDefinition): QuestDefinition {
+        val payouts = if (config.leaderboardWinnerXp > 0) mapOf(1 to config.leaderboardWinnerXp) else emptyMap()
+        return quest.copy(leaderboard = true, leaderboardPayouts = payouts)
     }
 
     private fun periodBounds(now: Instant, config: QuestSystemConfig): PeriodBounds {

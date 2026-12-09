@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.placeholders
 
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import net.lumalyte.lg.utils.RankNameContent
 
 import net.lumalyte.lg.application.persistence.LeaderboardRepository
@@ -231,7 +232,7 @@ class LumaGuildsExpansion : PlaceholderExpansion(), KoinComponent {
             "guild_online_members" -> {
                 try {
                     memberService.getGuildMembers(guildId).count {
-                        Bukkit.getPlayer(it.playerId)?.isOnline == true
+                        GuildPlayerPresence.visible(Bukkit.getPlayer(it.playerId))
                     }.toString()
                 } catch (e: Exception) { net.lumalyte.lg.application.logging.SwallowedErrors.log("LumaGuildsExpansion:236", e); "0" }
             }
@@ -465,7 +466,7 @@ class LumaGuildsExpansion : PlaceholderExpansion(), KoinComponent {
         val otherPlayerName = parts.drop(1).dropLast(1).joinToString("_")
 
         // Find the other player by name
-        val otherPlayer = Bukkit.getPlayer(otherPlayerName)
+        val otherPlayer = Bukkit.getPlayer(otherPlayerName)?.takeIf { GuildPlayerPresence.visible(it, player) }
         if (otherPlayer == null) return "" // Player not online
 
         // Get guild IDs for both players

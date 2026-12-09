@@ -75,4 +75,28 @@ class QuestTargetPoolTest {
             assertFalse(QuestTargetPool.isCraftTarget(it), it)
         }
     }
+
+    @Test
+    fun `mining targets carry their natural Y band, unknown blocks carry none`() {
+        assertEquals(80..256, QuestTargetPool.mineYRange("SNOW_BLOCK"))
+        assertEquals(-64..8, QuestTargetPool.mineYRange("DEEPSLATE_DIAMOND_ORE"))
+        assertEquals(60..256, QuestTargetPool.mineYRange("OAK_LOG"))
+        assertNull(QuestTargetPool.mineYRange("OBSIDIAN"))
+    }
+
+    @Test
+    fun `every mining target in the pool with a band has a real band`() {
+        listOf("STONE", "DEEPSLATE", "SNOW_BLOCK", "NETHERRACK", "END_STONE", "DIAMOND_ORE", "SCULK").forEach {
+            val range = QuestTargetPool.mineYRange(it)!!
+            assertTrue(range.last > range.first, it)
+        }
+    }
+
+    @Test
+    fun `dimension-bound mobs carry a band and the dragon gets no Y condition`() {
+        assertEquals(5..122, QuestTargetPool.mobYRange("BLAZE"))
+        assertNull(QuestTargetPool.mobYRange("ZOMBIE"))
+        assertFalse(QuestTargetPool.mobAllowsY("ENDER_DRAGON"))
+        assertTrue(QuestTargetPool.mobAllowsY("ZOMBIE"))
+    }
 }
