@@ -11,11 +11,15 @@ import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.config.MainConfig
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.domain.entities.GuildHome
+import net.lumalyte.lg.domain.values.Position3D
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.interaction.commands.GuildCommandDependencies
 import net.lumalyte.lg.interaction.commands.GuildCommandHandlers
 import net.lumalyte.lg.utils.GuildHomeSafety
 import org.bukkit.Location
+import org.bukkit.Server
+import org.bukkit.World
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -69,7 +73,10 @@ class NexusGuildRenameEndToEndTest {
         val lang = mockk<LangService>(relaxed = true)
         val guilds = mockk<GuildService>(relaxed = true)
         val config = mockk<ConfigService>()
-        every { config.loadConfig() } returns MainConfig().apply { guild.homeTeleportCooldownSeconds = 120 }
+        every { config.loadConfig() } returns MainConfig().apply {
+            guild.homeTeleportCooldownSeconds = 120
+            guild.homeTeleportSafetyCheck = false
+        }
         val deps = dependencies(lang, guilds, mockk(), config)
         val playerId = UUID.randomUUID()
         val player = mockk<Player>(relaxed = true)
@@ -78,13 +85,22 @@ class NexusGuildRenameEndToEndTest {
         val guildId = UUID.randomUUID()
         val guild = mockk<Guild> { every { id } returns guildId }
         every { guilds.getPlayerGuilds(playerId) } returns setOf(guild)
-        every { guilds.getHome(guildId, "main") } returns mockk()
+        val worldId = UUID.randomUUID()
+        val world = mockk<World>(relaxed = true)
+        every { world.uid } returns worldId
+        val server = mockk<Server>()
+        every { player.server } returns server
+        every { server.getWorld(worldId) } returns world
+        every { player.location } returns Location(world, 0.0, 64.0, 0.0)
+        every { guilds.getHome(guildId, "main") } returns GuildHome(worldId, Position3D(1, 64, 3))
         every { deps.guildHomeActivationService.value.isActive(guildId, "main") } returns true
         every { guilds.canUseHome(playerId, guildId, "main") } returns true
         every { deps.progressionService.value.getHomeCooldownMultiplier(guildId) } returns 1.0
         val teleports = deps.teleportationService.value
         var coolingDown = false
         every { teleports.startHomeTeleport(player, any(), any(), any()) } answers {
+            val recheck = thirdArg<(() -> Boolean)?>()
+            if (recheck != null) kotlin.test.assertTrue(recheck(), "main home must still match the saved world and position")
             if (coolingDown) player.sendMessage(net.kyori.adventure.text.Component.text("cooldown"))
             else coolingDown = true
         }

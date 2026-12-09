@@ -8,6 +8,7 @@ import net.lumalyte.lg.application.services.*
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.rewards.*
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.infrastructure.i18n.gui
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Test
 import org.koin.core.context.loadKoinModules
@@ -38,7 +39,14 @@ internal class GuildPrestigeInformationTest : RecruitmentDialogFixture() {
         val config = mockk<ConfigService>()
         every { config.loadConfig() } returns net.lumalyte.lg.config.MainConfig()
         every { prestige.overview(guild.id) } returns PrestigeOverview(true, 26, 1, 6, 20000, emptyList())
-        loadKoinModules(module { single { service }; single { members }; single { config }; single { prestige }; single { purchases } })
+        loadKoinModules(module {
+            single { service }
+            single { members }
+            single { config }
+            single { prestige }
+            single { purchases }
+            single<HallThemeService> { mockk() }
+        })
         var reviews = 0
         val nav = MenuNavigator(player)
         nav.openMenu(GuildChronicleMenu(nav, player, guild, javaALegacyMenuServices(), presenter, initialPrestige = true, reviewPrestige = { reviews++ }))
@@ -50,7 +58,11 @@ internal class GuildPrestigeInformationTest : RecruitmentDialogFixture() {
         val retained = view.items
         assertEquals(1, retained.size)
         assertTrue(plain.serialize(retained.single().text).contains("Bank Extension 1"))
-        assertEquals(1, view.actions.size) // Back only; a locked guild never receives a review action.
+        // Hall display and Back remain available; a locked guild never receives a review action.
+        val labels = view.actions.map { plain.serialize(it.label) }
+        assertEquals(2, labels.size)
+        assertTrue(labels[0].endsWith(plain.serialize(lang.gui("hall.display.title"))))
+        assertTrue(labels[1].endsWith(plain.serialize(lang.gui("chronicle.back_tree"))))
         assertEquals(0, reviews)
         verify(exactly = 0) { prestige.quote(any(), any(), any()) }
         verify(exactly = 0) { prestige.confirm(any(), any()) }
