@@ -135,6 +135,7 @@ LumaGuilds is a comprehensive guild management plugin with party chat, claim man
 | `/lumaguilds override` | `bellclaims.admin` | Toggle admin override mode | `/lumaguilds override` |
 | `/lumaguilds owner recover <guild-uuid> <member-uuid>` | `lumaguilds.admin` and `lumaguilds.admin.owner.recover` | Preview ownership recovery for an ownerless guild | Use an existing guild member's UUID; supports offline members and console. |
 | `/lumaguilds owner recover <guild-uuid> <member-uuid> confirm <token>` | `lumaguilds.admin` and `lumaguilds.admin.owner.recover` | Confirm the reviewed recovery within 60 seconds | Use the exact command and single-use token returned by the preview. |
+| `lumaguilds owner transfer <guild name> <current owner username> <successor username>` | Server console | Transfer an owned guild to an existing member | Enter the guild name without quotes, then both Minecraft usernames. Both players may be offline. The given current owner must still hold the owner rank. The former owner moves to the next-highest guild rank. |
 | `/lumaguilds help` | `lumaguilds.admin` | Show admin help | `/lumaguilds help` |
 
 **Admin Override Mode**: When enabled, grants the administrator owner-level
