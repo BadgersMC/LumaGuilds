@@ -1067,3 +1067,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-306
 **Ubiquitous.** THE SYSTEM SHALL withhold guild XP from a player only while EnthusiaPlaytime reports them AFK. A player reported SUSPICIOUS SHALL earn guild XP like an ACTIVE or IDLE player, because EnthusiaPlaytime's suspicion is an activity-confidence signal that steady, game-paced mining, farming and fishing trigger; daily source caps and the natural-block, mature-crop and brewed-potion rules SHALL keep bounding what any farm earns.
+
+### REQ-307
+**Event-driven.** WHEN a guild member clicks Custom Deposit or Custom Withdraw in the guild bank menu THE SYSTEM SHALL close the menu, ask for the amount in chat, consume the next chat line instead of posting it publicly, apply the deposit or withdrawal with the same checks as the preset buttons when the line is a positive whole number (commas and underscores allowed), reject anything else with a message, treat `cancel` as cancelling, and reopen the bank menu afterwards.
