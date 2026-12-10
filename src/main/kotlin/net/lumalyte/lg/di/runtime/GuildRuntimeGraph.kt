@@ -33,6 +33,7 @@ import net.lumalyte.lg.application.services.InviteBlockService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.PartyService
 import net.lumalyte.lg.application.services.PhysicalCurrencyService
+import net.lumalyte.lg.application.services.GuildPrestigePerks
 import net.lumalyte.lg.application.services.PlatformDetectionService
 import net.lumalyte.lg.application.services.ProgressionService
 import net.lumalyte.lg.application.services.QuestService
@@ -138,6 +139,7 @@ internal interface GuildRuntimeGraph {
     val bankDepositXpDeliveryService: BankDepositXpDeliveryService
     val chapterTwoGuildAwardService: ChapterTwoGuildAwardService
     val adminOverrideService: AdminOverrideService
+    val guildPrestigePerks: GuildPrestigePerks
     val platformDetectionService: PlatformDetectionService
     val formCacheService: FormCacheService
     val physicalCurrencyService: PhysicalCurrencyService
@@ -267,6 +269,7 @@ internal class NexusGuildRuntimeGraph(
     override val bankDepositXpDeliveryService: BankDepositXpDeliveryService get() = bean()
     override val chapterTwoGuildAwardService: ChapterTwoGuildAwardService get() = bean()
     override val adminOverrideService: AdminOverrideService get() = bean()
+    override val guildPrestigePerks: GuildPrestigePerks get() = bean()
     override val platformDetectionService: PlatformDetectionService get() = bean()
     override val formCacheService: FormCacheService get() = bean()
     override val physicalCurrencyService: PhysicalCurrencyService get() = bean()

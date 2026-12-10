@@ -3,7 +3,11 @@ package net.lumalyte.lg.di.runtime
 import co.aikar.idb.Database
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import net.lumalyte.lg.LumaGuilds
+import net.lumalyte.lg.api.GuildMenuTitleLookup
+import net.lumalyte.lg.api.GuildPrestigePerkLookup
+import net.lumalyte.lg.api.GuildPrestigePerkLookupImpl
 import net.lumalyte.lg.di.nexus.GuildNexusFoundation
+import net.lumalyte.lg.infrastructure.services.GuildMenuTitleLookupBukkit
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import org.bukkit.Bukkit
 import org.bukkit.event.HandlerList
@@ -247,6 +251,19 @@ internal fun publishGuildServices(
     services.register(
         net.lumalyte.lg.api.GuildCosmeticUnlocks::class.java,
         net.lumalyte.lg.api.GuildCosmeticUnlocksImpl(graph.guildCosmeticUnlockService),
+        plugin,
+        ServicePriority.Normal,
+    )
+    // EnthusiaMarket uses these for themed menus and prestige-based guild stall capacity.
+    services.register(
+        GuildMenuTitleLookup::class.java,
+        GuildMenuTitleLookupBukkit(graph.guildService, graph.platformDetectionService),
+        plugin,
+        ServicePriority.Normal,
+    )
+    services.register(
+        GuildPrestigePerkLookup::class.java,
+        GuildPrestigePerkLookupImpl(graph.guildPrestigePerks),
         plugin,
         ServicePriority.Normal,
     )
