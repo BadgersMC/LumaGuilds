@@ -2982,7 +2982,6 @@ menu:
       manual_deduction_denied: '<red>Cannot manually enter deductions.'
       processing_error: '<red>Error processing transaction: <reason>'
       positive_amount_required: '<red>Invalid amount. Please enter a positive number.'
-      amount_read_error: '<red>Error reading amount. Please try again.'
       vault_unavailable: 'Vault economy not available! Guild Bank requires Vault and an economy plugin (Essentials, iConomy, etc.)'
       withdraw_permission_denied: '<red>You don''t have permission to withdraw from the bank!'
       vault_withdraw_failed: '<red>Failed to withdraw from guild vault!'
