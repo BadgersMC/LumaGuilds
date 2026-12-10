@@ -57,6 +57,7 @@ class LumaGuildsCommand(
     private val memberService: MemberService by inject()
     private val menuFactory: MenuFactory by inject()
     private val ownerRecovery by lazy { GuildOwnerRecoveryCommand(memberService, lang) }
+    private val ownerTransfer by lazy { GuildOwnerTransferCommand(guildService, memberService) }
     // REQ-275: Hall of Prestige pedestals.
     private val hallStaff by lazy {
         HallStaffCommand(
@@ -121,7 +122,11 @@ class LumaGuildsCommand(
             "chapter" -> handleChapter(sender, args)
             "override", "bypass" -> handleOverride(sender)
             "admin" -> handleAdmin(sender, args)
-            "owner" -> ownerRecovery.execute(sender, args)
+            "owner" -> if (args.getOrNull(1).equals("transfer", ignoreCase = true)) {
+                ownerTransfer.execute(sender, args)
+            } else {
+                ownerRecovery.execute(sender, args)
+            }
             "prestige" -> prestigeStaff.execute(sender, args)
             "sounds" -> sounds.execute(sender, args)
             "hall" -> hallStaff.execute(sender, args)
