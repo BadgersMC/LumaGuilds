@@ -80,7 +80,7 @@ internal class GuildBankStatisticsRecentActivityTest {
         stopKoin()
         startKoin { modules(module { single { bank }; single { members }; single { factory }; single { language } }) }
 
-        GuildBankStatisticsMenu(MenuNavigator(player), player, guild).open()
+        GuildBankStatisticsMenu(MenuNavigator(player), player, guild, services = net.lumalyte.lg.interaction.menus.javaBLegacyTestMenuServices()).open()
 
         val item = player.openInventory.topInventory.getItem(23)!!
         assertEquals(Material.WRITABLE_BOOK, item.type)

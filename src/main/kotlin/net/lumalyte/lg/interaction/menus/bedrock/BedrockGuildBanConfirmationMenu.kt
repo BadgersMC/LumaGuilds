@@ -11,7 +11,6 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.geysermc.cumulus.form.Form
 import org.geysermc.cumulus.form.SimpleForm
-import org.koin.core.component.inject
 import java.util.UUID
 import java.util.logging.Logger
 
@@ -22,10 +21,11 @@ class BedrockGuildBanConfirmationMenu(
     private val guild: Guild,
     private val targetId: UUID,
     logger: Logger,
-) : BaseBedrockMenu(menuNavigator, player, logger) {
-    private val banService: GuildBanService by inject()
-    private val lang: LangService by inject()
-    private val plugin: Plugin by inject()
+    dependencies: BedrockMenuDependencies,
+) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
+    private val banService: GuildBanService by services.guildBanService
+    private val lang: LangService by services.langService
+    private val plugin: Plugin by services.plugin
 
     override fun getForm(): Form {
         val name = Bukkit.getOfflinePlayer(targetId).name ?: lang.bedrock("bedrock.member_list.unknown")

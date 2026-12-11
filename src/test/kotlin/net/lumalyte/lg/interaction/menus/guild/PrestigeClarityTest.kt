@@ -48,7 +48,7 @@ internal class PrestigeClarityTest : GuildRankMenuFixture() {
     @Test
     fun `java confirmation explains the kept reward, the home slot and the badge`() {
         bind()
-        val lore = GuildPrestigeConfirmationMenu(player, quote, "Bank Extension 1", {}, {}).createGui()
+        val lore = GuildPrestigeConfirmationMenu(player, quote, "Bank Extension 1", {}, {}, services = javaALegacyMenuServices()).createGui()
             .let { gui -> gui.show(player); player.openInventory.topInventory.getItem(4)!!.lore()!! }
             .joinToString("\n") { plain(PlainTextComponentSerializer.plainText().serialize(it)) }
         assertTrue("keep forever: bank extension 1" in lore, lore)
@@ -65,7 +65,7 @@ internal class PrestigeClarityTest : GuildRankMenuFixture() {
     @Test
     fun `confirmation says whether XP carries over`() {
         bind()
-        fun javaLore() = GuildPrestigeConfirmationMenu(player, quote, "Bank Extension 1", {}, {}).createGui()
+        fun javaLore() = GuildPrestigeConfirmationMenu(player, quote, "Bank Extension 1", {}, {}, services = javaALegacyMenuServices()).createGui()
             .let { gui -> gui.show(player); player.openInventory.topInventory.getItem(4)!!.lore()!! }
             .joinToString("\n") { plain(PlainTextComponentSerializer.plainText().serialize(it)) }
         assertTrue("guild xp back to 0" in javaLore())
@@ -74,7 +74,7 @@ internal class PrestigeClarityTest : GuildRankMenuFixture() {
         assertTrue("1,240 xp carried over: you start at level 3" in lore, lore)
         assertTrue("guild xp back to 0" !in lore, lore)
         val bedrock = plain((BedrockPrestigeConfirmationMenu(MenuNavigator(player), player, quote, "Bank Extension 1", {}, {},
-            Logger.getAnonymousLogger()).getForm() as ModalForm).content())
+            Logger.getAnonymousLogger(), dependencies = net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies()).getForm() as ModalForm).content())
         assertTrue("1,240 xp carried over: you start at level 3" in bedrock, bedrock)
     }
 
@@ -82,7 +82,7 @@ internal class PrestigeClarityTest : GuildRankMenuFixture() {
     fun `bedrock confirmation says the same`() {
         bind()
         val content = plain((BedrockPrestigeConfirmationMenu(MenuNavigator(player), player, quote, "Bank Extension 1", {}, {},
-            Logger.getAnonymousLogger()).getForm() as ModalForm).content())
+            Logger.getAnonymousLogger(), dependencies = net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies()).getForm() as ModalForm).content())
         assertTrue("bank capacity: +1" in content, content)
         assertTrue("1 permanent home slot (2 → 3)" in content, content)
         assertTrue("prestige ii badge" in content, content)
@@ -92,7 +92,7 @@ internal class PrestigeClarityTest : GuildRankMenuFixture() {
     @Test
     fun `reaching Prestige III lists the extra stall`() {
         bind()
-        fun javaLore(q: PrestigeQuote) = GuildPrestigeConfirmationMenu(player, q, "Bank Extension 1", {}, {}).createGui()
+        fun javaLore(q: PrestigeQuote) = GuildPrestigeConfirmationMenu(player, q, "Bank Extension 1", {}, {}, services = javaALegacyMenuServices()).createGui()
             .let { gui -> gui.show(player); player.openInventory.topInventory.getItem(4)!!.lore()!! }
             .joinToString("\n") { plain(PlainTextComponentSerializer.plainText().serialize(it)) }
         val first = javaLore(quote.copy(expectedPrestigeCount = 0))
@@ -103,14 +103,14 @@ internal class PrestigeClarityTest : GuildRankMenuFixture() {
         assertTrue("final prestige" in last, last)
         assertTrue("one more guild market stall" in javaLore(quote.copy(expectedPrestigeCount = 2)))
         val bedrock = plain((BedrockPrestigeConfirmationMenu(MenuNavigator(player), player, quote.copy(expectedPrestigeCount = 2),
-            "Bank Extension 1", {}, {}, Logger.getAnonymousLogger()).getForm() as ModalForm).content())
+            "Bank Extension 1", {}, {}, Logger.getAnonymousLogger(), dependencies = net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies()).getForm() as ModalForm).content())
         assertTrue("one more guild market stall" in bedrock, bedrock)
     }
 
     @Test
     fun `bedrock reward choices say what each reward does`() {
         bind()
-        val buttons = (BedrockPrestigeSelectionMenu(MenuNavigator(player), player, guild, Logger.getAnonymousLogger()).getForm() as SimpleForm)
+        val buttons = (BedrockPrestigeSelectionMenu(MenuNavigator(player), player, guild, Logger.getAnonymousLogger(), dependencies = net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies()).getForm() as SimpleForm)
             .buttons().map { plain(it!!.text()) }
         assertTrue("bank capacity: +1" in buttons[0], buttons[0])
         assertTrue("allied guild homes" in buttons[1], buttons[1])

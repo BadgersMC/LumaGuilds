@@ -76,7 +76,7 @@ internal class RankCreationSelectionTest {
         val member = rank.copy(id = UUID.randomUUID(), name = "Member", priority = 1, icon = "PLAYER_HEAD")
         configureServices(setOf(rank, member))
 
-        GuildRankManagementMenu(mockk(relaxed = true), player, guild).open()
+        GuildRankManagementMenu(mockk(relaxed = true), player, guild, services = net.lumalyte.lg.interaction.menus.javaBLegacyTestMenuServices()).open()
 
         assertEquals(Material.DIAMOND_SWORD, player.openInventory.topInventory.getItem(0)?.type)
         assertEquals(Material.PLAYER_HEAD, player.openInventory.topInventory.getItem(1)?.type)
@@ -100,6 +100,7 @@ internal class RankCreationSelectionTest {
                     mockk<MenuNavigator>(relaxed = true),
                     player,
                     Guild(UUID.randomUUID(), "Selection", createdAt = Instant.EPOCH),
+                    services = net.lumalyte.lg.interaction.menus.javaBLegacyTestMenuServices(),
                 ),
             )
         every { menu.open() } just Runs

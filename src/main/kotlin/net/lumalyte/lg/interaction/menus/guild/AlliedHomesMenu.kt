@@ -23,8 +23,6 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 /**
  * REQ-180, REQ-182: the guild's own allied homes in one place. Each slot sets or
@@ -36,10 +34,11 @@ class AlliedHomesMenu(
     private val menuNavigator: MenuNavigator,
     private val player: Player,
     private val guild: Guild,
-) : Menu, KoinComponent {
-    private val guildService: GuildService by inject()
-    private val menuFactory: MenuFactory by inject()
-    private val lang: LangService by inject()
+    private val services: net.lumalyte.lg.interaction.menus.MenuServices,
+) : Menu {
+    private val guildService: GuildService by services.guildService
+    private val menuFactory: MenuFactory by services.menuFactory
+    private val lang: LangService by services.langService
 
     override fun open() {
         val gui = ChestGui(ROWS, MenuTitleBuilder.build(guild.guiTheme, ROWS, lang.guiTitle("menu.allied_homes.title")))

@@ -11,10 +11,8 @@ import java.io.File
 internal class EmojiGrantStartupContractTest {
     @Test
     fun startupReconciliationWaitsForTheFirstTick() {
-        val main = File("src/main/kotlin/net/lumalyte/lg/LumaGuilds.kt").readText()
-        val scheduled = Regex(
-            "server\\.scheduler\\.runTask\\(this, Runnable \\{\\s*val emojiResult = get\\(\\)\\.get<[\\w.]+GuildEmojiGrantService>\\(\\)\\.reconcileAll\\(\\)",
-        )
+        val main = File("src/main/kotlin/net/lumalyte/lg/di/runtime/GuildListenerRegistration.kt").readText()
+        val scheduled = Regex("""server\.scheduler\.runTask\(plugin, Runnable \{\s*val emojiResult = graph\.guildEmojiGrantService\.reconcileAll\(\)""")
         assertTrue(scheduled.containsMatchIn(main))
     }
 }

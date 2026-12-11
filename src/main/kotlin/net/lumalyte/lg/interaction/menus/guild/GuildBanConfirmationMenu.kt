@@ -23,8 +23,6 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.util.UUID
 
 /** REQ-193/REQ-194: asks before banning; the ban service checks the rules again on confirm. */
@@ -33,10 +31,11 @@ class GuildBanConfirmationMenu(
     private val player: Player,
     private val guild: Guild,
     private val targetId: UUID,
-) : Menu, KoinComponent {
+    private val services: net.lumalyte.lg.interaction.menus.MenuServices,
+) : Menu {
 
-    private val banService: GuildBanService by inject()
-    private val lang: LangService by inject()
+    private val banService: GuildBanService by services.guildBanService
+    private val lang: LangService by services.langService
 
     override fun open() {
         val name = Bukkit.getOfflinePlayer(targetId).name ?: lang.raw("menu.guild_info.fallback.unknown_player")
@@ -70,7 +69,7 @@ class GuildBanConfirmationMenu(
         player.sendMessage(GuildBanMessages.ban(lang, result, name))
         if (result is BanResult.Banned) {
             Bukkit.getPlayer(targetId)?.sendMessage(lang.msg("guild_ban.notify.target", "guild" to guild.name))
-            menuNavigator.returnTo(GuildInfoMenu::class.java) { GuildInfoMenu(menuNavigator, player, guild) }
+            menuNavigator.returnTo(GuildInfoMenu::class.java) { GuildInfoMenu(menuNavigator, player, guild, services) }
         } else {
             menuNavigator.goBack()
         }

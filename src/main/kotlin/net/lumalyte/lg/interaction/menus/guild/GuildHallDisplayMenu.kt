@@ -23,8 +23,6 @@ import net.lumalyte.lg.interaction.menus.MenuNavigator
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.util.UUID
 
 /**
@@ -38,21 +36,20 @@ internal class GuildHallDisplayMenu(
     private val guild: Guild,
     private val prestigeCount: Int,
     private val presenter: GuildDialogPresenter = GuildMenuDialog(),
-) : Menu, KoinComponent {
-    private val themes: HallThemeService by inject()
-    private val members: MemberService by inject()
-    private val ranks: net.lumalyte.lg.application.services.RankService by inject()
-    private val lang: LangService by inject()
-    private val preview: net.lumalyte.lg.infrastructure.services.HallPreviewService? by lazy { getKoin().getOrNull() }
+    private val services: net.lumalyte.lg.interaction.menus.MenuServices,
+) : Menu {
+    private val themes: HallThemeService by services.hallThemeService
+    private val members: MemberService by services.memberService
+    private val ranks: net.lumalyte.lg.application.services.RankService by services.rankService
+    private val lang: LangService by services.langService
+    private val preview by services.hallPreviewService
     private var skinPage = 0
 
     override fun open() = main()
 
     private fun canManage() = members.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_BANNER)
 
-    private val loader: net.lumalyte.lg.interaction.menus.MenuLoader by lazy {
-        getKoin().getOrNull() ?: net.lumalyte.lg.interaction.menus.MenuLoader.Immediate
-    }
+    private val loader by services.menuLoader
 
     /** REQ-266: the Hall read runs off the main thread; [show] runs back on it. */
     private fun load(show: (HallDisplay) -> Unit) {
@@ -280,7 +277,7 @@ internal class GuildHallDisplayMenu(
 
     private fun show(items: List<GuildDialogItem>, actions: List<GuildDialogAction>, subtitle: Component, back: () -> Unit) {
         val token = navigator.currentNavigationToken()
-        val theme = getKoin().getOrNull<GuildService>()?.getGuild(guild.id)?.guiTheme ?: guild.guiTheme
+        val theme = services.guildServiceOrNull.value?.getGuild(guild.id)?.guiTheme ?: guild.guiTheme
         val page = GuildDialogPage(lang.gui("hall.display.title"), items, actions,
             referenceAction(lang.gui("recruitment.dialog.back"), "lg_back", back),
             columns = 2, theme = theme, subtitle = subtitle)

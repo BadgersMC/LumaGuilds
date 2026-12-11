@@ -27,8 +27,6 @@ import net.lumalyte.lg.utils.serializeToString
 import net.lumalyte.lg.utils.GuildDescriptionContent
 import net.lumalyte.lg.utils.GuildNameFilter
 import org.bukkit.Bukkit
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.util.UUID
@@ -61,27 +59,28 @@ class GuildServiceBukkit(
     private val guildBans: net.lumalyte.lg.application.persistence.GuildBanRepository? = null,
     // Mandatory at runtime: missing v51 wiring must never silently bypass a locked home.
     private val homeAccess: GuildHomeAccessRepository,
-) : GuildService, KoinComponent {
-    /**
-     * Allied homes need the Allied Waypoints reward. The menus always required it;
-     * commands did not (audit 2026-11-10). A failed lookup reads as locked.
-     */
-    private fun hasAlliedWaypoints(guildId: UUID): Boolean {
-        allyHomesUnlocked?.let { return it(guildId) }
-        // No DI context only happens in unit tests that predate this check.
-        val koin = org.koin.core.context.GlobalContext.getOrNull() ?: return true
-        return runCatching {
-            koin.get<net.lumalyte.lg.application.services.ProgressionService>()
-                .hasPerkUnlocked(guildId, net.lumalyte.lg.domain.values.PerkType.ALLY_HOME_ACCESS)
-        }.getOrDefault(false)
-    }
-
+    // Providers are evaluated only when needed: Bannerman and progression
+    // ultimately depend on GuildService, so eager injection would form a cycle.
+    private val configServiceProvider: () -> ConfigService = { error("ConfigService provider not registered") },
+    private val rewardServiceProvider: () -> net.lumalyte.lg.application.services.GuildRewardService =
+        { error("GuildRewardService provider not registered") },
+    private val progressionServiceProvider: () -> net.lumalyte.lg.application.services.ProgressionService =
+        { error("ProgressionService provider not registered") },
+    private val onSecondVaultDisband: (UUID) -> Unit = {},
+    private val onHallDisband: (UUID) -> Unit = {},
+    private val onBannermanBannerChanged: (UUID) -> Unit =
+        { error("Bannerman banner callback not registered") },
+) : GuildService {
+    private fun hasAlliedWaypoints(guildId: UUID): Boolean = runCatching {
+        allyHomesUnlocked?.invoke(guildId)
+            ?: progressionServiceProvider().hasPerkUnlocked(guildId, net.lumalyte.lg.domain.values.PerkType.ALLY_HOME_ACCESS)
+    }.getOrDefault(false)
 
 
     private val logger = LoggerFactory.getLogger(GuildServiceBukkit::class.java)
+    private val configService get() = configServiceProvider()
+    private val rewardService get() = rewardServiceProvider()
 
-    private val configService: ConfigService by inject()
-    private val rewardService: net.lumalyte.lg.application.services.GuildRewardService by inject()
 
     private fun isGuildNameValid(name: String): Boolean {
         if (name.isBlank() || name.length > 32) return false
@@ -222,13 +221,11 @@ class GuildServiceBukkit(
 
             // REQ-246: the second vault's items drop at its chest and its records go, like the main vault.
             runCatching {
-                org.koin.core.context.GlobalContext.getOrNull()
-                    ?.getOrNull<SecondVaultService>()?.disband(guildId)
+                onSecondVaultDisband(guildId)
             }.onFailure { logger.warn("Failed to clear the second vault of guild $guildId", it) }
             // REQ-260: a disbanded guild's Hall themes and display go with it.
             runCatching {
-                org.koin.core.context.GlobalContext.getOrNull()
-                    ?.getOrNull<net.lumalyte.lg.application.services.HallThemeService>()?.disbanded(guildId)
+                onHallDisband(guildId)
             }
 
             logger.info("Guild $guildId disbanded by $actorId")

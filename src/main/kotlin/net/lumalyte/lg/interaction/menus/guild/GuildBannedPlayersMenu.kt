@@ -23,8 +23,6 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -33,10 +31,11 @@ class GuildBannedPlayersMenu(
     private val menuNavigator: MenuNavigator,
     private val player: Player,
     private val guild: Guild,
-) : Menu, KoinComponent {
+    private val services: net.lumalyte.lg.interaction.menus.MenuServices,
+) : Menu {
 
-    private val banService: GuildBanService by inject()
-    private val lang: LangService by inject()
+    private val banService: GuildBanService by services.guildBanService
+    private val lang: LangService by services.langService
     private var page = 0
 
     override fun open() {

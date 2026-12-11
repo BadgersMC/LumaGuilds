@@ -1,0 +1,88 @@
+package net.lumalyte.lg.interaction.commands.nexus
+
+import com.mojang.brigadier.suggestion.SuggestionProvider
+import com.mojang.brigadier.suggestion.SuggestionsBuilder
+import java.util.concurrent.CompletableFuture
+import io.papermc.paper.command.brigadier.CommandSourceStack
+import net.lumalyte.lg.interaction.commands.GuildCommandCompletions
+import net.lumalyte.lg.interaction.help.HelpTopics
+import org.bukkit.entity.Player
+
+/** Submit an already-detached lookup to the plugin's cancellation-owned IO scope. */
+internal typealias SubmitInviteLookup = (() -> List<String>) -> CompletableFuture<List<String>>
+
+/** Nexus `@Suggests` keys for the `/guild` family; guild-prefixed so the central provider map cannot collide. */
+internal object NexusGuildSuggestionKeys {
+    const val SET_HOME_NAMES = "guild.sethomenames"
+    const val HELP_TOPICS = "guild.helptopics"
+    const val CONFIRM = "guild.confirm"
+    const val ALLY_SLOTS = "guild.allyslots"
+    const val ALLY_SLOT_OR_CONFIRM = "guild.allyslotorconfirm"
+    const val SECOND_VAULT = "guild.secondvault"
+    const val ALL_PLAYERS = "guild.allplayers"
+    const val PLAYERS = "guild.players"
+    const val GUILD_MEMBERS = "guild.guildmembers"
+    const val GUILDS = "guild.guilds"
+    const val PENDING_INVITES = "guild.pendinginvites"
+    const val GUILDS_OR_PLAYERS = "guild.guildsorplayers"
+    const val ALLY_GUILDS = "guild.allyguilds"
+    const val GUILD_HOMES = "guild.guildhomes"
+    const val GUILD_ACCESSIBLE_HOMES = "guild.guildaccessiblehomes"
+    const val UNLOCKED_EMOJIS = "guild.unlockedemojis"
+    const val ON_OFF = "guild.onoff"
+    const val ON_OFF_TOGGLE = "guild.onofftoggle"
+}
+
+/**
+ * Builds every provider referenced by [NexusGuildCommands] from the shared [GuildCommandCompletions].
+ * Values are filtered by the typed prefix case-insensitively, as ACF did; player-scoped sources
+ * return nothing for non-player senders (ACF `context.player == null`). Route permission and
+ * player-only filtering is applied by the Nexus argument node itself.
+ */
+internal fun nexusGuildSuggestionProviders(
+    completions: GuildCommandCompletions,
+    submitInviteLookup: SubmitInviteLookup,
+): Map<String, SuggestionProvider<CommandSourceStack>> {
+    fun any(values: (CommandSourceStack) -> List<String>) = SuggestionProvider<CommandSourceStack> { ctx, builder ->
+        val typed = builder.remaining.lowercase()
+        values(ctx.source).filter { it.lowercase().startsWith(typed) }.forEach(builder::suggest)
+        builder.buildFuture()
+    }
+    fun player(values: (Player) -> List<String>) = any { source ->
+        (source.sender as? Player)?.let(values) ?: emptyList()
+    }
+    return with(NexusGuildSuggestionKeys) {
+        mapOf(
+            SET_HOME_NAMES to player(completions::setHomeNames),
+            HELP_TOPICS to any { HelpTopics.all.map { it.slug } },
+            CONFIRM to any { listOf("confirm") },
+            ALLY_SLOTS to any { listOf("1", "2") },
+            ALLY_SLOT_OR_CONFIRM to any { listOf("1", "2", "confirm") },
+            SECOND_VAULT to any { listOf("2") },
+            ALL_PLAYERS to any { completions.allPlayers() },
+            PLAYERS to any { completions.visiblePlayers(it.sender) },
+            GUILD_MEMBERS to player(completions::guildMembers),
+            GUILDS to any { completions.guilds() },
+            PENDING_INVITES to SuggestionProvider { ctx, builder ->
+                val id = (ctx.source.sender as? Player)?.uniqueId ?: return@SuggestionProvider builder.buildFuture()
+                val lookup = completions.snapshotPendingInvites(id)
+                val prefix = builder.remaining.lowercase()
+                val result = SuggestionsBuilder(builder.input, builder.start)
+                submitInviteLookup(lookup).handle { names, failure ->
+                    if (failure == null) names.filter { it.lowercase().startsWith(prefix) }.forEach(result::suggest)
+                    result.build()
+                }
+            },
+            GUILDS_OR_PLAYERS to any { completions.guildsOrPlayers() },
+            ALLY_GUILDS to player(completions::allyGuilds),
+            GUILD_HOMES to player(completions::guildHomes),
+            GUILD_ACCESSIBLE_HOMES to player { sender ->
+                // The shared home literal can also be reached with only the home unlock permission.
+                if (sender.hasPermission("lumaguilds.guild.home")) completions.accessibleHomes(sender) else emptyList()
+            },
+            UNLOCKED_EMOJIS to player(completions::unlockedEmojis),
+            ON_OFF to any { GuildCommandCompletions.ON_OFF },
+            ON_OFF_TOGGLE to any { GuildCommandCompletions.ON_OFF_TOGGLE },
+        )
+    }
+}

@@ -1,5 +1,9 @@
 package net.lumalyte.lg.infrastructure.persistence.guilds
 
+import net.badgersmc.nexus.core.NexusContext
+import net.lumalyte.lg.application.persistence.AllyHomeAccessRepository
+import net.lumalyte.lg.di.nexus.registerGuildCoreBindings
+import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import net.lumalyte.lg.domain.entities.GuildHome
 import net.lumalyte.lg.domain.values.Position3D
 import org.junit.jupiter.api.Test
@@ -42,6 +46,23 @@ class AllyHomeAccessSQLTest : RewardSqlTestFixture() {
         assertEquals(emptySet(), cleared.access(host).blockedPlayers)
         assertNull(cleared.secondHome(host))
         assertEquals(emptyMap(), cleared.outboundRanks(host))
+    }
+
+    @Test
+    fun `Nexus reads the second ally waypoint saved before cutover`() {
+        val storage = openStorage()
+        migrateProductionSchema(storage)
+        val home = GuildHome(UUID.randomUUID(), Position3D(10, 70, -4))
+        assertTrue(AllyHomeAccessRepositorySQL(storage).setSecondHome(host, home))
+
+        val context = NexusContext.create()
+        try {
+            context.registerBean("storage", Storage::class, storage)
+            context.registerGuildCoreBindings(claimsEnabled = false)
+            assertEquals(home, context.getBean<AllyHomeAccessRepository>().secondHome(host))
+        } finally {
+            context.close()
+        }
     }
 
     @Test

@@ -11,6 +11,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWi
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
 import net.kyori.adventure.text.Component
+import net.lumalyte.lg.utils.NexoItemProvider
+import org.bukkit.inventory.ItemStack
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.PlatformDetectionService
 import net.lumalyte.lg.config.BedrockConfig
@@ -52,6 +54,8 @@ internal class MenuIconAdapter(
     packetEventsReady: (() -> Boolean)? = null,
     hookPacketEvents: ((MenuIconAdapter) -> Unit)? = null,
     private val glyphLookup: (String) -> Component? = ::nexoGlyph,
+    private val variantLookup: (String) -> ItemStack? = NexoItemProvider::getItemStack,
+    private val unhookPacketEvents: (MenuIconAdapter) -> Unit = { PacketEvents.getAPI().eventManager.unregisterListener(it) },
 ) : PacketListenerAbstract(PacketListenerPriority.HIGHEST), Listener {
     private val bedrockPlayers: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
     private val vanillaStylePlayers: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
@@ -65,6 +69,13 @@ internal class MenuIconAdapter(
         hookPacketEvents ?: { PacketEvents.getAPI().eventManager.registerListener(it) }
 
     @Volatile private var hooked = false
+
+    fun close() {
+        if (hooked) {
+            unhookPacketEvents(this)
+            hooked = false
+        }
+    }
 
     // Published on the Bukkit thread; packet callbacks never call Nexo or Bukkit services.
     @Volatile private var titleGlyphs: Map<String, Component> = emptyMap()

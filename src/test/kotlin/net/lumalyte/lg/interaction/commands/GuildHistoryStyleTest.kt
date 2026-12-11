@@ -33,7 +33,7 @@ class GuildHistoryStyleTest {
         val header = block.lines().first { it.trimStart().startsWith("guild_history_v2:") }
         assertTrue("<display_name>" in header)
         assertFalse(block.lines().any { it.trimStart().startsWith("guild_history:") }, "old key still present")
-        val command = Files.readString(root.resolve("src/main/kotlin/net/lumalyte/lg/interaction/commands/GuildCommand.kt"))
+        val command = Files.readString(root.resolve("src/main/kotlin/net/lumalyte/lg/interaction/commands/GuildCommandHandlers.kt"))
         assertTrue("history.guild_history_v2\", \"display_name\" to displayName" in command)
     }
 

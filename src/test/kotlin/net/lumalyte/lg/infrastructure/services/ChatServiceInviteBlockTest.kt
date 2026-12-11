@@ -25,10 +25,12 @@ internal class ChatServiceInviteBlockTest {
                 mockk {
                     every { isActive() } returns true
                     every { id } returns partyId
+                    every { isPlayerBanned(any()) } returns false
+                    every { isPlayerMuted(any()) } returns false
                 }
         }
 
-    private fun service(blocks: InviteBlockService?): ChatServiceBukkit {
+    private fun service(blocks: InviteBlockService?, selected: Boolean = true): ChatServiceBukkit {
         val settings =
             mockk<ChatSettingsRepository> {
                 every { getVisibilitySettings(any()) } answers { mockk { every { partyChatVisible } returns true } }
@@ -37,7 +39,7 @@ internal class ChatServiceInviteBlockTest {
             mockk<PartyService> { every { getOnlinePartyMembers(partyId) } returns setOf(sender, blocker, other) }
         return ChatServiceBukkit(
             settings, mockk(), mockk(), mockk(), partyService, mockk(), mockk(), mockk(),
-            preferences(), parties, mockk(), mockk(), blocks,
+            if (selected) preferences() else mockk(), parties, mockk(), mockk(), blocks,
         )
     }
 
@@ -46,6 +48,16 @@ internal class ChatServiceInviteBlockTest {
         return mockk {
             every { getByPlayerId(sender) } returns mockk { every { partyId } returns selectedPartyId }
         }
+    }
+
+    @Test
+    fun explicitPartyDoesNotRequireActiveChatAndDoesNotReachBlockerOrNonmember() {
+        val blocks = mockk<InviteBlockService> {
+            every { hidesChat(any(), any()) } answers { firstArg<UUID>() == blocker }
+        }
+        val chat = service(blocks, selected = false)
+        assertEquals(setOf(sender, other), chat.explicitPartyRecipients(sender, partyId))
+        assertEquals(emptySet(), chat.explicitPartyRecipients(UUID.randomUUID(), partyId))
     }
 
     /** Verifies party chat skips members who blocked the sender. */

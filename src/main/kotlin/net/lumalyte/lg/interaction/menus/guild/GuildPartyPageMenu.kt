@@ -29,8 +29,6 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -44,13 +42,14 @@ class GuildPartyPageMenu(
     private val player: Player,
     private val guild: Guild,
     private val partyId: UUID,
-) : Menu, KoinComponent {
-    private val partyService: PartyService by inject()
-    private val guildService: GuildService by inject()
-    private val memberService: MemberService by inject()
-    private val rankService: RankService by inject()
-    private val menuFactory: MenuFactory by inject()
-    private val lang: LangService by inject()
+    private val services: net.lumalyte.lg.interaction.menus.MenuServices,
+) : Menu {
+    private val partyService: PartyService by services.partyService
+    private val guildService: GuildService by services.guildService
+    private val memberService: MemberService by services.memberService
+    private val rankService: RankService by services.rankService
+    private val menuFactory: MenuFactory by services.menuFactory
+    private val lang: LangService by services.langService
     private var leaveArmed = false
 
     override fun open() {
@@ -82,13 +81,13 @@ class GuildPartyPageMenu(
             val invite = NexoItemProvider.getItemStackOrFallback("lg_invite") { ItemStack.of(Material.GREEN_WOOL) }
                 .name(lang.gui("party_page.invite.name"))
                 .lore(lang.gui("party_page.invite.lore"))
-            pane.addItem(GuiItem(invite) { menuNavigator.openMenu(PartyInviteGuildMenu(menuNavigator, player, guild, party.id)) }, 2, 2)
+            pane.addItem(GuiItem(invite) { menuNavigator.openMenu(PartyInviteGuildMenu(menuNavigator, player, guild, party.id, services)) }, 2, 2)
         }
         if (canModerate) {
             val moderate = NexoItemProvider.getItemStackOrFallback("lg_party_moderate") { ItemStack.of(Material.ANVIL) }
                 .name(lang.gui("menu.party.management.moderate.name"))
                 .lore(lang.gui("menu.party.management.moderate.lore"))
-            pane.addItem(GuiItem(moderate) { menuNavigator.openMenu(PartyModerationMenu(menuNavigator, player, guild, party)) }, 4, 2)
+            pane.addItem(GuiItem(moderate) { menuNavigator.openMenu(PartyModerationMenu(menuNavigator, player, guild, party, services)) }, 4, 2)
         }
         if (canManageParties) {
             val leave = NexoItemProvider.getItemStackOrFallback("lg_leave") { ItemStack.of(Material.IRON_DOOR) }

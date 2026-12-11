@@ -26,8 +26,6 @@ import org.bukkit.event.inventory.InventoryCloseEvent
 import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.persistence.PersistentDataType
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -36,12 +34,14 @@ import java.util.concurrent.ConcurrentHashMap
  * Hoppers, pistons, signs and adjacent chests are handled by [VaultProtectionListener], which
  * treats the second vault like the main one.
  */
-class SecondVaultListener : Listener, KoinComponent {
-    private val secondVault: SecondVaultService by inject()
-    private val guildService: GuildService by inject()
-    private val memberService: MemberService by inject()
-    private val configService: ConfigService by inject()
-    private val lang: LangService by inject()
+class SecondVaultListener(
+    private val secondVault: SecondVaultService,
+    private val mainVault: net.lumalyte.lg.application.services.GuildVaultService,
+    private val guildService: GuildService,
+    private val memberService: MemberService,
+    private val configService: ConfigService,
+    private val lang: LangService,
+) : Listener {
     private val breakWarnings = ConcurrentHashMap<Pair<UUID, UUID>, Long>()
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -74,8 +74,7 @@ class SecondVaultListener : Listener, KoinComponent {
     }
 
     private fun slots(level: Int) =
-        org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildVaultService>()
-            .getCapacityForLevel(level)
+        mainVault.getCapacityForLevel(level)
 
     private fun deny(event: BlockPlaceEvent, player: Player, message: net.kyori.adventure.text.Component) {
         event.isCancelled = true

@@ -10,8 +10,6 @@ import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.geysermc.cumulus.form.SimpleForm
 import org.geysermc.cumulus.form.Form
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.util.logging.Logger
 
 /**
@@ -22,11 +20,12 @@ class BedrockGuildMemberManagementMenu(
     menuNavigator: MenuNavigator,
     player: Player,
     private val guild: Guild,
-    logger: Logger
-) : BaseBedrockMenu(menuNavigator, player, logger) {
+    logger: Logger,
+    dependencies: BedrockMenuDependencies,
+) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
 
-    private val memberService: MemberService by inject()
-    private val lang: LangService by inject()
+    private val memberService: MemberService by services.memberService
+    private val lang: LangService by services.langService
 
     override fun getForm(): Form {
         val members = memberService.getGuildMembers(guild.id)
@@ -48,7 +47,7 @@ class BedrockGuildMemberManagementMenu(
                     2 -> openKickMenu()
                     3 -> openPromoteMenu()
                     4 -> openDemoteMenu()
-                    5 -> bedrockNavigator.openMenu(BedrockGuildBannedPlayersMenu(menuNavigator, player, guild, logger))
+                    5 -> bedrockNavigator.openMenu(BedrockGuildBannedPlayersMenu(menuNavigator, player, guild, logger, bedrockDependencies))
                 }
             }
             .closedOrInvalidResultHandler { _, _ ->
@@ -67,7 +66,8 @@ class BedrockGuildMemberManagementMenu(
                 menuNavigator,
                 player,
                 guild,
-                logger
+                logger,
+                dependencies = bedrockDependencies,
             )
         )
     }
@@ -78,7 +78,8 @@ class BedrockGuildMemberManagementMenu(
                 menuNavigator,
                 player,
                 guild,
-                logger
+                logger,
+                dependencies = bedrockDependencies,
             )
         )
     }
@@ -89,7 +90,8 @@ class BedrockGuildMemberManagementMenu(
                 menuNavigator,
                 player,
                 guild,
-                logger
+                logger,
+                dependencies = bedrockDependencies,
             )
         )
     }
@@ -100,7 +102,8 @@ class BedrockGuildMemberManagementMenu(
                 menuNavigator,
                 player,
                 guild,
-                logger
+                logger,
+                dependencies = bedrockDependencies,
             )
         )
     }
@@ -112,7 +115,8 @@ class BedrockGuildMemberManagementMenu(
                 menuNavigator,
                 player,
                 guild,
-                logger
+                logger,
+                dependencies = bedrockDependencies,
             )
         )
     }

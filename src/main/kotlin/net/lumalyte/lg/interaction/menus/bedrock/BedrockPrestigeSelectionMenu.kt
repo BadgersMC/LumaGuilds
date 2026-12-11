@@ -13,7 +13,6 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.geysermc.cumulus.form.Form
 import org.geysermc.cumulus.form.SimpleForm
-import org.koin.core.component.inject
 import java.util.logging.Logger
 
 class BedrockPrestigeSelectionMenu(
@@ -21,10 +20,11 @@ class BedrockPrestigeSelectionMenu(
     player: Player,
     private val guild: Guild,
     logger: Logger,
-) : BaseBedrockMenu(menuNavigator, player, logger) {
-    private val prestige: GuildPrestigeService by inject()
-    private val lang: LangService by inject()
-    private val plugin: Plugin by inject()
+    dependencies: BedrockMenuDependencies,
+) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
+    private val prestige: GuildPrestigeService by services.guildPrestigeService
+    private val lang: LangService by services.langService
+    private val plugin: Plugin by services.plugin
 
     override fun getForm(): Form {
         val overview = prestige.overview(guild.id)
@@ -84,9 +84,8 @@ class BedrockPrestigeSelectionMenu(
             open()
             return
         }
-        val themes = org.koin.core.context.GlobalContext.get()
-            .getOrNull<net.lumalyte.lg.application.services.HallThemeService>()
-        val owned = themes?.display(guild.id)?.owned
+        val themes = services.hallThemeService.value
+        val owned = themes.display(guild.id)?.owned
         val confirm = { theme: net.lumalyte.lg.domain.rewards.HallTheme? ->
             BedrockPrestigeConfirmationMenu(
                 menuNavigator = menuNavigator,
@@ -96,6 +95,7 @@ class BedrockPrestigeSelectionMenu(
                 back = ::open,
                 success = { bedrockNavigator.goBack() },
                 logger = logger,
+                dependencies = bedrockDependencies,
                 hallTheme = theme,
                 themesOwnedAfter = (owned?.size ?: 0) + 1,
             ).open()
@@ -104,7 +104,7 @@ class BedrockPrestigeSelectionMenu(
         when {
             left.isNullOrEmpty() -> confirm(null)
             left.size == 1 -> confirm(left.single())
-            else -> BedrockPrestigeThemeMenu(menuNavigator, player, left, ::open, confirm, logger).open()
+            else -> BedrockPrestigeThemeMenu(menuNavigator, player, left, ::open, confirm, logger, bedrockDependencies).open()
         }
     }
 
