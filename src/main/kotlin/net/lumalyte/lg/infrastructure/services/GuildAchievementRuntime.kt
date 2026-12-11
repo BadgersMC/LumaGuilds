@@ -372,11 +372,17 @@ internal class GuildAchievementRuntime(
         fun payoutId(guildId: UUID, nodeId: String): UUID =
             UUID.nameUUIDFromBytes("lumaguilds:advancement-xp:$guildId:$nodeId".toByteArray(Charsets.UTF_8))
 
-        /** Whole hours from vanilla play ticks, with no upper limit below Int.MAX_VALUE (REQ-226). */
+        /** Sum the guild's play ticks before flooring to whole hours (REQ-226 and REQ-300). */
         fun playHours(ticks: List<Long>): Int {
-            var total = 0L
-            for (t in ticks) { total += t.coerceAtLeast(0L) / 72_000L; if (total >= Int.MAX_VALUE) return Int.MAX_VALUE }
-            return total.toInt()
+            val ticksPerHour = 72_000L
+            val maxCountedTicks = Int.MAX_VALUE.toLong() * ticksPerHour
+            var totalTicks = 0L
+            for (value in ticks) {
+                val memberTicks = value.coerceAtLeast(0L)
+                if (memberTicks >= maxCountedTicks - totalTicks) return Int.MAX_VALUE
+                totalTicks += memberTicks
+            }
+            return (totalTicks / ticksPerHour).toInt()
         }
     }
 }
