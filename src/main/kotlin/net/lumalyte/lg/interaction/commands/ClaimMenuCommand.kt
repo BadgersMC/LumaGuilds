@@ -7,7 +7,7 @@ import co.aikar.commands.annotation.Default
 import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import org.bukkit.entity.Player
-import net.lumalyte.lg.interaction.menus.misc.ClaimListMenu
+import net.lumalyte.lg.interaction.menus.claim.list.ClaimListMenu
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 

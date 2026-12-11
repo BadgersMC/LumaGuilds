@@ -28,7 +28,7 @@ class ClaimAuditWiringTest {
     @Test
     fun `bedrock claim transfers use durable transfer action`() {
         val source = File(
-            "src/main/kotlin/net/lumalyte/lg/interaction/menus/bedrock/BedrockClaimTransferMenu.kt"
+            "src/main/kotlin/net/lumalyte/lg/interaction/menus/claim/transfer/bedrock/BedrockClaimTransferMenu.kt"
         ).readText()
         assertTrue(source.contains("offerPlayerTransferRequest.execute"))
         assertFalse(source.contains("claim.transferRequests["))

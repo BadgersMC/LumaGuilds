@@ -2,6 +2,7 @@ package net.lumalyte.lg.interaction.menus
 
 import net.lumalyte.lg.infrastructure.i18n.LocaleSourceScanner
 import org.junit.jupiter.api.Test
+import java.io.File
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,18 +11,192 @@ class MenuLocalizationTest {
     private val sourceRoot = Path.of(System.getProperty("user.dir"))
         .resolve("src/main/kotlin/net/lumalyte/lg/interaction/menus")
 
+    private val javaMenuRoots = listOf(
+        sourceRoot.resolve("guild"),
+        sourceRoot.resolve("bank"),
+        sourceRoot.resolve("claim"),
+        sourceRoot.resolve("common/ConfirmationMenu.kt"),
+        sourceRoot.resolve("recruitment"),
+        sourceRoot.resolve("vault"),
+        sourceRoot.resolve("diplomacy"),
+        sourceRoot.resolve("war"),
+        sourceRoot.resolve("quest"),
+        sourceRoot.resolve("progression"),
+        sourceRoot.resolve("prestige"),
+        sourceRoot.resolve("achievements"),
+        sourceRoot.resolve("member"),
+        sourceRoot.resolve("rank"),
+        sourceRoot.resolve("home"),
+        sourceRoot.resolve("leaderboard"),
+    )
+
+    /**
+     * Bedrock forms live in the legacy `menus/bedrock` folder or in a `bedrock` subpackage of a feature
+     * package (for example `menus/bank/history/bedrock`). Classification is by path segment so that
+     * feature-nested Bedrock forms keep Bedrock rules and never leak into the Java inventory scans.
+     */
+    private fun isBedrockSource(path: Path): Boolean {
+        val relative = sourceRoot.toAbsolutePath().normalize().relativize(path.toAbsolutePath().normalize())
+        return relative.any { it.toString() == "bedrock" }
+    }
+
+    private fun menuSources(): List<File> = sourceRoot.toFile()
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "kt" }
+        .toList()
+
     @Test
-    fun `Java menu sources contain no hardcoded player visible copy`() {
-        val javaMenuRoots = listOf(
-            sourceRoot.resolve("guild"),
-            sourceRoot.resolve("common/ConfirmationMenu.kt"),
-            sourceRoot.resolve("management"),
-            sourceRoot.resolve("misc"),
+    fun `feature nested menus stay inside the matching localization scans`() {
+        val bedrockNames = menuSources().filter { isBedrockSource(it.toPath()) }.map { it.name }.toSet()
+        val javaNames = menuSources().filterNot { isBedrockSource(it.toPath()) }.map { it.name }.toSet()
+        val javaScanned = javaMenuRoots.flatMap { root ->
+            root.toFile().walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        }.filterNot { isBedrockSource(it.toPath()) }.map { it.name }.toSet()
+
+        val expectedBedrock = setOf(
+            "BedrockGuildControlPanelMenu.kt",
+            "BedrockGuildBankMenu.kt",
+            "BedrockGuildBankTransactionHistoryMenu.kt",
+            "BedrockGuildBankStatisticsMenu.kt",
+            "BedrockGuildMemberContributionsMenu.kt",
+            "BedrockGuildBankAutomationMenu.kt",
+            "BedrockGuildBankBudgetMenu.kt",
+            "BedrockGuildBankSecurityMenu.kt",
+            "BedrockBankSettingsEditor.kt",
+            "BedrockClaimCreationMenu.kt",
+            "BedrockClaimFlagMenu.kt",
+            "BedrockClaimIconMenu.kt",
+            "BedrockClaimListMenu.kt",
+            "BedrockClaimManagementMenu.kt",
+            "BedrockClaimNamingMenu.kt",
+            "BedrockClaimPermissionEditor.kt",
+            "BedrockClaimPermissionLabels.kt",
+            "BedrockClaimPlayerMenu.kt",
+            "BedrockClaimPlayerPermissionsMenu.kt",
+            "BedrockClaimTransferMenu.kt",
+            "BedrockClaimTransferNamingMenu.kt",
+            "BedrockClaimTrustMenu.kt",
+            "BedrockClaimWidePermissionsMenu.kt",
+            "BedrockEditToolController.kt",
+            "BedrockEditToolMenu.kt",
+            "BedrockGuildRecruitmentMenu.kt",
+            "BedrockJoinRequirementsMenu.kt",
+            "BedrockLfgBrowserMenu.kt",
+            "BedrockGuildRelationBrowserMenu.kt",
+            "BedrockGuildDiplomacyHistoryMenu.kt",
+            "BedrockGuildRelationsMenu.kt",
+            "BedrockGuildWarDeclarationMenu.kt",
+            "BedrockGuildWarManagementMenu.kt",
+            "BedrockPeaceAgreementMenu.kt",
+            "BedrockGuildQuestsMenu.kt",
+            "BedrockGuildQuestLeaderboardMenu.kt",
+            "BedrockGuildProgressionInfoMenu.kt",
+            "BedrockPrestigeConfirmationMenu.kt",
+            "BedrockPrestigeSelectionMenu.kt",
+            "BedrockPrestigeThemeMenu.kt",
+            "BedrockGuildMemberManagementMenu.kt",
+            "BedrockGuildMemberRankMenu.kt",
+            "BedrockGuildMemberRankConfirmationMenu.kt",
+            "BedrockGuildPromotionMenu.kt",
+            "BedrockGuildRankListMenu.kt",
+            "BedrockGuildRankManagementMenu.kt",
+            "BedrockRankCreationMenu.kt",
+            "BedrockRankEditMenu.kt",
+            "BedrockGuildHomeMenu.kt",
+            "BedrockHomeAccessMenu.kt",
+            "BedrockAllyHomeAccessMenu.kt",
+            "BedrockGuildLeaderboardMenu.kt",
+        )
+        val expectedJava = setOf(
+            "GuildControlPanelMenu.kt",
+            "GuildBankMenu.kt",
+            "GuildBankWithdrawal.kt",
+            "GuildBankTransactionHistoryMenu.kt",
+            "GuildBankStatisticsMenu.kt",
+            "GuildMemberContributionsMenu.kt",
+            "GuildBankAutomationMenu.kt",
+            "GuildBankBudgetMenu.kt",
+            "GuildBankSecurityMenu.kt",
+            "ClaimCreationMenu.kt",
+            "ClaimNamingMenu.kt",
+            "ClaimFlagMenu.kt",
+            "ClaimIconMenu.kt",
+            "ClaimListMenu.kt",
+            "ClaimManagementMenu.kt",
+            "ClaimWidePermissionsMenu.kt",
+            "ClaimPlayerPermissionsMenu.kt",
+            "ClaimPlayerMenu.kt",
+            "ClaimPlayerSearchMenu.kt",
+            "ClaimRenamingMenu.kt",
+            "EditToolMenu.kt",
+            "ClaimTransferMenu.kt",
+            "ClaimTransferNamingMenu.kt",
+            "ClaimTrustMenu.kt",
+            "GoldDepositMenu.kt",
+            "GoldWithdrawMenu.kt",
+            "GuildRecruitmentMenu.kt",
+            "RecruitmentDialogMenu.kt",
+            "RecruitmentController.kt",
+            "JoinRequirementsMenu.kt",
+            "LfgBrowserMenu.kt",
+            "AllianceRequestMenu.kt",
+            "AlliesListMenu.kt",
+            "GuildRelationBrowserMenu.kt",
+            "EnemiesListMenu.kt",
+            "EnemyDeclarationMenu.kt",
+            "DiplomacyHistoryText.kt",
+            "GuildDiplomacyHistoryMenu.kt",
+            "GuildRelationsMenu.kt",
+            "GuildRelationsOverviewMenu.kt",
+            "IncomingRequestsMenu.kt",
+            "OutgoingRequestsMenu.kt",
+            "TruceRequestMenu.kt",
+            "GuildWarAcceptanceMenu.kt",
+            "GuildWarDeclarationMenu.kt",
+            "WarGuildSelectionMenu.kt",
+            "WarObjectivesSelectionMenu.kt",
+            "GuildWarManagementMenu.kt",
+            "PeaceAgreementMenu.kt",
+            "GuildQuestsMenu.kt",
+            "GuildQuestDialogPage.kt",
+            "GuildQuestDetailMenu.kt",
+            "GuildQuestLeaderboardMenu.kt",
+            "GuildProgressionMenu.kt",
+            "GuildPrestigeConfirmationMenu.kt",
+            "GuildPrestigeThemeMenu.kt",
+            "GuildAchievementsMenu.kt",
+            "GuildMemberManagementMenu.kt",
+            "MemberManagementSort.kt",
+            "GuildMemberRankMenu.kt",
+            "GuildMemberRankConfirmationMenu.kt",
+            "GuildPromotionMenu.kt",
+            "GuildRankListMenu.kt",
+            "GuildRankManagementMenu.kt",
+            "RankCreationMenu.kt",
+            "RankEditMenu.kt",
+            "PermissionCategoryMenu.kt",
+            "RankPermissionCatalog.kt",
+            "RankIconMaterial.kt",
+            "GuildHomeMenu.kt",
+            "AlliedHomesMenu.kt",
+            "HomeAccessMenu.kt",
+            "AllyHomeAccessMenu.kt",
+            "AllyHomeVisitorMenu.kt",
+            "GuildLeaderboardDialogMenu.kt",
+            "GuildLeaderboardSnapshot.kt",
         )
 
+        assertEquals(emptySet<String>(), expectedBedrock - bedrockNames, "Bedrock forms missing from Bedrock scans")
+        assertEquals(emptySet<String>(), expectedJava - javaNames, "Java menus missing from Java scans")
+        assertEquals(emptySet<String>(), expectedJava - javaScanned, "Java menus missing from hardcoded copy scan roots")
+    }
+
+    @Test
+    fun `Java menu sources contain no hardcoded player visible copy`() {
         val candidates = javaMenuRoots
             .map(LocaleSourceScanner::scan)
             .flatMap { it.playerTextCandidates }
+            .filterNot { isBedrockSource(it.file) }
             // Parties are an obsolete feature scheduled for source removal, not migration.
             .filterNot {
                 val fileName = it.file.fileName.toString()
@@ -64,7 +239,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `chapter two rewards uses the Nexo reward icon`() {
-        val source = sourceRoot.resolve("guild/GuildProgressionMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("progression/overview/GuildProgressionMenu.kt").toFile().readText()
 
         kotlin.test.assertTrue(source.contains("NexoItemProvider.getItemStackOrFallback(\"lg_reward\")"))
         assertFalse(source.contains("val item = ItemStack.of(Material.DIAMOND).also"))
@@ -72,7 +247,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `progression menu keeps nested progress values as Components`() {
-        val source = sourceRoot.resolve("guild/GuildProgressionMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("progression/overview/GuildProgressionMenu.kt").toFile().readText()
 
         assertFalse(source.contains("lang.legacy("))
         assertFalse(source.contains("setDisplayName("))
@@ -82,8 +257,8 @@ class MenuLocalizationTest {
     @Test
     fun `relation and party menus keep nested localized values as Components`() {
         val menuPaths = listOf(
-            "guild/AlliesListMenu.kt",
-            "guild/EnemiesListMenu.kt",
+            "diplomacy/alliance/AlliesListMenu.kt",
+            "diplomacy/enemy/EnemiesListMenu.kt",
             "guild/PartyModerationMenu.kt",
             "guild/PartyCreationMenu.kt",
         )
@@ -99,7 +274,7 @@ class MenuLocalizationTest {
     fun `description and home menus use component GUI localization`() {
         val menuPaths = listOf(
             "guild/DescriptionEditorMenu.kt",
-            "guild/HomeAccessMenu.kt",
+            "home/access/HomeAccessMenu.kt",
         )
 
         val offenders = menuPaths.filter { relativePath ->
@@ -120,29 +295,29 @@ class MenuLocalizationTest {
     fun `small claim and confirmation menus use component GUI localization`() {
         val menuPaths = listOf(
             "common/ConfirmationMenu.kt",
-            "management/ClaimTransferMenu.kt",
-            "management/ClaimFlagMenu.kt",
-            "management/ClaimIconMenu.kt",
-            "management/ClaimRenamingMenu.kt",
-            "management/ClaimNamingMenu.kt",
-            "management/ClaimPlayerMenu.kt",
-            "management/ClaimPlayerSearchMenu.kt",
-            "management/ClaimWidePermissionsMenu.kt",
-            "management/ClaimCreationMenu.kt",
-            "management/ClaimTrustMenu.kt",
-            "management/ClaimManagementMenu.kt",
-            "management/ClaimTransferNamingMenu.kt",
-            "guild/AllyHomeAccessMenu.kt",
+            "claim/transfer/ClaimTransferMenu.kt",
+            "claim/flags/ClaimFlagMenu.kt",
+            "claim/icon/ClaimIconMenu.kt",
+            "claim/rename/ClaimRenamingMenu.kt",
+            "claim/creation/ClaimNamingMenu.kt",
+            "claim/players/ClaimPlayerMenu.kt",
+            "claim/players/ClaimPlayerSearchMenu.kt",
+            "claim/permissions/claimwide/ClaimWidePermissionsMenu.kt",
+            "claim/creation/ClaimCreationMenu.kt",
+            "claim/trust/ClaimTrustMenu.kt",
+            "claim/management/ClaimManagementMenu.kt",
+            "claim/transfer/ClaimTransferNamingMenu.kt",
+            "home/allyaccess/AllyHomeAccessMenu.kt",
             "guild/GuildDisbandConfirmationMenu.kt",
             "guild/GuildLeaveConfirmationMenu.kt",
             "guild/GuildInviteConfirmationMenu.kt",
             "guild/GuildKickConfirmationMenu.kt",
             "guild/GuildMemberListMenu.kt",
-            "guild/GuildMemberManagementMenu.kt",
-            "guild/GuildMemberRankConfirmationMenu.kt",
-            "guild/GuildRankListMenu.kt",
-            "guild/GuildRankManagementMenu.kt",
-            "misc/ClaimListMenu.kt",
+            "member/management/GuildMemberManagementMenu.kt",
+            "member/rank/GuildMemberRankConfirmationMenu.kt",
+            "rank/list/GuildRankListMenu.kt",
+            "rank/management/GuildRankManagementMenu.kt",
+            "claim/list/ClaimListMenu.kt",
         )
 
         val offenders = menuPaths.filter { relativePath ->
@@ -154,10 +329,8 @@ class MenuLocalizationTest {
 
     @Test
     fun `all Java inventory menus use component GUI localization`() {
-        val offenders = sourceRoot.toFile()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.toPath().startsWith(sourceRoot.resolve("bedrock")) }
+        val offenders = menuSources()
+            .filterNot { isBedrockSource(it.toPath()) }
             .filter { it.readText().contains("lang.legacy(") }
             .map { it.relativeTo(sourceRoot.toFile()).invariantSeparatorsPath }
             .sorted()
@@ -170,7 +343,7 @@ class MenuLocalizationTest {
     fun `guild membership action menus use component GUI localization`() {
         val menuPaths = listOf(
             "guild/GuildKickMenu.kt",
-            "guild/GuildPromotionMenu.kt",
+            "member/promotion/GuildPromotionMenu.kt",
             "guild/GuildInviteMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
@@ -182,9 +355,9 @@ class MenuLocalizationTest {
     fun `guild selection and alliance request menus use component GUI localization`() {
         val menuPaths = listOf(
             "guild/GuildSelectionMenu.kt",
-            "guild/AllianceRequestMenu.kt",
-            "guild/LfgBrowserMenu.kt",
-            "guild/WarGuildSelectionMenu.kt",
+            "diplomacy/alliance/AllianceRequestMenu.kt",
+            "recruitment/lfg/LfgBrowserMenu.kt",
+            "war/declaration/WarGuildSelectionMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -193,7 +366,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `bank security menu uses component GUI localization`() {
-        val source = sourceRoot.resolve("guild/GuildBankSecurityMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("bank/settings/GuildBankSecurityMenu.kt").toFile().readText()
 
         assertFalse(source.contains("lang.legacy("))
     }
@@ -201,8 +374,8 @@ class MenuLocalizationTest {
     @Test
     fun `bank automation and budget menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildBankAutomationMenu.kt",
-            "guild/GuildBankBudgetMenu.kt",
+            "bank/settings/GuildBankAutomationMenu.kt",
+            "bank/settings/GuildBankBudgetMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -211,7 +384,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `bank transaction history uses component GUI localization`() {
-        val source = sourceRoot.resolve("guild/GuildBankTransactionHistoryMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("bank/history/GuildBankTransactionHistoryMenu.kt").toFile().readText()
 
         assertFalse(source.contains("lang.legacy("))
     }
@@ -219,8 +392,8 @@ class MenuLocalizationTest {
     @Test
     fun `bank contribution and statistics menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildMemberContributionsMenu.kt",
-            "guild/GuildBankStatisticsMenu.kt",
+            "bank/contributions/GuildMemberContributionsMenu.kt",
+            "bank/statistics/GuildBankStatisticsMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -229,7 +402,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `main bank menu uses component GUI localization`() {
-        val source = sourceRoot.resolve("guild/GuildBankMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("bank/account/GuildBankMenu.kt").toFile().readText()
 
         assertFalse(source.contains("lang.legacy("))
     }
@@ -237,11 +410,11 @@ class MenuLocalizationTest {
     @Test
     fun `guild diplomacy request menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/EnemyDeclarationMenu.kt",
-            "guild/IncomingRequestsMenu.kt",
-            "guild/OutgoingRequestsMenu.kt",
-            "guild/PeaceAgreementMenu.kt",
-            "guild/TruceRequestMenu.kt",
+            "diplomacy/enemy/EnemyDeclarationMenu.kt",
+            "diplomacy/requests/IncomingRequestsMenu.kt",
+            "diplomacy/requests/OutgoingRequestsMenu.kt",
+            "war/peace/PeaceAgreementMenu.kt",
+            "diplomacy/truce/TruceRequestMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -251,10 +424,10 @@ class MenuLocalizationTest {
     @Test
     fun `guild war menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildWarAcceptanceMenu.kt",
-            "guild/GuildWarDeclarationMenu.kt",
-            "guild/GuildWarManagementMenu.kt",
-            "guild/WarObjectivesSelectionMenu.kt",
+            "war/acceptance/GuildWarAcceptanceMenu.kt",
+            "war/declaration/GuildWarDeclarationMenu.kt",
+            "war/management/GuildWarManagementMenu.kt",
+            "war/declaration/WarObjectivesSelectionMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -264,7 +437,7 @@ class MenuLocalizationTest {
     @Test
     fun `guild relation mode and strike menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildRelationsMenu.kt",
+            "diplomacy/relations/GuildRelationsMenu.kt",
             "guild/GuildStrikePenaltyMenu.kt",
             "guild/GuildStrikePenaltyConfirmMenu.kt",
         )
@@ -276,10 +449,10 @@ class MenuLocalizationTest {
     @Test
     fun `rank editor menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildMemberRankMenu.kt",
-            "guild/PermissionCategoryMenu.kt",
-            "guild/RankCreationMenu.kt",
-            "guild/RankEditMenu.kt",
+            "member/rank/GuildMemberRankMenu.kt",
+            "rank/permissions/PermissionCategoryMenu.kt",
+            "rank/creation/RankCreationMenu.kt",
+            "rank/edit/RankEditMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -290,7 +463,7 @@ class MenuLocalizationTest {
     fun `guild overview menus use component GUI localization`() {
         val menuPaths = listOf(
             "guild/GuildDashboard.kt",
-            "guild/GuildHomeMenu.kt",
+            "home/overview/GuildHomeMenu.kt",
             "guild/GuildInfoMenu.kt",
             "guild/GuildStatisticsMenu.kt",
         )
@@ -303,7 +476,7 @@ class MenuLocalizationTest {
     fun `guild party join and moderation menus use component GUI localization`() {
         val menuPaths = listOf(
             "guild/GuildPartyManagementMenu.kt",
-            "guild/JoinRequirementsMenu.kt",
+            "recruitment/join/JoinRequirementsMenu.kt",
             "guild/PlayerModerationMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
@@ -314,8 +487,8 @@ class MenuLocalizationTest {
     @Test
     fun `tool and claim permission menus use component GUI localization`() {
         val menuPaths = listOf(
-            "misc/EditToolMenu.kt",
-            "management/ClaimPlayerPermissionsMenu.kt",
+            "claim/tool/EditToolMenu.kt",
+            "claim/permissions/player/ClaimPlayerPermissionsMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -335,10 +508,8 @@ class MenuLocalizationTest {
 
     @Test
     fun `Java inventory item builders do not bypass GUI styling with raw locale text`() {
-        val offenders = sourceRoot.toFile()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.toPath().startsWith(sourceRoot.resolve("bedrock")) }
+        val offenders = menuSources()
+            .filterNot { isBedrockSource(it.toPath()) }
             .flatMap { file ->
                 file.readLines().mapIndexedNotNull { index, line ->
                     if (line.contains(".name(lang.raw(") || line.contains(".lore(lang.raw(")) {
@@ -353,10 +524,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `Bedrock forms use the Bedrock GUI localization boundary`() {
-        val bedrockSources = sourceRoot.resolve("bedrock").toFile()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .toList()
+        val bedrockSources = menuSources().filter { isBedrockSource(it.toPath()) }
         val legacyOffenders = bedrockSources
             .filter { it.readText().contains("lang.legacy(") }
             .map { it.relativeTo(sourceRoot.toFile()).invariantSeparatorsPath }

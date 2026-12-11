@@ -32,7 +32,7 @@ import net.lumalyte.lg.application.services.scheduling.SchedulerService
 import net.lumalyte.lg.domain.entities.Claim
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.values.Position2D
-import net.lumalyte.lg.interaction.menus.misc.EditToolMenu
+import net.lumalyte.lg.interaction.menus.claim.tool.EditToolMenu
 import net.lumalyte.lg.domain.values.Area
 import net.lumalyte.lg.infrastructure.adapters.bukkit.toCustomItemData
 import net.lumalyte.lg.infrastructure.adapters.bukkit.toPosition2D

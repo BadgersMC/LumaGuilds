@@ -20,8 +20,8 @@ import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.infrastructure.persistence.guilds.VaultTransactionLogger
 import net.lumalyte.lg.infrastructure.persistence.guilds.VaultTransactionType
 import net.lumalyte.lg.interaction.inventory.VaultInventoryHolder
-import net.lumalyte.lg.interaction.menus.guild.GoldDepositMenu
-import net.lumalyte.lg.interaction.menus.guild.GoldWithdrawMenu
+import net.lumalyte.lg.interaction.menus.vault.gold.deposit.GoldDepositMenu
+import net.lumalyte.lg.interaction.menus.vault.gold.withdraw.GoldWithdrawMenu
 import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler

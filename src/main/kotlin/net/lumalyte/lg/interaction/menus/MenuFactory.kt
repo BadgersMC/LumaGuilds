@@ -2,33 +2,74 @@ package net.lumalyte.lg.interaction.menus
 
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.PlatformDetectionService
+import net.lumalyte.lg.interaction.menus.bank.account.GuildBankMenu
+import net.lumalyte.lg.interaction.menus.bank.account.bedrock.BedrockGuildBankMenu
+import net.lumalyte.lg.interaction.menus.bank.contributions.GuildMemberContributionsMenu
+import net.lumalyte.lg.interaction.menus.bank.contributions.bedrock.BedrockGuildMemberContributionsMenu
+import net.lumalyte.lg.interaction.menus.bank.history.GuildBankTransactionHistoryMenu
+import net.lumalyte.lg.interaction.menus.bank.history.bedrock.BedrockGuildBankTransactionHistoryMenu
+import net.lumalyte.lg.interaction.menus.bank.settings.GuildBankAutomationMenu
+import net.lumalyte.lg.interaction.menus.bank.settings.GuildBankBudgetMenu
+import net.lumalyte.lg.interaction.menus.bank.settings.GuildBankSecurityMenu
+import net.lumalyte.lg.interaction.menus.bank.settings.bedrock.BedrockGuildBankAutomationMenu
+import net.lumalyte.lg.interaction.menus.bank.settings.bedrock.BedrockGuildBankBudgetMenu
+import net.lumalyte.lg.interaction.menus.bank.settings.bedrock.BedrockGuildBankSecurityMenu
+import net.lumalyte.lg.interaction.menus.bank.statistics.GuildBankStatisticsMenu
+import net.lumalyte.lg.interaction.menus.bank.statistics.bedrock.BedrockGuildBankStatisticsMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockConfirmationMenu
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildBankMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildControlPanelMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildDisbandConfirmationMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildInviteConfirmationMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildKickConfirmationMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildLeaveConfirmationMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberListMenu
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberRankConfirmationMenu
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRankManagementMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildSelectionMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildSettingsMenu
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockJoinRequirementsMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockTagEditorMenu
+import net.lumalyte.lg.interaction.menus.claim.creation.ClaimCreationMenu
+import net.lumalyte.lg.interaction.menus.claim.creation.bedrock.BedrockClaimCreationMenu
+import net.lumalyte.lg.interaction.menus.claim.flags.ClaimFlagMenu
+import net.lumalyte.lg.interaction.menus.claim.flags.bedrock.BedrockClaimFlagMenu
+import net.lumalyte.lg.interaction.menus.claim.icon.ClaimIconMenu
+import net.lumalyte.lg.interaction.menus.claim.icon.bedrock.BedrockClaimIconMenu
+import net.lumalyte.lg.interaction.menus.claim.list.ClaimListMenu
+import net.lumalyte.lg.interaction.menus.claim.list.bedrock.BedrockClaimListMenu
+import net.lumalyte.lg.interaction.menus.claim.management.ClaimManagementMenu
+import net.lumalyte.lg.interaction.menus.claim.management.bedrock.BedrockClaimManagementMenu
+import net.lumalyte.lg.interaction.menus.claim.permissions.claimwide.ClaimWidePermissionsMenu
+import net.lumalyte.lg.interaction.menus.claim.permissions.claimwide.bedrock.BedrockClaimWidePermissionsMenu
+import net.lumalyte.lg.interaction.menus.claim.permissions.player.ClaimPlayerPermissionsMenu
+import net.lumalyte.lg.interaction.menus.claim.permissions.player.bedrock.BedrockClaimPlayerPermissionsMenu
+import net.lumalyte.lg.interaction.menus.claim.players.ClaimPlayerMenu
+import net.lumalyte.lg.interaction.menus.claim.players.bedrock.BedrockClaimPlayerMenu
+import net.lumalyte.lg.interaction.menus.claim.rename.ClaimRenamingMenu
+import net.lumalyte.lg.interaction.menus.claim.rename.bedrock.BedrockClaimNamingMenu
+import net.lumalyte.lg.interaction.menus.claim.tool.EditToolMenu
+import net.lumalyte.lg.interaction.menus.claim.tool.bedrock.BedrockEditToolMenu
+import net.lumalyte.lg.interaction.menus.claim.transfer.ClaimTransferMenu
+import net.lumalyte.lg.interaction.menus.claim.transfer.ClaimTransferNamingMenu
+import net.lumalyte.lg.interaction.menus.claim.transfer.bedrock.BedrockClaimTransferMenu
+import net.lumalyte.lg.interaction.menus.claim.transfer.bedrock.BedrockClaimTransferNamingMenu
+import net.lumalyte.lg.interaction.menus.claim.trust.ClaimTrustMenu
+import net.lumalyte.lg.interaction.menus.claim.trust.bedrock.BedrockClaimTrustMenu
 import net.lumalyte.lg.interaction.menus.common.ConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildInfoMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildDisbandConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildInviteConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildKickConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildLeaveConfirmationMenu
-import net.lumalyte.lg.interaction.menus.guild.GuildMemberRankConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.TagEditorMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildMemberListMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildSelectionMenu
-import net.lumalyte.lg.interaction.menus.guild.JoinRequirementsMenu
-import net.lumalyte.lg.interaction.menus.guild.LfgBrowserMenu
 import net.lumalyte.lg.interaction.menus.guild.PartyCreationMenu
+import net.lumalyte.lg.interaction.menus.member.rank.GuildMemberRankConfirmationMenu
+import net.lumalyte.lg.interaction.menus.member.rank.bedrock.BedrockGuildMemberRankConfirmationMenu
+import net.lumalyte.lg.interaction.menus.rank.management.bedrock.BedrockGuildRankManagementMenu
+import net.lumalyte.lg.interaction.menus.recruitment.board.GuildRecruitmentMenu
+import net.lumalyte.lg.interaction.menus.recruitment.board.bedrock.BedrockGuildRecruitmentMenu
+import net.lumalyte.lg.interaction.menus.recruitment.join.JoinRequirementsMenu
+import net.lumalyte.lg.interaction.menus.recruitment.join.bedrock.BedrockJoinRequirementsMenu
+import net.lumalyte.lg.interaction.menus.recruitment.lfg.LfgBrowserMenu
 import org.bukkit.entity.Player
 import java.util.logging.Logger
 
@@ -288,7 +329,7 @@ class MenuFactory(
         relationType: net.lumalyte.lg.domain.entities.RelationType,
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRelationBrowserMenu(
+            net.lumalyte.lg.interaction.menus.diplomacy.browser.bedrock.BedrockGuildRelationBrowserMenu(
                 menuNavigator,
                 player,
                 guild,
@@ -296,7 +337,7 @@ class MenuFactory(
                 logger,
             )
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildRelationBrowserMenu(
+            net.lumalyte.lg.interaction.menus.diplomacy.browser.GuildRelationBrowserMenu(
                 menuNavigator,
                 player,
                 guild,
@@ -470,9 +511,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildWarManagementMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.war.management.bedrock.BedrockGuildWarManagementMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildWarManagementMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.war.management.GuildWarManagementMenu(menuNavigator, player, guild)
         }
     }
 
@@ -500,9 +541,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildHomeMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.home.overview.bedrock.BedrockGuildHomeMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildHomeMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.home.overview.GuildHomeMenu(menuNavigator, player, guild)
         }
     }
 
@@ -514,11 +555,11 @@ class MenuFactory(
         homeName: String
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockHomeAccessMenu(
+            net.lumalyte.lg.interaction.menus.home.access.bedrock.BedrockHomeAccessMenu(
                 menuNavigator, player, guild, homeName, logger
             )
         } else {
-            net.lumalyte.lg.interaction.menus.guild.HomeAccessMenu(menuNavigator, player, guild, homeName)
+            net.lumalyte.lg.interaction.menus.home.access.HomeAccessMenu(menuNavigator, player, guild, homeName)
         }
     }
 
@@ -529,11 +570,11 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockAllyHomeAccessMenu(
+            net.lumalyte.lg.interaction.menus.home.allyaccess.bedrock.BedrockAllyHomeAccessMenu(
                 menuNavigator, player, guild, logger
             )
         } else {
-            net.lumalyte.lg.interaction.menus.guild.AllyHomeAccessMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.home.allyaccess.AllyHomeAccessMenu(menuNavigator, player, guild)
         }
     }
 
@@ -548,7 +589,7 @@ class MenuFactory(
         return if (shouldUseBedrockMenus(player)) {
             BedrockGuildRankManagementMenu(menuNavigator, player, guild, null, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildRankManagementMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.rank.management.GuildRankManagementMenu(menuNavigator, player, guild)
         }
     }
 
@@ -561,9 +602,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildWarDeclarationMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.war.declaration.bedrock.BedrockGuildWarDeclarationMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildWarDeclarationMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.war.declaration.GuildWarDeclarationMenu(menuNavigator, player, guild)
         }
     }
 
@@ -576,9 +617,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockPeaceAgreementMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.war.peace.bedrock.BedrockPeaceAgreementMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.PeaceAgreementMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.war.peace.PeaceAgreementMenu(menuNavigator, player, guild)
         }
     }
 
@@ -591,7 +632,7 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberManagementMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.member.management.bedrock.BedrockGuildMemberManagementMenu(menuNavigator, player, guild, logger)
         } else {
             // REQ-191/REQ-193: on Java members are managed from the guild page.
             GuildInfoMenu(menuNavigator, player, guild)
@@ -622,9 +663,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockRankCreationMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.rank.creation.bedrock.BedrockRankCreationMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.RankCreationMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.rank.creation.RankCreationMenu(menuNavigator, player, guild)
         }
     }
 
@@ -638,9 +679,9 @@ class MenuFactory(
         rank: net.lumalyte.lg.domain.entities.Rank
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockRankEditMenu(menuNavigator, player, guild, rank, logger)
+            net.lumalyte.lg.interaction.menus.rank.edit.bedrock.BedrockRankEditMenu(menuNavigator, player, guild, rank, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.RankEditMenu(menuNavigator, player, guild, rank)
+            net.lumalyte.lg.interaction.menus.rank.edit.RankEditMenu(menuNavigator, player, guild, rank)
         }
     }
 
@@ -653,9 +694,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRelationsMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.diplomacy.relations.bedrock.BedrockGuildRelationsMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildRelationsMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.diplomacy.relations.GuildRelationsMenu(menuNavigator, player, guild)
         }
     }
 
@@ -671,7 +712,7 @@ class MenuFactory(
             // Use Bedrock guild bank menu with CustomForm and sliders
             BedrockGuildBankMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildBankMenu(menuNavigator, player, guild)
+            GuildBankMenu(menuNavigator, player, guild)
         }
     }
 
@@ -692,9 +733,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildBankStatisticsMenu(menuNavigator, player, guild, logger)
+            BedrockGuildBankStatisticsMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildBankStatisticsMenu(menuNavigator, player, guild)
+            GuildBankStatisticsMenu(menuNavigator, player, guild)
         }
     }
 
@@ -707,9 +748,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberContributionsMenu(menuNavigator, player, guild, logger)
+            BedrockGuildMemberContributionsMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildMemberContributionsMenu(menuNavigator, player, guild)
+            GuildMemberContributionsMenu(menuNavigator, player, guild)
         }
     }
 
@@ -722,9 +763,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildBankTransactionHistoryMenu(menuNavigator, player, guild, logger)
+            BedrockGuildBankTransactionHistoryMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildBankTransactionHistoryMenu(menuNavigator, player, guild)
+            GuildBankTransactionHistoryMenu(menuNavigator, player, guild)
         }
     }
 
@@ -737,9 +778,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildBankSecurityMenu(menuNavigator, player, guild, logger)
+            BedrockGuildBankSecurityMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildBankSecurityMenu(menuNavigator, player, guild)
+            GuildBankSecurityMenu(menuNavigator, player, guild)
         }
     }
 
@@ -752,9 +793,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildBankAutomationMenu(menuNavigator, player, guild, logger)
+            BedrockGuildBankAutomationMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildBankAutomationMenu(menuNavigator, player, guild)
+            GuildBankAutomationMenu(menuNavigator, player, guild)
         }
     }
 
@@ -767,9 +808,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildBankBudgetMenu(menuNavigator, player, guild, logger)
+            BedrockGuildBankBudgetMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildBankBudgetMenu(menuNavigator, player, guild)
+            GuildBankBudgetMenu(menuNavigator, player, guild)
         }
     }
 
@@ -799,13 +840,13 @@ class MenuFactory(
         val adminOverride = org.koin.core.context.GlobalContext.getOrNull()
             ?.getOrNull<net.lumalyte.lg.application.services.AdminOverrideService>()
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildProgressionInfoMenu(menuNavigator, player, guild, logger, adminOverride)
+            net.lumalyte.lg.interaction.menus.progression.overview.bedrock.BedrockGuildProgressionInfoMenu(menuNavigator, player, guild, logger, adminOverride)
         } else {
             val guildService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildService>()
             val memberService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.MemberService>()
             val progressionService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.ProgressionService>()
             val menuItemBuilder = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.utils.MenuItemBuilder>()
-            net.lumalyte.lg.interaction.menus.guild.GuildProgressionMenu(
+            net.lumalyte.lg.interaction.menus.progression.overview.GuildProgressionMenu(
                 menuNavigator, player, guild,
                 guildService, memberService, progressionService,
                 this, menuItemBuilder, configService, adminOverride
@@ -819,10 +860,10 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild?,
     ): Menu {
         if (shouldUseBedrockMenus(player)) {
-            return net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildLeaderboardMenu(menuNavigator, player, guild, logger)
+            return net.lumalyte.lg.interaction.menus.leaderboard.overview.bedrock.BedrockGuildLeaderboardMenu(menuNavigator, player, guild, logger)
         }
         val koin = org.koin.core.context.GlobalContext.get()
-        return net.lumalyte.lg.interaction.menus.guild.GuildLeaderboardDialogMenu(
+        return net.lumalyte.lg.interaction.menus.leaderboard.overview.GuildLeaderboardDialogMenu(
             menuNavigator, player, guild, koin.get(), koin.get(), koin.get(), koin.get(),
         )
     }
@@ -835,7 +876,7 @@ class MenuFactory(
         val adminOverride = org.koin.core.context.GlobalContext.getOrNull()
             ?.getOrNull<net.lumalyte.lg.application.services.AdminOverrideService>()
         if (shouldUseBedrockMenus(player)) {
-            return net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildQuestsMenu(
+            return net.lumalyte.lg.interaction.menus.quest.board.bedrock.BedrockGuildQuestsMenu(
                 menuNavigator, player, guild, logger, adminOverride
             )
         }
@@ -843,7 +884,7 @@ class MenuFactory(
         val guildService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildService>()
         val questService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.QuestService>()
         val lang = org.koin.core.context.GlobalContext.get().get<net.badgersmc.nexus.i18n.LangService>()
-        return net.lumalyte.lg.interaction.menus.guild.GuildQuestsMenu(
+        return net.lumalyte.lg.interaction.menus.quest.board.GuildQuestsMenu(
             menuNavigator, player, guild, memberService, guildService, questService, lang, adminOverride
         )
     }
@@ -873,9 +914,9 @@ class MenuFactory(
         member: net.lumalyte.lg.domain.entities.Member
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberRankMenu(menuNavigator, player, guild, member, logger)
+            net.lumalyte.lg.interaction.menus.member.rank.bedrock.BedrockGuildMemberRankMenu(menuNavigator, player, guild, member, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildMemberRankMenu(menuNavigator, player, guild, member)
+            net.lumalyte.lg.interaction.menus.member.rank.GuildMemberRankMenu(menuNavigator, player, guild, member)
         }
     }
 
@@ -903,9 +944,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildPromotionMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.member.promotion.bedrock.BedrockGuildPromotionMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildPromotionMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.member.promotion.GuildPromotionMenu(menuNavigator, player, guild)
         }
     }
 
@@ -918,9 +959,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRankListMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.rank.list.bedrock.BedrockGuildRankListMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildRankListMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.rank.list.GuildRankListMenu(menuNavigator, player, guild)
         }
     }
 
@@ -929,9 +970,9 @@ class MenuFactory(
      */
     fun createClaimListMenu(menuNavigator: MenuNavigator, player: Player): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimListMenu(menuNavigator, player, logger)
+            BedrockClaimListMenu(menuNavigator, player, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.misc.ClaimListMenu(menuNavigator, player)
+            ClaimListMenu(menuNavigator, player)
         }
     }
 
@@ -944,9 +985,9 @@ class MenuFactory(
         claim: Any? // Will be Claim when claims are available
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimIconMenu(player, menuNavigator, claim as? net.lumalyte.lg.domain.entities.Claim, logger)
+            BedrockClaimIconMenu(player, menuNavigator, claim as? net.lumalyte.lg.domain.entities.Claim, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimIconMenu(player, menuNavigator, claim as? net.lumalyte.lg.domain.entities.Claim)
+            ClaimIconMenu(player, menuNavigator, claim as? net.lumalyte.lg.domain.entities.Claim)
         }
     }
 
@@ -959,9 +1000,9 @@ class MenuFactory(
         claim: Any? // Will be Claim when claims are available
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimTrustMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
+            BedrockClaimTrustMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimTrustMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim)
+            ClaimTrustMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim)
         }
     }
 
@@ -974,9 +1015,9 @@ class MenuFactory(
         claim: Any? // Will be Claim when claims are available
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimFlagMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
+            BedrockClaimFlagMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimFlagMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim)
+            ClaimFlagMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim)
         }
     }
 
@@ -989,9 +1030,9 @@ class MenuFactory(
         claim: Any? // Will be Claim when claims are available
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimWidePermissionsMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
+            BedrockClaimWidePermissionsMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimWidePermissionsMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim)
+            ClaimWidePermissionsMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim)
         }
     }
 
@@ -1004,9 +1045,9 @@ class MenuFactory(
         claim: Any? // Will be Claim when claims are available
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimPlayerMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
+            BedrockClaimPlayerMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimPlayerMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim)
+            ClaimPlayerMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim)
         }
     }
 
@@ -1020,9 +1061,9 @@ class MenuFactory(
         targetPlayer: org.bukkit.OfflinePlayer?
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimPlayerPermissionsMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, targetPlayer!!.uniqueId, logger)
+            BedrockClaimPlayerPermissionsMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, targetPlayer!!.uniqueId, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimPlayerPermissionsMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim, targetPlayer)
+            ClaimPlayerPermissionsMenu(menuNavigator, player, claim as? net.lumalyte.lg.domain.entities.Claim, targetPlayer)
         }
     }
 
@@ -1035,9 +1076,9 @@ class MenuFactory(
         claim: net.lumalyte.lg.domain.entities.Claim
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimNamingMenu(menuNavigator, player, claim, logger)
+            BedrockClaimNamingMenu(menuNavigator, player, claim, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimRenamingMenu(menuNavigator, player, claim)
+            ClaimRenamingMenu(menuNavigator, player, claim)
         }
     }
 
@@ -1050,9 +1091,9 @@ class MenuFactory(
         partition: Any? // Will be Partition when claims are available
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockEditToolMenu(menuNavigator, player, logger)
+            BedrockEditToolMenu(menuNavigator, player, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.misc.EditToolMenu(menuNavigator, player, partition as? net.lumalyte.lg.domain.entities.Partition)
+            EditToolMenu(menuNavigator, player, partition as? net.lumalyte.lg.domain.entities.Partition)
         }
     }
 
@@ -1065,9 +1106,9 @@ class MenuFactory(
         player: Player
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimTransferMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
+            BedrockClaimTransferMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimTransferMenu(menuNavigator, claim as? net.lumalyte.lg.domain.entities.Claim, player)
+            ClaimTransferMenu(menuNavigator, claim as? net.lumalyte.lg.domain.entities.Claim, player)
         }
     }
 
@@ -1076,9 +1117,9 @@ class MenuFactory(
      */
     fun createClaimCreationMenu(player: Player, menuNavigator: MenuNavigator, location: org.bukkit.Location): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimCreationMenu(menuNavigator, player, logger)
+            BedrockClaimCreationMenu(menuNavigator, player, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimCreationMenu(player, menuNavigator, location)
+            ClaimCreationMenu(player, menuNavigator, location)
         }
     }
 
@@ -1091,9 +1132,9 @@ class MenuFactory(
         player: Player
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimTransferNamingMenu(menuNavigator, player, (claim as net.lumalyte.lg.domain.entities.Claim).id, logger)
+            BedrockClaimTransferNamingMenu(menuNavigator, player, (claim as net.lumalyte.lg.domain.entities.Claim).id, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimTransferNamingMenu(menuNavigator, claim as? net.lumalyte.lg.domain.entities.Claim, player)
+            ClaimTransferNamingMenu(menuNavigator, claim as? net.lumalyte.lg.domain.entities.Claim, player)
         }
     }
 
@@ -1106,9 +1147,9 @@ class MenuFactory(
         claim: Any? // Will be Claim when claims are available
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockClaimManagementMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
+            BedrockClaimManagementMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.management.ClaimManagementMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim)
+            ClaimManagementMenu(menuNavigator, player, claim as net.lumalyte.lg.domain.entities.Claim)
         }
     }
 
@@ -1141,13 +1182,13 @@ class MenuFactory(
      */
     fun createLfgBrowserMenu(menuNavigator: MenuNavigator, player: Player): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRecruitmentMenu(
+            BedrockGuildRecruitmentMenu(
                 menuNavigator,
                 player,
                 logger
             )
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildRecruitmentMenu(menuNavigator, player)
+            GuildRecruitmentMenu(menuNavigator, player)
         }
     }
 
@@ -1159,7 +1200,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.IncomingRequestsMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.requests.IncomingRequestsMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1170,7 +1211,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.OutgoingRequestsMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.requests.OutgoingRequestsMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1181,7 +1222,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.AlliesListMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.alliance.AlliesListMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1192,7 +1233,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.EnemiesListMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.enemy.EnemiesListMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1203,7 +1244,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.AllianceRequestMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.alliance.AllianceRequestMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1214,7 +1255,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.TruceRequestMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.truce.TruceRequestMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1225,7 +1266,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.EnemyDeclarationMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.enemy.EnemyDeclarationMenu(menuNavigator, player, guild)
     }
 }
 

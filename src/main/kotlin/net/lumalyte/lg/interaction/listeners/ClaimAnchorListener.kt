@@ -21,9 +21,9 @@ import org.bukkit.event.player.PlayerInteractEvent
 import net.lumalyte.lg.domain.entities.Claim
 import net.lumalyte.lg.infrastructure.adapters.bukkit.toPosition3D
 import net.lumalyte.lg.interaction.menus.MenuNavigator
-import net.lumalyte.lg.interaction.menus.management.ClaimCreationMenu
-import net.lumalyte.lg.interaction.menus.management.ClaimManagementMenu
-import net.lumalyte.lg.interaction.menus.management.ClaimTransferMenu
+import net.lumalyte.lg.interaction.menus.claim.creation.ClaimCreationMenu
+import net.lumalyte.lg.interaction.menus.claim.management.ClaimManagementMenu
+import net.lumalyte.lg.interaction.menus.claim.transfer.ClaimTransferMenu
 import org.bukkit.Bukkit
 import org.bukkit.inventory.EquipmentSlot
 import org.koin.core.component.KoinComponent

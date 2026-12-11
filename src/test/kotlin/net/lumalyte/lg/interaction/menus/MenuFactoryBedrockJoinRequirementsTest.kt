@@ -7,7 +7,7 @@ import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.PlatformDetectionService
 import net.lumalyte.lg.config.MainConfig
 import net.lumalyte.lg.domain.entities.Guild
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockJoinRequirementsMenu
+import net.lumalyte.lg.interaction.menus.recruitment.join.bedrock.BedrockJoinRequirementsMenu
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Test
 import java.time.Instant

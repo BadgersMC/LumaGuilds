@@ -4,6 +4,9 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.bank.account.GuildBankMenu
+import net.lumalyte.lg.interaction.menus.bank.contributions.GuildMemberContributionsMenu
+import net.lumalyte.lg.interaction.menus.bank.history.GuildBankTransactionHistoryMenu
 import net.lumalyte.lg.utils.inventoryframework.StaticPane
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals

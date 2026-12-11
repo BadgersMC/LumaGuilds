@@ -83,7 +83,7 @@ class GuildListWiringTest {
             "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GuildListMenu.kt"
         ).readText()
         val relation = File(
-            "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GuildRelationBrowserMenu.kt"
+            "src/main/kotlin/net/lumalyte/lg/interaction/menus/diplomacy/browser/GuildRelationBrowserMenu.kt"
         ).readText()
         val resolver = File(
             "src/main/kotlin/net/lumalyte/lg/interaction/menus/GuildBannerItemResolver.kt"

@@ -5,8 +5,8 @@ import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.*
 import net.lumalyte.lg.config.MainConfig
 import net.lumalyte.lg.domain.entities.Guild
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildLeaderboardMenu
-import net.lumalyte.lg.interaction.menus.guild.GuildLeaderboardDialogMenu
+import net.lumalyte.lg.interaction.menus.leaderboard.overview.GuildLeaderboardDialogMenu
+import net.lumalyte.lg.interaction.menus.leaderboard.overview.bedrock.BedrockGuildLeaderboardMenu
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.*
 import org.koin.core.context.startKoin
