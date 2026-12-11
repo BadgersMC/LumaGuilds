@@ -5,6 +5,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.lumalyte.lg.domain.entities.Rank
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberListMenu
+import net.lumalyte.lg.interaction.menus.home.access.HomeAccessMenu
 import net.lumalyte.lg.interaction.menus.member.promotion.GuildPromotionMenu
 import net.lumalyte.lg.interaction.menus.member.promotion.bedrock.BedrockGuildPromotionMenu
 import net.lumalyte.lg.interaction.menus.member.rank.GuildMemberRankConfirmationMenu

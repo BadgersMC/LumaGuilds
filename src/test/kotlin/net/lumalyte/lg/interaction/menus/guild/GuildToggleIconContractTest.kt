@@ -21,7 +21,9 @@ class GuildToggleIconContractTest {
 
     @Test
     fun allyHomeToggleRendersCurrentAllowedState() {
-        val source = source("AllyHomeAccessMenu.kt")
+        val source = Paths.get(
+            "src/main/kotlin/net/lumalyte/lg/interaction/menus/home/allyaccess/AllyHomeAccessMenu.kt"
+        ).toFile().readText()
         assertTrue(source.contains("if (on) \"lg_toggle_on\" else \"lg_toggle_off\""))
         assertTrue(source.contains("guildService.setAllyHomeAllowedGuilds"))
     }

@@ -541,9 +541,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildHomeMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.home.overview.bedrock.BedrockGuildHomeMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildHomeMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.home.overview.GuildHomeMenu(menuNavigator, player, guild)
         }
     }
 
@@ -555,11 +555,11 @@ class MenuFactory(
         homeName: String
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockHomeAccessMenu(
+            net.lumalyte.lg.interaction.menus.home.access.bedrock.BedrockHomeAccessMenu(
                 menuNavigator, player, guild, homeName, logger
             )
         } else {
-            net.lumalyte.lg.interaction.menus.guild.HomeAccessMenu(menuNavigator, player, guild, homeName)
+            net.lumalyte.lg.interaction.menus.home.access.HomeAccessMenu(menuNavigator, player, guild, homeName)
         }
     }
 
@@ -570,11 +570,11 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockAllyHomeAccessMenu(
+            net.lumalyte.lg.interaction.menus.home.allyaccess.bedrock.BedrockAllyHomeAccessMenu(
                 menuNavigator, player, guild, logger
             )
         } else {
-            net.lumalyte.lg.interaction.menus.guild.AllyHomeAccessMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.home.allyaccess.AllyHomeAccessMenu(menuNavigator, player, guild)
         }
     }
 
@@ -860,10 +860,10 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild?,
     ): Menu {
         if (shouldUseBedrockMenus(player)) {
-            return net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildLeaderboardMenu(menuNavigator, player, guild, logger)
+            return net.lumalyte.lg.interaction.menus.leaderboard.overview.bedrock.BedrockGuildLeaderboardMenu(menuNavigator, player, guild, logger)
         }
         val koin = org.koin.core.context.GlobalContext.get()
-        return net.lumalyte.lg.interaction.menus.guild.GuildLeaderboardDialogMenu(
+        return net.lumalyte.lg.interaction.menus.leaderboard.overview.GuildLeaderboardDialogMenu(
             menuNavigator, player, guild, koin.get(), koin.get(), koin.get(), koin.get(),
         )
     }

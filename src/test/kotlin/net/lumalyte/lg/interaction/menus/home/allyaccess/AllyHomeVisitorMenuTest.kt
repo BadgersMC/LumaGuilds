@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.home.allyaccess
 
 import io.mockk.every
 import io.mockk.mockk

@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.home.overview
 
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
@@ -19,6 +19,7 @@ import net.lumalyte.lg.domain.entities.GuildHome
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.interaction.menus.common.ConfirmationMenu
+import net.lumalyte.lg.interaction.menus.home.allied.AlliedHomesMenu
 import net.lumalyte.lg.utils.lore
 import net.lumalyte.lg.utils.name
 import org.bukkit.Bukkit

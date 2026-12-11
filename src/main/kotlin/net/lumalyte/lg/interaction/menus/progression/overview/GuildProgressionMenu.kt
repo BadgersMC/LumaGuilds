@@ -25,12 +25,12 @@ import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.interaction.menus.achievements.browser.GuildAchievementsMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildChronicleMenu
-import net.lumalyte.lg.interaction.menus.guild.GuildLeaderboardSource
 import net.lumalyte.lg.interaction.menus.guild.GuildRewardPurchaseMenu
 import net.lumalyte.lg.interaction.menus.guild.PrestigeIcon
 import net.lumalyte.lg.interaction.menus.guild.referenceAction
 import net.lumalyte.lg.interaction.menus.guild.referenceItem
 import net.lumalyte.lg.interaction.menus.guild.referenceRewardEffect
+import net.lumalyte.lg.interaction.menus.leaderboard.overview.GuildLeaderboardSource
 import net.lumalyte.lg.interaction.menus.prestige.confirmation.GuildPrestigeConfirmationMenu
 import net.lumalyte.lg.interaction.menus.prestige.theme.GuildPrestigeThemeMenu
 import net.lumalyte.lg.utils.MenuItemBuilder

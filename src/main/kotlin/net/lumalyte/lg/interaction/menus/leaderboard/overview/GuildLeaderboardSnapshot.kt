@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.leaderboard.overview
 
 import net.lumalyte.lg.utils.GuildPlayerPresence
 import net.lumalyte.lg.application.services.GuildService

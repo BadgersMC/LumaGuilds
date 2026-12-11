@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.bedrock
+package net.lumalyte.lg.interaction.menus.leaderboard.overview.bedrock
 
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.GuildService
@@ -7,7 +7,8 @@ import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.infrastructure.i18n.bedrock
 import net.lumalyte.lg.interaction.menus.MenuNavigator
-import net.lumalyte.lg.interaction.menus.guild.GuildLeaderboardSource
+import net.lumalyte.lg.interaction.menus.bedrock.BaseBedrockMenu
+import net.lumalyte.lg.interaction.menus.leaderboard.overview.GuildLeaderboardSource
 import net.lumalyte.lg.interaction.menus.recruitment.board.bedrock.BedrockGuildRecruitmentMenu
 import net.lumalyte.lg.interaction.menus.recruitment.response.RecruitmentResponseSession
 import org.bukkit.Bukkit

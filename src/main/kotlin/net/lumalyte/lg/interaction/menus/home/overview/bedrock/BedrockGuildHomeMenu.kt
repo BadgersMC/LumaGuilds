@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.bedrock
+package net.lumalyte.lg.interaction.menus.home.overview.bedrock
 
 import net.lumalyte.lg.infrastructure.i18n.bedrock
 
@@ -11,6 +11,7 @@ import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.GuildHome
 import net.lumalyte.lg.infrastructure.adapters.bukkit.toPosition3D
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.bedrock.BaseBedrockMenu
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Player

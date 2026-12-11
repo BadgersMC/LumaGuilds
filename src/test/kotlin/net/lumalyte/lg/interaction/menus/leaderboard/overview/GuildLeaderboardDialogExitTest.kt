@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.leaderboard.overview
 
 import io.mockk.*
 import net.lumalyte.lg.application.services.MemberService

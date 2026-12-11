@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.home.overview
 
 import io.mockk.every
 import io.mockk.mockk
@@ -12,7 +12,8 @@ import net.lumalyte.lg.config.MainConfig
 import net.lumalyte.lg.domain.entities.GuildHomes
 import net.lumalyte.lg.domain.values.Position3D
 import net.lumalyte.lg.interaction.menus.MenuNavigator
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildHomeMenu
+import net.lumalyte.lg.interaction.menus.guild.GuildRankMenuFixture
+import net.lumalyte.lg.interaction.menus.home.overview.bedrock.BedrockGuildHomeMenu
 import org.bukkit.Location
 import org.junit.jupiter.api.Test
 import org.koin.core.context.GlobalContext

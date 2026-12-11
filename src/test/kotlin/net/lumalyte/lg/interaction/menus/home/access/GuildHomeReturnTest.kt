@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.home.access
 
 import io.mockk.every
 import io.mockk.mockk
@@ -7,6 +7,9 @@ import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.guild.GuildParentReturnFixture
+import net.lumalyte.lg.interaction.menus.home.allyaccess.AllyHomeAccessMenu
+import net.lumalyte.lg.interaction.menus.home.overview.GuildHomeMenu
 import org.junit.jupiter.api.Test
 import org.koin.core.context.GlobalContext
 import kotlin.test.assertEquals

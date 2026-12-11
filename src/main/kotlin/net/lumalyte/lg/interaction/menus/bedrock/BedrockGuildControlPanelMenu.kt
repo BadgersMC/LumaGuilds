@@ -8,6 +8,7 @@ import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.interaction.menus.bank.account.bedrock.BedrockGuildBankMenu
 import net.lumalyte.lg.interaction.menus.diplomacy.relations.bedrock.BedrockGuildRelationsMenu
+import net.lumalyte.lg.interaction.menus.home.overview.bedrock.BedrockGuildHomeMenu
 import net.lumalyte.lg.interaction.menus.member.promotion.bedrock.BedrockGuildPromotionMenu
 import net.lumalyte.lg.interaction.menus.progression.overview.bedrock.BedrockGuildProgressionInfoMenu
 import net.lumalyte.lg.interaction.menus.rank.list.bedrock.BedrockGuildRankListMenu

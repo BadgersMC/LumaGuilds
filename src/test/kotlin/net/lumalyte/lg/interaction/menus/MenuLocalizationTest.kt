@@ -26,6 +26,8 @@ class MenuLocalizationTest {
         sourceRoot.resolve("achievements"),
         sourceRoot.resolve("member"),
         sourceRoot.resolve("rank"),
+        sourceRoot.resolve("home"),
+        sourceRoot.resolve("leaderboard"),
     )
 
     /**
@@ -100,6 +102,10 @@ class MenuLocalizationTest {
             "BedrockGuildRankManagementMenu.kt",
             "BedrockRankCreationMenu.kt",
             "BedrockRankEditMenu.kt",
+            "BedrockGuildHomeMenu.kt",
+            "BedrockHomeAccessMenu.kt",
+            "BedrockAllyHomeAccessMenu.kt",
+            "BedrockGuildLeaderboardMenu.kt",
         )
         val expectedJava = setOf(
             "GuildControlPanelMenu.kt",
@@ -171,6 +177,13 @@ class MenuLocalizationTest {
             "PermissionCategoryMenu.kt",
             "RankPermissionCatalog.kt",
             "RankIconMaterial.kt",
+            "GuildHomeMenu.kt",
+            "AlliedHomesMenu.kt",
+            "HomeAccessMenu.kt",
+            "AllyHomeAccessMenu.kt",
+            "AllyHomeVisitorMenu.kt",
+            "GuildLeaderboardDialogMenu.kt",
+            "GuildLeaderboardSnapshot.kt",
         )
 
         assertEquals(emptySet<String>(), expectedBedrock - bedrockNames, "Bedrock forms missing from Bedrock scans")
@@ -261,7 +274,7 @@ class MenuLocalizationTest {
     fun `description and home menus use component GUI localization`() {
         val menuPaths = listOf(
             "guild/DescriptionEditorMenu.kt",
-            "guild/HomeAccessMenu.kt",
+            "home/access/HomeAccessMenu.kt",
         )
 
         val offenders = menuPaths.filter { relativePath ->
@@ -294,7 +307,7 @@ class MenuLocalizationTest {
             "claim/trust/ClaimTrustMenu.kt",
             "claim/management/ClaimManagementMenu.kt",
             "claim/transfer/ClaimTransferNamingMenu.kt",
-            "guild/AllyHomeAccessMenu.kt",
+            "home/allyaccess/AllyHomeAccessMenu.kt",
             "guild/GuildDisbandConfirmationMenu.kt",
             "guild/GuildLeaveConfirmationMenu.kt",
             "guild/GuildInviteConfirmationMenu.kt",
@@ -450,7 +463,7 @@ class MenuLocalizationTest {
     fun `guild overview menus use component GUI localization`() {
         val menuPaths = listOf(
             "guild/GuildDashboard.kt",
-            "guild/GuildHomeMenu.kt",
+            "home/overview/GuildHomeMenu.kt",
             "guild/GuildInfoMenu.kt",
             "guild/GuildStatisticsMenu.kt",
         )

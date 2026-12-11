@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.bedrock
+package net.lumalyte.lg.interaction.menus.home.overview.bedrock
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals

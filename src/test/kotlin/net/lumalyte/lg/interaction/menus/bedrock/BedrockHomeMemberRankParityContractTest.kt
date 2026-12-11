@@ -7,13 +7,14 @@ import kotlin.test.assertTrue
 
 class BedrockHomeMemberRankParityContractTest {
     private val bedrockRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bedrock")
+    private val homeRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/home")
     private val rankRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/rank")
     private val menuFactory = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/MenuFactory.kt").readText()
 
     @Test
     fun `Bedrock home access uses native forms and shared home mutations`() {
-        val homeAccess = File(bedrockRoot, "BedrockHomeAccessMenu.kt")
-        val allyAccess = File(bedrockRoot, "BedrockAllyHomeAccessMenu.kt")
+        val homeAccess = File(homeRoot, "access/bedrock/BedrockHomeAccessMenu.kt")
+        val allyAccess = File(homeRoot, "allyaccess/bedrock/BedrockAllyHomeAccessMenu.kt")
         assertTrue(homeAccess.exists())
         assertTrue(allyAccess.exists())
         val homeSource = homeAccess.readText()
@@ -28,7 +29,7 @@ class BedrockHomeMemberRankParityContractTest {
 
     @Test
     fun `Bedrock home menu exposes both access-management routes without changing paid activation`() {
-        val source = File(bedrockRoot, "BedrockGuildHomeMenu.kt").readText()
+        val source = File(homeRoot, "overview/bedrock/BedrockGuildHomeMenu.kt").readText()
         assertTrue(source.contains("createHomeAccessMenu"))
         assertTrue(source.contains("createAllyHomeAccessMenu"))
         assertTrue(source.contains("homeActivationService.persistLocation"))

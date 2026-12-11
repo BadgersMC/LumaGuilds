@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.leaderboard.overview
 
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
@@ -16,6 +16,7 @@ import net.lumalyte.lg.infrastructure.services.GuildDialogPresenter
 import net.lumalyte.lg.interaction.menus.GuildBannerItemResolver
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.guild.referenceAction
 import net.lumalyte.lg.interaction.menus.recruitment.board.GuildRecruitmentMenu
 import org.bukkit.entity.Player
 import net.lumalyte.lg.utils.GuiTheme

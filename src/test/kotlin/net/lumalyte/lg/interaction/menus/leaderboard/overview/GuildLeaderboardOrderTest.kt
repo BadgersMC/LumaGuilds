@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.leaderboard.overview
 
 import net.lumalyte.lg.domain.entities.Guild
 import org.junit.jupiter.api.Assertions.assertEquals
