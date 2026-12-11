@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.bedrock
+package net.lumalyte.lg.interaction.menus.bank.statistics.bedrock
 
 import net.lumalyte.lg.infrastructure.i18n.bedrock
 
@@ -6,6 +6,7 @@ import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.bedrock.BaseBedrockMenu
 import org.bukkit.entity.Player
 import org.geysermc.cumulus.form.SimpleForm
 import org.geysermc.cumulus.form.Form

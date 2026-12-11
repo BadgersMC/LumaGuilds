@@ -2,6 +2,7 @@ package net.lumalyte.lg.interaction.menus
 
 import net.lumalyte.lg.infrastructure.i18n.LocaleSourceScanner
 import org.junit.jupiter.api.Test
+import java.io.File
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,18 +11,71 @@ class MenuLocalizationTest {
     private val sourceRoot = Path.of(System.getProperty("user.dir"))
         .resolve("src/main/kotlin/net/lumalyte/lg/interaction/menus")
 
+    private val javaMenuRoots = listOf(
+        sourceRoot.resolve("guild"),
+        sourceRoot.resolve("bank"),
+        sourceRoot.resolve("common/ConfirmationMenu.kt"),
+        sourceRoot.resolve("management"),
+        sourceRoot.resolve("misc"),
+    )
+
+    /**
+     * Bedrock forms live in the legacy `menus/bedrock` folder or in a `bedrock` subpackage of a feature
+     * package (for example `menus/bank/history/bedrock`). Classification is by path segment so that
+     * feature-nested Bedrock forms keep Bedrock rules and never leak into the Java inventory scans.
+     */
+    private fun isBedrockSource(path: Path): Boolean {
+        val relative = sourceRoot.toAbsolutePath().normalize().relativize(path.toAbsolutePath().normalize())
+        return relative.any { it.toString() == "bedrock" }
+    }
+
+    private fun menuSources(): List<File> = sourceRoot.toFile()
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "kt" }
+        .toList()
+
     @Test
-    fun `Java menu sources contain no hardcoded player visible copy`() {
-        val javaMenuRoots = listOf(
-            sourceRoot.resolve("guild"),
-            sourceRoot.resolve("common/ConfirmationMenu.kt"),
-            sourceRoot.resolve("management"),
-            sourceRoot.resolve("misc"),
+    fun `feature nested menus stay inside the matching localization scans`() {
+        val bedrockNames = menuSources().filter { isBedrockSource(it.toPath()) }.map { it.name }.toSet()
+        val javaNames = menuSources().filterNot { isBedrockSource(it.toPath()) }.map { it.name }.toSet()
+        val javaScanned = javaMenuRoots.flatMap { root ->
+            root.toFile().walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        }.filterNot { isBedrockSource(it.toPath()) }.map { it.name }.toSet()
+
+        val expectedBedrock = setOf(
+            "BedrockGuildControlPanelMenu.kt",
+            "BedrockGuildBankMenu.kt",
+            "BedrockGuildBankTransactionHistoryMenu.kt",
+            "BedrockGuildBankStatisticsMenu.kt",
+            "BedrockGuildMemberContributionsMenu.kt",
+            "BedrockGuildBankAutomationMenu.kt",
+            "BedrockGuildBankBudgetMenu.kt",
+            "BedrockGuildBankSecurityMenu.kt",
+            "BedrockBankSettingsEditor.kt",
+        )
+        val expectedJava = setOf(
+            "GuildControlPanelMenu.kt",
+            "GuildBankMenu.kt",
+            "GuildBankWithdrawal.kt",
+            "GuildBankTransactionHistoryMenu.kt",
+            "GuildBankStatisticsMenu.kt",
+            "GuildMemberContributionsMenu.kt",
+            "GuildBankAutomationMenu.kt",
+            "GuildBankBudgetMenu.kt",
+            "GuildBankSecurityMenu.kt",
         )
 
+        assertEquals(emptySet<String>(), expectedBedrock - bedrockNames, "Bedrock forms missing from Bedrock scans")
+        assertEquals(emptySet<String>(), expectedJava - javaNames, "Java menus missing from Java scans")
+        assertEquals(emptySet<String>(), expectedJava - javaScanned, "Java menus missing from hardcoded copy scan roots")
+    }
+
+    @Test
+    fun `Java menu sources contain no hardcoded player visible copy`() {
         val candidates = javaMenuRoots
             .map(LocaleSourceScanner::scan)
             .flatMap { it.playerTextCandidates }
+            .filterNot { isBedrockSource(it.file) }
             // Parties are an obsolete feature scheduled for source removal, not migration.
             .filterNot {
                 val fileName = it.file.fileName.toString()
@@ -154,10 +208,8 @@ class MenuLocalizationTest {
 
     @Test
     fun `all Java inventory menus use component GUI localization`() {
-        val offenders = sourceRoot.toFile()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.toPath().startsWith(sourceRoot.resolve("bedrock")) }
+        val offenders = menuSources()
+            .filterNot { isBedrockSource(it.toPath()) }
             .filter { it.readText().contains("lang.legacy(") }
             .map { it.relativeTo(sourceRoot.toFile()).invariantSeparatorsPath }
             .sorted()
@@ -193,7 +245,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `bank security menu uses component GUI localization`() {
-        val source = sourceRoot.resolve("guild/GuildBankSecurityMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("bank/settings/GuildBankSecurityMenu.kt").toFile().readText()
 
         assertFalse(source.contains("lang.legacy("))
     }
@@ -201,8 +253,8 @@ class MenuLocalizationTest {
     @Test
     fun `bank automation and budget menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildBankAutomationMenu.kt",
-            "guild/GuildBankBudgetMenu.kt",
+            "bank/settings/GuildBankAutomationMenu.kt",
+            "bank/settings/GuildBankBudgetMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -211,7 +263,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `bank transaction history uses component GUI localization`() {
-        val source = sourceRoot.resolve("guild/GuildBankTransactionHistoryMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("bank/history/GuildBankTransactionHistoryMenu.kt").toFile().readText()
 
         assertFalse(source.contains("lang.legacy("))
     }
@@ -219,8 +271,8 @@ class MenuLocalizationTest {
     @Test
     fun `bank contribution and statistics menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildMemberContributionsMenu.kt",
-            "guild/GuildBankStatisticsMenu.kt",
+            "bank/contributions/GuildMemberContributionsMenu.kt",
+            "bank/statistics/GuildBankStatisticsMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -229,7 +281,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `main bank menu uses component GUI localization`() {
-        val source = sourceRoot.resolve("guild/GuildBankMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("bank/account/GuildBankMenu.kt").toFile().readText()
 
         assertFalse(source.contains("lang.legacy("))
     }
@@ -335,10 +387,8 @@ class MenuLocalizationTest {
 
     @Test
     fun `Java inventory item builders do not bypass GUI styling with raw locale text`() {
-        val offenders = sourceRoot.toFile()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.toPath().startsWith(sourceRoot.resolve("bedrock")) }
+        val offenders = menuSources()
+            .filterNot { isBedrockSource(it.toPath()) }
             .flatMap { file ->
                 file.readLines().mapIndexedNotNull { index, line ->
                     if (line.contains(".name(lang.raw(") || line.contains(".lore(lang.raw(")) {
@@ -353,10 +403,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `Bedrock forms use the Bedrock GUI localization boundary`() {
-        val bedrockSources = sourceRoot.resolve("bedrock").toFile()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .toList()
+        val bedrockSources = menuSources().filter { isBedrockSource(it.toPath()) }
         val legacyOffenders = bedrockSources
             .filter { it.readText().contains("lang.legacy(") }
             .map { it.relativeTo(sourceRoot.toFile()).invariantSeparatorsPath }

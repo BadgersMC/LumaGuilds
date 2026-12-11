@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.bedrock
+package net.lumalyte.lg.interaction.menus.bank.account.bedrock
 
 import net.lumalyte.lg.infrastructure.i18n.bedrock
 
@@ -12,6 +12,10 @@ import net.lumalyte.lg.application.services.PhysicalCurrencyService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.BankSettings
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.bank.settings.bedrock.BedrockBankSettingsEditor
+import net.lumalyte.lg.interaction.menus.bedrock.BaseBedrockMenu
+import net.lumalyte.lg.interaction.menus.bedrock.BedrockFormUtils
+import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildAuthorization
 import org.bukkit.entity.Player
 import org.geysermc.cumulus.form.CustomForm
 import org.geysermc.cumulus.form.Form

@@ -27,6 +27,7 @@ import org.koin.core.component.inject
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.application.services.PhysicalGoldRequest
 import net.lumalyte.lg.domain.gold.GuildGoldResult
+import net.lumalyte.lg.interaction.menus.bank.account.GuildBankWithdrawal
 import net.badgersmc.nexus.i18n.LangService
 
 /**

@@ -1,6 +1,5 @@
-package net.lumalyte.lg.interaction.menus
+package net.lumalyte.lg.interaction.menus.bank.account
 
-import net.lumalyte.lg.interaction.menus.guild.GuildBankWithdrawal
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

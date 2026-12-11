@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.bank.contributions
 
 import net.lumalyte.lg.utils.inventoryframework.addPane
 import net.badgersmc.nexus.i18n.LangService
@@ -16,6 +16,7 @@ import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.MemberContribution
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.bank.history.GuildBankTransactionHistoryMenu
 import net.kyori.adventure.text.Component
 import org.bukkit.Material
 import org.bukkit.entity.Player

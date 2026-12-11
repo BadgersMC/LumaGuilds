@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.bank
 
 import org.bukkit.configuration.file.YamlConfiguration
 import org.junit.jupiter.api.Test
@@ -25,7 +25,7 @@ class GuildBankSeason2FollowupContractTest {
 
     @Test
     fun `java automation menu has no fake coming soon click handlers`() {
-        val source = root.resolve("src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GuildBankAutomationMenu.kt").toFile().readText()
+        val source = root.resolve("src/main/kotlin/net/lumalyte/lg/interaction/menus/bank/settings/GuildBankAutomationMenu.kt").toFile().readText()
         assertFalse(source.contains("TODO: Open reward setup menu"))
         assertFalse(source.contains("TODO: Open alert configuration menu"))
         assertFalse(source.contains("TODO: Open recurring payment setup"))

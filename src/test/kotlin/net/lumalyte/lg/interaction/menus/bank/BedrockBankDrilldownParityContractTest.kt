@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.bedrock
+package net.lumalyte.lg.interaction.menus.bank
 
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -6,11 +6,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class BedrockBankDrilldownParityContractTest {
-    private val root = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bedrock")
-    private val history = File(root, "BedrockGuildBankTransactionHistoryMenu.kt").readText()
-    private val contributions = File(root, "BedrockGuildMemberContributionsMenu.kt").readText()
-    private val automation = File(root, "BedrockGuildBankAutomationMenu.kt").readText()
-    private val editor = File(root, "BedrockBankSettingsEditor.kt").readText()
+    private val root = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bank")
+    private val history = File(root, "history/bedrock/BedrockGuildBankTransactionHistoryMenu.kt").readText()
+    private val contributions = File(root, "contributions/bedrock/BedrockGuildMemberContributionsMenu.kt").readText()
+    private val automation = File(root, "settings/bedrock/BedrockGuildBankAutomationMenu.kt").readText()
+    private val editor = File(root, "settings/bedrock/BedrockBankSettingsEditor.kt").readText()
 
     @Test
     fun `history is bounded paged and filters the authoritative transaction model`() {

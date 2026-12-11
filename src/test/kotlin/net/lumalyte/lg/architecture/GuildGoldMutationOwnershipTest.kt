@@ -22,7 +22,7 @@ class GuildGoldMutationOwnershipTest {
         val files = listOf(
             "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GoldDepositMenu.kt",
             "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GoldWithdrawMenu.kt",
-            "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GuildBankMenu.kt",
+            "src/main/kotlin/net/lumalyte/lg/interaction/menus/bank/account/GuildBankMenu.kt",
             "src/main/kotlin/net/lumalyte/lg/interaction/listeners/VaultInventoryListener.kt"
         )
         val violations = files.filter { path ->

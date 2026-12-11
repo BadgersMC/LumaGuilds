@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.bank.account
 
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
@@ -24,6 +24,7 @@ import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.entities.TransactionType
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.bank.history.GuildBankTransactionHistoryMenu
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration

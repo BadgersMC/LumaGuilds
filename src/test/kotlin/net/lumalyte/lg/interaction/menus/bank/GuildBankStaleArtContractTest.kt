@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.bank
 
 import org.junit.jupiter.api.Test
 import java.nio.file.Paths
@@ -6,10 +6,10 @@ import kotlin.test.assertTrue
 
 class GuildBankStaleArtContractTest {
     private val bank = Paths.get(
-        "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GuildBankMenu.kt"
+        "src/main/kotlin/net/lumalyte/lg/interaction/menus/bank/account/GuildBankMenu.kt"
     ).toFile().readText()
     private val automation = Paths.get(
-        "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GuildBankAutomationMenu.kt"
+        "src/main/kotlin/net/lumalyte/lg/interaction/menus/bank/settings/GuildBankAutomationMenu.kt"
     ).toFile().readText()
 
     @Test

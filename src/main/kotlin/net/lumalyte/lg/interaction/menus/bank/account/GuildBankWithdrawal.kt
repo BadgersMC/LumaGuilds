@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.bank.account
 
 /** Withdrawal decisions shared by the menu's quick and custom amount actions. */
 internal class GuildBankWithdrawal(

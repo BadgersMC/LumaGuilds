@@ -1,13 +1,13 @@
-package net.lumalyte.lg.interaction.menus.bedrock
+package net.lumalyte.lg.interaction.menus.bank.account.bedrock
 
 import org.junit.jupiter.api.Test
 import java.io.File
 import kotlin.test.assertTrue
 
 class BedrockBankNavigationSafetyContractTest {
-    private val root = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bedrock")
-    private val bank = File(root, "BedrockGuildBankMenu.kt").readText()
-    private val editor = File(root, "BedrockBankSettingsEditor.kt").readText()
+    private val root = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bank")
+    private val bank = File(root, "account/bedrock/BedrockGuildBankMenu.kt").readText()
+    private val editor = File(root, "settings/bedrock/BedrockBankSettingsEditor.kt").readText()
 
     @Test
     fun `main bank routes to every supported Bedrock bank surface`() {

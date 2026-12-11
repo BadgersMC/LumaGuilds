@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.bank.account
 
 import org.junit.jupiter.api.Test
 import java.nio.file.Paths
@@ -6,7 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GuildBankLayoutContractTest {
-    private val source = Paths.get("src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GuildBankMenu.kt")
+    private val source = Paths.get("src/main/kotlin/net/lumalyte/lg/interaction/menus/bank/account/GuildBankMenu.kt")
         .toAbsolutePath().normalize().toFile().readText()
 
     @Test

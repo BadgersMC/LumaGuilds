@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.guild
+package net.lumalyte.lg.interaction.menus.bank.statistics
 
 import io.mockk.every
 import io.mockk.mockk

@@ -28,7 +28,9 @@ class GuildToggleIconContractTest {
 
     @Test
     fun activeAutomationsStatusIsNotConvertedIntoToggle() {
-        val source = source("GuildBankAutomationMenu.kt")
+        val source = Paths.get(
+            "src/main/kotlin/net/lumalyte/lg/interaction/menus/bank/settings/GuildBankAutomationMenu.kt"
+        ).toFile().readText()
         assertTrue(source.contains("if (activeAutomations.isNotEmpty()) \"lg_bank_active_automations\" else \"lg_bank_inactive_automations\""))
         assertTrue(source.contains("automationPane.addItem(GuiItem(statusItem), 6, 0)"))
     }

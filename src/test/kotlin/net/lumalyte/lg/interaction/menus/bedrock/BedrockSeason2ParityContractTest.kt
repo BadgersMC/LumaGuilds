@@ -7,6 +7,7 @@ import kotlin.test.assertTrue
 
 class BedrockSeason2ParityContractTest {
     private val bedrockRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bedrock")
+    private val bankRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bank")
 
     @Test
     fun `control panel exposes every Season 2 dashboard domain`() {
@@ -52,7 +53,7 @@ class BedrockSeason2ParityContractTest {
 
     @Test
     fun `physical bank deposits use the canonical physical route`() {
-        val source = File(bedrockRoot, "BedrockGuildBankMenu.kt").readText()
+        val source = File(bankRoot, "account/bedrock/BedrockGuildBankMenu.kt").readText()
         assertTrue(source.contains("physicalCurrencyService.isPhysicalCurrencyEnabled()"))
         assertTrue(source.contains("bankService.depositPhysical("))
         assertTrue(source.contains("bankService.deposit(guild.id, player.uniqueId, depositAmount)"))
@@ -61,14 +62,15 @@ class BedrockSeason2ParityContractTest {
     @Test
     fun `mutable bank settings and rank forms use shared Bedrock authorization`() {
         listOf(
-            "BedrockGuildBankMenu.kt",
-            "BedrockGuildBankAutomationMenu.kt",
-            "BedrockGuildBankBudgetMenu.kt",
-            "BedrockGuildBankSecurityMenu.kt",
-            "BedrockGuildSettingsMenu.kt",
-            "BedrockGuildRankManagementMenu.kt",
-        ).forEach { name ->
-            val source = File(bedrockRoot, name).readText()
+            File(bankRoot, "account/bedrock/BedrockGuildBankMenu.kt"),
+            File(bankRoot, "settings/bedrock/BedrockGuildBankAutomationMenu.kt"),
+            File(bankRoot, "settings/bedrock/BedrockGuildBankBudgetMenu.kt"),
+            File(bankRoot, "settings/bedrock/BedrockGuildBankSecurityMenu.kt"),
+            File(bedrockRoot, "BedrockGuildSettingsMenu.kt"),
+            File(bedrockRoot, "BedrockGuildRankManagementMenu.kt"),
+        ).forEach { file ->
+            val name = file.name
+            val source = file.readText()
             assertTrue(
                 source.contains("BedrockGuildAuthorization"),
                 "$name must use the shared Bedrock authorization guard"

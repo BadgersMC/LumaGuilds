@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus.bedrock
+package net.lumalyte.lg.interaction.menus.bank.settings.bedrock
 
 import net.lumalyte.lg.application.persistence.BankSettingsRepository
 import net.lumalyte.lg.domain.entities.BankSettings
