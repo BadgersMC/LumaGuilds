@@ -8,8 +8,8 @@ import net.lumalyte.lg.application.services.PlatformDetectionService
 import net.lumalyte.lg.config.MainConfig
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.RelationType
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRelationBrowserMenu
-import net.lumalyte.lg.interaction.menus.guild.GuildRelationBrowserMenu
+import net.lumalyte.lg.interaction.menus.diplomacy.browser.GuildRelationBrowserMenu
+import net.lumalyte.lg.interaction.menus.diplomacy.browser.bedrock.BedrockGuildRelationBrowserMenu
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Test
 import java.time.Instant

@@ -5,7 +5,7 @@ import net.badgersmc.nexus.i18n.LangService
 import net.badgersmc.nexus.i18n.Locale
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.kyori.adventure.text.Component
-import net.lumalyte.lg.interaction.menus.guild.plainDuration
+import net.lumalyte.lg.interaction.menus.diplomacy.enemy.plainDuration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir

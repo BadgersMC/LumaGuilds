@@ -329,7 +329,7 @@ class MenuFactory(
         relationType: net.lumalyte.lg.domain.entities.RelationType,
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRelationBrowserMenu(
+            net.lumalyte.lg.interaction.menus.diplomacy.browser.bedrock.BedrockGuildRelationBrowserMenu(
                 menuNavigator,
                 player,
                 guild,
@@ -337,7 +337,7 @@ class MenuFactory(
                 logger,
             )
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildRelationBrowserMenu(
+            net.lumalyte.lg.interaction.menus.diplomacy.browser.GuildRelationBrowserMenu(
                 menuNavigator,
                 player,
                 guild,
@@ -511,9 +511,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildWarManagementMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.war.management.bedrock.BedrockGuildWarManagementMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildWarManagementMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.war.management.GuildWarManagementMenu(menuNavigator, player, guild)
         }
     }
 
@@ -602,9 +602,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildWarDeclarationMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.war.declaration.bedrock.BedrockGuildWarDeclarationMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildWarDeclarationMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.war.declaration.GuildWarDeclarationMenu(menuNavigator, player, guild)
         }
     }
 
@@ -617,9 +617,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockPeaceAgreementMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.war.peace.bedrock.BedrockPeaceAgreementMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.PeaceAgreementMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.war.peace.PeaceAgreementMenu(menuNavigator, player, guild)
         }
     }
 
@@ -694,9 +694,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRelationsMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.diplomacy.relations.bedrock.BedrockGuildRelationsMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildRelationsMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.diplomacy.relations.GuildRelationsMenu(menuNavigator, player, guild)
         }
     }
 
@@ -1200,7 +1200,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.IncomingRequestsMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.requests.IncomingRequestsMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1211,7 +1211,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.OutgoingRequestsMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.requests.OutgoingRequestsMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1222,7 +1222,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.AlliesListMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.alliance.AlliesListMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1233,7 +1233,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.EnemiesListMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.enemy.EnemiesListMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1244,7 +1244,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.AllianceRequestMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.alliance.AllianceRequestMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1255,7 +1255,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.TruceRequestMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.truce.TruceRequestMenu(menuNavigator, player, guild)
     }
 
     /**
@@ -1266,7 +1266,7 @@ class MenuFactory(
         player: Player,
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
-        return net.lumalyte.lg.interaction.menus.guild.EnemyDeclarationMenu(menuNavigator, player, guild)
+        return net.lumalyte.lg.interaction.menus.diplomacy.enemy.EnemyDeclarationMenu(menuNavigator, player, guild)
     }
 }
 

@@ -18,6 +18,8 @@ class MenuLocalizationTest {
         sourceRoot.resolve("common/ConfirmationMenu.kt"),
         sourceRoot.resolve("recruitment"),
         sourceRoot.resolve("vault"),
+        sourceRoot.resolve("diplomacy"),
+        sourceRoot.resolve("war"),
     )
 
     /**
@@ -72,6 +74,12 @@ class MenuLocalizationTest {
             "BedrockGuildRecruitmentMenu.kt",
             "BedrockJoinRequirementsMenu.kt",
             "BedrockLfgBrowserMenu.kt",
+            "BedrockGuildRelationBrowserMenu.kt",
+            "BedrockGuildDiplomacyHistoryMenu.kt",
+            "BedrockGuildRelationsMenu.kt",
+            "BedrockGuildWarDeclarationMenu.kt",
+            "BedrockGuildWarManagementMenu.kt",
+            "BedrockPeaceAgreementMenu.kt",
         )
         val expectedJava = setOf(
             "GuildControlPanelMenu.kt",
@@ -105,6 +113,24 @@ class MenuLocalizationTest {
             "RecruitmentController.kt",
             "JoinRequirementsMenu.kt",
             "LfgBrowserMenu.kt",
+            "AllianceRequestMenu.kt",
+            "AlliesListMenu.kt",
+            "GuildRelationBrowserMenu.kt",
+            "EnemiesListMenu.kt",
+            "EnemyDeclarationMenu.kt",
+            "DiplomacyHistoryText.kt",
+            "GuildDiplomacyHistoryMenu.kt",
+            "GuildRelationsMenu.kt",
+            "GuildRelationsOverviewMenu.kt",
+            "IncomingRequestsMenu.kt",
+            "OutgoingRequestsMenu.kt",
+            "TruceRequestMenu.kt",
+            "GuildWarAcceptanceMenu.kt",
+            "GuildWarDeclarationMenu.kt",
+            "WarGuildSelectionMenu.kt",
+            "WarObjectivesSelectionMenu.kt",
+            "GuildWarManagementMenu.kt",
+            "PeaceAgreementMenu.kt",
         )
 
         assertEquals(emptySet<String>(), expectedBedrock - bedrockNames, "Bedrock forms missing from Bedrock scans")
@@ -178,8 +204,8 @@ class MenuLocalizationTest {
     @Test
     fun `relation and party menus keep nested localized values as Components`() {
         val menuPaths = listOf(
-            "guild/AlliesListMenu.kt",
-            "guild/EnemiesListMenu.kt",
+            "diplomacy/alliance/AlliesListMenu.kt",
+            "diplomacy/enemy/EnemiesListMenu.kt",
             "guild/PartyModerationMenu.kt",
             "guild/PartyCreationMenu.kt",
         )
@@ -276,9 +302,9 @@ class MenuLocalizationTest {
     fun `guild selection and alliance request menus use component GUI localization`() {
         val menuPaths = listOf(
             "guild/GuildSelectionMenu.kt",
-            "guild/AllianceRequestMenu.kt",
+            "diplomacy/alliance/AllianceRequestMenu.kt",
             "recruitment/lfg/LfgBrowserMenu.kt",
-            "guild/WarGuildSelectionMenu.kt",
+            "war/declaration/WarGuildSelectionMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -331,11 +357,11 @@ class MenuLocalizationTest {
     @Test
     fun `guild diplomacy request menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/EnemyDeclarationMenu.kt",
-            "guild/IncomingRequestsMenu.kt",
-            "guild/OutgoingRequestsMenu.kt",
-            "guild/PeaceAgreementMenu.kt",
-            "guild/TruceRequestMenu.kt",
+            "diplomacy/enemy/EnemyDeclarationMenu.kt",
+            "diplomacy/requests/IncomingRequestsMenu.kt",
+            "diplomacy/requests/OutgoingRequestsMenu.kt",
+            "war/peace/PeaceAgreementMenu.kt",
+            "diplomacy/truce/TruceRequestMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -345,10 +371,10 @@ class MenuLocalizationTest {
     @Test
     fun `guild war menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildWarAcceptanceMenu.kt",
-            "guild/GuildWarDeclarationMenu.kt",
-            "guild/GuildWarManagementMenu.kt",
-            "guild/WarObjectivesSelectionMenu.kt",
+            "war/acceptance/GuildWarAcceptanceMenu.kt",
+            "war/declaration/GuildWarDeclarationMenu.kt",
+            "war/management/GuildWarManagementMenu.kt",
+            "war/declaration/WarObjectivesSelectionMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 
@@ -358,7 +384,7 @@ class MenuLocalizationTest {
     @Test
     fun `guild relation mode and strike menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildRelationsMenu.kt",
+            "diplomacy/relations/GuildRelationsMenu.kt",
             "guild/GuildStrikePenaltyMenu.kt",
             "guild/GuildStrikePenaltyConfirmMenu.kt",
         )

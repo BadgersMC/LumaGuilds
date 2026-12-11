@@ -8,6 +8,8 @@ import kotlin.test.assertTrue
 class BedrockLocalizationTruthfulnessContractTest {
     private val bedrockRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bedrock")
     private val recruitmentRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/recruitment")
+    private val diplomacyRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/diplomacy")
+    private val warRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/war")
     private val locale = File("src/main/resources/lang/en_US.yml").readText()
 
     @Test
@@ -16,10 +18,10 @@ class BedrockLocalizationTruthfulnessContractTest {
             File(bedrockRoot, "BedrockGuildPartyManagementMenu.kt"),
             File(recruitmentRoot, "lfg/bedrock/BedrockLfgBrowserMenu.kt"),
             File(recruitmentRoot, "join/bedrock/BedrockJoinRequirementsMenu.kt"),
-            File(bedrockRoot, "BedrockGuildWarDeclarationMenu.kt"),
-            File(bedrockRoot, "BedrockGuildWarManagementMenu.kt"),
-            File(bedrockRoot, "BedrockGuildRelationsMenu.kt"),
-            File(bedrockRoot, "BedrockPeaceAgreementMenu.kt")
+            File(warRoot, "declaration/bedrock/BedrockGuildWarDeclarationMenu.kt"),
+            File(warRoot, "management/bedrock/BedrockGuildWarManagementMenu.kt"),
+            File(diplomacyRoot, "relations/bedrock/BedrockGuildRelationsMenu.kt"),
+            File(warRoot, "peace/bedrock/BedrockPeaceAgreementMenu.kt")
         ).joinToString("\n") { it.readText() }
         listOf("coming soon", "not available in Bedrock", "Use the Java client")
             .forEach { phrase -> assertFalse(audited.contains(phrase, ignoreCase = true), phrase) }
@@ -29,7 +31,7 @@ class BedrockLocalizationTruthfulnessContractTest {
     @Test
     fun `party and diplomacy unknown names are localized instead of hardcoded fallbacks`() {
         val party = File(bedrockRoot, "BedrockGuildPartyManagementMenu.kt").readText()
-        val relations = File(bedrockRoot, "BedrockGuildRelationsMenu.kt").readText()
+        val relations = File(diplomacyRoot, "relations/bedrock/BedrockGuildRelationsMenu.kt").readText()
         assertFalse(party.contains("\"Unknown Guild\""))
         assertTrue(party.contains("bedrock.party.management.unknown_guild"))
         assertTrue(relations.contains("bedrock.relations_management.unknown_guild"))

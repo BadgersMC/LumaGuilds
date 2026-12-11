@@ -34,6 +34,7 @@ import net.lumalyte.lg.interaction.menus.GuildInfoRelationResolver
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.diplomacy.relations.GuildRelationsOverviewMenu
 import net.lumalyte.lg.utils.ColorCodeUtils
 import net.lumalyte.lg.utils.GuildDescriptionContent
 import net.lumalyte.lg.utils.MenuTitleBuilder

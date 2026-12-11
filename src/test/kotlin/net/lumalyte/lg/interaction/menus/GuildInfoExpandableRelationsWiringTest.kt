@@ -9,7 +9,7 @@ class GuildInfoExpandableRelationsWiringTest {
     @Test
     fun `Java guild info exposes full ally and enemy browsers`() {
         val source = File(
-            "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GuildRelationsOverviewMenu.kt"
+            "src/main/kotlin/net/lumalyte/lg/interaction/menus/diplomacy/relations/GuildRelationsOverviewMenu.kt"
         ).readText()
 
         assertTrue(source.contains("createGuildRelationBrowserMenu"))
