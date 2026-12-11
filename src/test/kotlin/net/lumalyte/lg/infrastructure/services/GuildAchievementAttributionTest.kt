@@ -8,6 +8,7 @@ import net.lumalyte.lg.application.persistence.ProgressionRepository
 import net.lumalyte.lg.application.services.GuildStallInfo
 import net.lumalyte.lg.application.services.GuildStallReadService
 import net.lumalyte.lg.application.services.StallReadResult
+import net.lumalyte.lg.domain.achievements.GuildXpOutbox
 import net.lumalyte.lg.domain.entities.Member
 import net.lumalyte.lg.domain.values.MemberPlaytimeStore
 import net.lumalyte.lg.domain.values.SystemAward
@@ -53,6 +54,11 @@ internal class GuildAchievementAttributionTest {
         every { Bukkit.getPlayer(player.uniqueId) } returns player
         runtime = GuildAchievementRuntime(plugin, members, progression, stalls,
             guildXp = { guild, _, tx -> payments += guild to tx; SystemAward.PAID_NOW },
+            outbox = mockk<GuildXpOutbox> {
+                every { stage(any()) } answers { firstArg() }
+                every { acknowledge(any()) } just Runs
+                every { page(any(), any()) } returns emptyList()
+            },
             playtimeStore = MemberPlaytimeStore.InMemory())
         listener = GuildAchievementListener(runtime)
     }

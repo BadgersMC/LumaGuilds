@@ -12,7 +12,8 @@ import org.mockbukkit.mockbukkit.MockBukkit
 import java.util.UUID
 import kotlin.test.*
 
-internal class GuildAchievementRuntimeTest {
+internal class GuildAchievementRuntimeTest : net.lumalyte.lg.infrastructure.persistence.guilds.RewardSqlTestFixture() {
+    private fun sqlOutbox() = net.lumalyte.lg.infrastructure.persistence.guilds.GuildXpOutboxSQL(openStorage())
     @AfterEach fun cleanup() { unmockkAll(); MockBukkit.unmock() }
 
     @Test fun `initial projection waits until after the vanilla join reset`() {
@@ -31,7 +32,7 @@ internal class GuildAchievementRuntimeTest {
         val stalls = mockk<net.lumalyte.lg.application.services.GuildStallReadService>()
         every { stalls.read(guild, player.uniqueId) } returns java.util.concurrent.CompletableFuture.completedFuture(
             net.lumalyte.lg.application.services.StallReadResult.Unavailable)
-        val runtime = GuildAchievementRuntime(plugin, members, progression, stalls, playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
+        val runtime = GuildAchievementRuntime(plugin, members, progression, stalls, outbox = sqlOutbox(), playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
         runtime.initializeAfterJoin(player)
         assertTrue(runtime.read(player)!!.progress.isEmpty())
         server.scheduler.performTicks(19L)
@@ -59,7 +60,7 @@ internal class GuildAchievementRuntimeTest {
         val stalls = mockk<net.lumalyte.lg.application.services.GuildStallReadService>()
         var next = java.util.concurrent.CompletableFuture<net.lumalyte.lg.application.services.StallReadResult>()
         every { stalls.read(guild, player.uniqueId) } answers { next }
-        val runtime = GuildAchievementRuntime(plugin, members, mockk(), stalls, playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
+        val runtime = GuildAchievementRuntime(plugin, members, mockk(), stalls, outbox = sqlOutbox(), playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
         fun result(state: String) = net.lumalyte.lg.application.services.StallReadResult.Available(listOf(
             net.lumalyte.lg.application.services.GuildStallInfo("stall", "region", "world", state, 1, 60, null, null, null, emptyList())))
         fun complete(value: net.lumalyte.lg.application.services.StallReadResult) {
@@ -100,11 +101,11 @@ internal class GuildAchievementRuntimeTest {
         val members = mockk<MemberRepository>()
         every { members.getGuildsByPlayer(player.uniqueId) } returns setOf(guild)
         val progress = mockk<ProgressionRepository>()
-        val first = GuildAchievementRuntime(plugin, members, progress, playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
+        val first = GuildAchievementRuntime(plugin, members, progress, outbox = sqlOutbox(), playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
         first.signal(player, "GUILD_WAR_WON", receipt = "war-123")
         assertEquals(300, paid)
         assertTrue(first.track(player, "to_the_victor"))
-        val reopened = GuildAchievementRuntime(plugin, members, progress, playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
+        val reopened = GuildAchievementRuntime(plugin, members, progress, outbox = sqlOutbox(), playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
         assertEquals("to_the_victor", reopened.read(player)!!.tracked)
         reopened.signal(player, "GUILD_WAR_WON", receipt = "war-123")
         reopened.signal(player, "GUILD_WAR_WON", receipt = "war-456")
@@ -123,7 +124,7 @@ internal class GuildAchievementRuntimeTest {
         player.persistentDataContainer.set(key, PersistentDataType.STRING, "invalid retained data")
         val members = mockk<MemberRepository>()
         every { members.getGuildsByPlayer(player.uniqueId) } returns setOf(UUID.randomUUID())
-        val subject = GuildAchievementRuntime(plugin, members, mockk(), playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
+        val subject = GuildAchievementRuntime(plugin, members, mockk(), outbox = sqlOutbox(), playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
         subject.signal(player, "GUILD_WAR_WON")
         assertNull(subject.read(player))
         assertEquals("invalid retained data", player.persistentDataContainer.get(key, PersistentDataType.STRING))
@@ -150,7 +151,7 @@ internal class GuildAchievementRuntimeTest {
             net.lumalyte.lg.application.services.StallReadResult.Unavailable)
         val now = java.time.Instant.parse("2026-11-13T00:00:00Z")
         val runtime = GuildAchievementRuntime(plugin, members, progression, stalls,
-            createdAt = { if (it == guild) now.minus(java.time.Duration.ofDays(200)).plusSeconds(60) else null }, clock = { now }, playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
+            createdAt = { if (it == guild) now.minus(java.time.Duration.ofDays(200)).plusSeconds(60) else null }, clock = { now }, outbox = sqlOutbox(), playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
         runtime.initialize(player)
         val record = runtime.read(player)!!
         val byGoal = { req: String -> runtime.engine.definitions.filter { it.requirement == req }.associate { it.goal to it.id } }
@@ -188,7 +189,7 @@ internal class GuildAchievementRuntimeTest {
         val store = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory(
             mutableMapOf(offline to 72_000L * 700, leaver to 72_000L * 5_000))
         mockkStatic(org.bukkit.Bukkit::class)
-        val runtime = GuildAchievementRuntime(plugin, members, progression, stalls, playtimeStore = store)
+        val runtime = GuildAchievementRuntime(plugin, members, progression, stalls, outbox = sqlOutbox(), playtimeStore = store)
         val goal = runtime.engine.definitions.first { it.requirement == "GUILD_COMBINED_PLAYTIME" && it.goal == 10_000 }
         runtime.initialize(player)
         assertEquals(6_100, runtime.read(player)!!.progress[goal.id])
@@ -208,11 +209,15 @@ internal class GuildAchievementRuntimeTest {
 
     private fun xpRuntime(server: org.mockbukkit.mockbukkit.ServerMock, guild: UUID, players: List<org.bukkit.entity.Player>,
                           level: Int?, paid: MutableList<Paid>, accept: () -> Boolean = { true },
+                          pending: net.lumalyte.lg.domain.achievements.GuildXpOutbox = sqlOutbox(),
+                          award: ((UUID) -> SystemAward)? = null,
                           eligibility: (org.bukkit.entity.Player, UUID) -> net.lumalyte.lg.domain.values.AdvancementXpEligibility.Decision =
                               { _, _ -> net.lumalyte.lg.domain.values.AdvancementXpEligibility.Decision.ELIGIBLE }): GuildAchievementRuntime {
-        val plugin = spyk(MockBukkit.createMockPlugin("LumaGuilds"))
+        val plugin = spyk(server.pluginManager.getPlugin("LumaGuilds") as? org.bukkit.plugin.java.JavaPlugin
+            ?: MockBukkit.createMockPlugin("LumaGuilds"))
         every { plugin.getResource("guild-achievements.json") } answers { javaClass.classLoader.getResourceAsStream("guild-achievements.json") }
         val members = mockk<MemberRepository>()
+        every { members.getAll() } returns emptySet()
         players.forEach { every { members.getGuildsByPlayer(it.uniqueId) } returns setOf(guild) }
         every { members.getByGuild(guild) } returns emptySet()
         val progression = mockk<ProgressionRepository>()
@@ -223,7 +228,7 @@ internal class GuildAchievementRuntimeTest {
         every { stalls.read(any(), any()) } returns java.util.concurrent.CompletableFuture.completedFuture(
             net.lumalyte.lg.application.services.StallReadResult.Unavailable)
         return GuildAchievementRuntime(plugin, members, progression, stalls,
-            guildXp = { g, amount, tx -> paid += Paid(g, amount, tx); outcome(accept()) }, playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory(),
+            guildXp = { g, amount, tx -> paid += Paid(g, amount, tx); award?.invoke(tx) ?: outcome(accept()) }, outbox = pending, playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory(),
             xpEligibility = eligibility)
     }
 
@@ -265,6 +270,7 @@ internal class GuildAchievementRuntimeTest {
             else net.lumalyte.lg.domain.values.AdvancementXpEligibility.Decision.ELIGIBLE
         }
         runtime.signal(alt, "GUILD_WAR_WON", receipt = "war-1")
+        runtime.retryGuildXp()
         assertEquals(emptyList<Paid>(), paid)
         assertTrue(messages.any { "same connection" in it }, messages.toString())
         assertFalse(messages.any { "guild XP" in it && it.startsWith("+") })
@@ -330,9 +336,105 @@ internal class GuildAchievementRuntimeTest {
         // No reward to tell first from later: quiet on join, announced during play.
         assertFalse(GuildAchievementRuntime.broadcasts(null, joining = true))
         assertTrue(GuildAchievementRuntime.broadcasts(null, joining = false))
-        // A ledger failure outside join must never hide a genuine first.
-        assertTrue(GuildAchievementRuntime.broadcasts(SystemAward.FAILED, joining = false))
+        // An unconfirmed payout must never announce guild XP.
+        assertFalse(GuildAchievementRuntime.broadcasts(SystemAward.FAILED, joining = false))
         assertFalse(GuildAchievementRuntime.broadcasts(SystemAward.FAILED, joining = true))
+    }
+
+    @Test fun `failed war completion stays private and recovers from shared SQL after restart without replaying personal XP`() {
+        val server = MockBukkit.mock()
+        val guild = UUID.randomUUID()
+        val player = onlinePlayer(server)
+        val attempts = mutableListOf<Paid>()
+        val messages = mutableListOf<String>()
+        every { player.sendMessage(any<net.kyori.adventure.text.Component>()) } answers {
+            messages += net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(firstArg())
+        }
+        val first = xpRuntime(server, guild, listOf(player), null, attempts, accept = { false })
+        first.signal(player, "GUILD_WAR_WON", receipt = "war-first")
+        first.signal(player, "GUILD_WAR_WON", receipt = "war-first")
+        val intent = sqlOutbox().page("", 8).single()
+        assertEquals(GuildAchievementRuntime.payoutId(guild, "to_the_victor"), intent.id)
+        assertTrue("to_the_victor" in first.read(player)!!.rewarded)
+        assertTrue(messages.any { "guild XP pending" in it })
+        assertFalse(messages.any { "earned this earlier" in it || it.startsWith("+") && "guild XP" in it })
+        assertEquals(1, attempts.size)
+        val reopened = xpRuntime(server, guild, emptyList(), null, attempts)
+        // Exercise real timer registration and tick it with no connected guild members.
+        mockkStatic(org.bukkit.Bukkit::class)
+        every { org.bukkit.Bukkit.getOnlinePlayers() } returns emptyList()
+        reopened.start()
+        server.scheduler.performTicks(101)
+        reopened.retryGuildXp()
+        assertEquals(listOf(intent.id, intent.id), attempts.map { it.tx })
+        assertTrue(sqlOutbox().page("", 8).isEmpty())
+        verify(exactly = 1) { player.giveExp(300) }
+    }
+
+    @Test fun `lost ledger acknowledgement and retained legacy history cannot pay twice`() {
+        val server = MockBukkit.mock()
+        val guild = UUID.randomUUID()
+        val player = onlinePlayer(server)
+        val attempts = mutableListOf<Paid>()
+        val ledger = mutableSetOf<UUID>()
+        val first = xpRuntime(server, guild, listOf(player), null, attempts, award = { id ->
+            check(ledger.add(id)); error("acknowledgement lost after commit")
+        })
+        first.signal(player, "GUILD_WAR_WON", receipt = "first-war")
+        val expected = GuildAchievementRuntime.payoutId(guild, "to_the_victor")
+        assertEquals(setOf(expected), ledger)
+        val reopened = xpRuntime(server, guild, listOf(player), null, attempts, award = { id ->
+            if (ledger.add(id)) SystemAward.PAID_NOW else SystemAward.ALREADY_PAID
+        })
+        reopened.retryGuildXp()
+        val legacy = onlinePlayer(server)
+        legacy.persistentDataContainer.set(NamespacedKey("lumaguilds", "guild_achievements_v1"), PersistentDataType.STRING,
+            """{"schema":1,"progress":{"to_the_victor":1},"rewarded":["to_the_victor"],"receipts":[]}""")
+        val other = UUID.randomUUID()
+        val later = xpRuntime(server, other, listOf(legacy), null, attempts)
+        later.initialize(legacy)
+        later.signal(legacy, "GUILD_WAR_WON", receipt = "next-war")
+        later.retryGuildXp()
+        assertEquals(setOf(expected), ledger)
+        assertEquals(listOf(expected, expected), attempts.map { it.tx })
+        assertTrue(sqlOutbox().page("", 8).isEmpty())
+    }
+
+    @Test fun `outbox outage saves exact decision with personal XP and later admission does not guess current guild`() {
+        val server = MockBukkit.mock()
+        val guild = UUID.randomUUID()
+        val player = onlinePlayer(server)
+        val attempts = mutableListOf<Paid>()
+        val down = mockk<net.lumalyte.lg.domain.achievements.GuildXpOutbox>()
+        every { down.stage(any()) } throws IllegalStateException("unavailable")
+        val first = xpRuntime(server, guild, listOf(player), null, attempts, pending = down)
+        first.signal(player, "GUILD_WAR_WON", receipt = "war-1")
+        assertEquals(guild, first.read(player)!!.pendingGuildXp.single().guild)
+        verify(exactly = 1) { player.giveExp(300) }
+        val laterGuild = UUID.randomUUID()
+        val reopened = xpRuntime(server, laterGuild, listOf(player), null, attempts)
+        mockkStatic(org.bukkit.Bukkit::class)
+        every { org.bukkit.Bukkit.getPlayer(player.uniqueId) } returns player
+        reopened.initialize(player)
+        reopened.retryGuildXp()
+        assertTrue(reopened.read(player)!!.pendingGuildXp.isEmpty())
+        assertEquals(listOf(GuildAchievementRuntime.payoutId(guild, "to_the_victor")), attempts.map { it.tx })
+        verify(exactly = 1) { player.giveExp(300) }
+    }
+
+    @Test fun `retry pass is bounded and an unresolved early page does not starve later guilds`() {
+        val server = MockBukkit.mock()
+        val outbox = sqlOutbox()
+        repeat(10) { outbox.stage(net.lumalyte.lg.domain.achievements.GuildXpIntent(UUID.randomUUID(), "to_the_victor", 25)) }
+        val expected = outbox.page("", 10)
+        val attempts = mutableListOf<Paid>()
+        val runtime = xpRuntime(server, UUID.randomUUID(), emptyList(), null, attempts, accept = { false })
+        runtime.retryGuildXp()
+        assertEquals(expected.take(8).map { it.id }, attempts.map { it.tx })
+        runtime.retryGuildXp()
+        assertEquals(expected.map { it.id }, attempts.map { it.tx })
+        runtime.retryGuildXp()
+        assertEquals(18, attempts.size)
     }
 
     @Test fun `a member catching up on join is told privately that the guild earned it earlier`() {
@@ -351,7 +453,7 @@ internal class GuildAchievementRuntimeTest {
         every { stalls.read(any(), any()) } returns java.util.concurrent.CompletableFuture.completedFuture(
             net.lumalyte.lg.application.services.StallReadResult.Unavailable)
         val runtime = GuildAchievementRuntime(plugin, members, progression, stalls,
-            guildXp = { _, _, _ -> SystemAward.ALREADY_PAID }, playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
+            guildXp = { _, _, _ -> SystemAward.ALREADY_PAID }, outbox = sqlOutbox(), playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
         runtime.initialize(player)
         val said = generateSequence { (player as org.mockbukkit.mockbukkit.entity.PlayerMock).nextComponentMessage() }
             .map { net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(it) }.toList()
@@ -376,7 +478,7 @@ internal class GuildAchievementRuntimeTest {
             net.lumalyte.lg.application.services.StallReadResult.Unavailable)
         // A real-ledger fake: the first attempt for an ID pays, later attempts are duplicates.
         val runtime = GuildAchievementRuntime(plugin, members, progression, stalls,
-            guildXp = { _, _, id -> if (ledger.add(id)) SystemAward.PAID_NOW else SystemAward.ALREADY_PAID }, playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
+            guildXp = { _, _, id -> if (ledger.add(id)) SystemAward.PAID_NOW else SystemAward.ALREADY_PAID }, outbox = sqlOutbox(), playtimeStore = net.lumalyte.lg.domain.values.MemberPlaytimeStore.InMemory())
         runtime.initialize(player)
         val said = generateSequence { (player as org.mockbukkit.mockbukkit.entity.PlayerMock).nextComponentMessage() }
             .map { net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(it) }.toList()
