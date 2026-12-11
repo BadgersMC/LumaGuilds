@@ -58,9 +58,16 @@ class PartyChatHandler(dependencies: PartyChatCommandDependencies) {
     fun clear(player: Player) = onPartyChat(player, "clear")
     fun showCurrentPartyInfo(player: Player) = onPartyChat(player)
     fun switchOrSend(player: Player, partyCandidate: String?, message: String) = defaultRoute(player, message)
-    fun partySuggestions(playerId: UUID?): List<String> =
-        if (playerId == null || !configService.loadConfig().partiesEnabled) emptyList()
-        else listOf("on", "off", "mute", "help", "switch")
+    fun partySuggestions(playerId: UUID?, switchTarget: Boolean = false): List<String> {
+        if (playerId == null || !configService.loadConfig().partiesEnabled) return emptyList()
+        if (!switchTarget) return listOf("on", "off", "mute", "help", "switch", "clear", "toggle")
+        // Membership and active parties are preloaded. Runtime suggestions run on the server thread.
+        val partyNames = getPlayerGuildIds(playerId).asSequence()
+            .flatMap { partyService.getActivePartiesForGuild(it).asSequence() }
+            .filterNot { it.isPrivateParty() }
+            .map { it.name ?: "party" }
+        return (sequenceOf("global") + partyNames).distinctBy { it.lowercase() }.toList()
+    }
 
     fun onPartyChat(player: Player, vararg args: String) {
         if (!configService.loadConfig().partiesEnabled) {

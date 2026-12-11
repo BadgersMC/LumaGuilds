@@ -4,6 +4,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import net.lumalyte.lg.application.persistence.GuildInvitationRepository
+import net.lumalyte.lg.application.services.GuildBanService
 import net.lumalyte.lg.application.services.InviteBlockService
 import net.lumalyte.lg.domain.entities.GuildInvitation
 import org.junit.jupiter.api.AfterEach
@@ -20,17 +21,18 @@ internal class GuildInvitationManagerInviteBlockTest {
     private val inviter = UUID.randomUUID()
     private val guild = UUID.randomUUID()
     private val repository = mockk<GuildInvitationRepository>(relaxed = true)
+    private val bans = mockk<GuildBanService>(relaxed = true)
     private val blocks = mockk<InviteBlockService>()
 
     /** Clears singleton invitation state between tests. */
     @AfterEach
-    fun reset() = GuildInvitationManager.initialize(mockk(relaxed = true))
+    fun reset() = GuildInvitationManager.initialize(mockk(relaxed = true), mockk(relaxed = true))
 
     /** Verifies a refused invite is never stored. */
     @Test
     fun refusedInviteNotSaved() {
         every { blocks.refusesGuildInvite(invited, guild, inviter) } returns true
-        GuildInvitationManager.initialize(repository, blocks)
+        GuildInvitationManager.initialize(repository, bans, blocks)
         assertFalse(GuildInvitationManager.addInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
         verify(exactly = 0) { repository.add(any()) }
     }
@@ -42,7 +44,7 @@ internal class GuildInvitationManagerInviteBlockTest {
             repository.getByPlayer(invited)
         } returns listOf(GuildInvitation(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
         every { blocks.refusesGuildInvite(invited, guild, inviter) } returns false
-        GuildInvitationManager.initialize(repository, blocks)
+        GuildInvitationManager.initialize(repository, bans, blocks)
         assertEquals(guild to GUILD_NAME, GuildInvitationManager.getInviteByGuildName(invited, "wardens"))
         every { blocks.refusesGuildInvite(invited, guild, inviter) } returns true
         assertNull(GuildInvitationManager.getInviteByGuildName(invited, "wardens"))
@@ -60,7 +62,7 @@ internal class GuildInvitationManagerInviteBlockTest {
         var providerCalls = 0
         // Apollo's optional runtime is absent from unit tests. This still
         // verifies that the provider is invoked after persistence succeeds.
-        GuildInvitationManager.initialize(repository, blocks) {
+        GuildInvitationManager.initialize(repository, bans, blocks) {
             providerCalls++
             null
         }

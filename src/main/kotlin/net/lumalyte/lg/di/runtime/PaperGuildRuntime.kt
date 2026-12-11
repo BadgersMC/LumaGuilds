@@ -81,6 +81,7 @@ internal class PaperGuildRuntime(
         registerApollo(graph, shutdown)
         net.lumalyte.lg.infrastructure.services.GuildInvitationManager.initialize(
             graph.guildInvitationRepository,
+            context.foundation.context.getBean<net.lumalyte.lg.application.services.GuildBanService>(),
             graph.inviteBlockService,
             notificationProvider = { graph.guildNotificationService },
         )

@@ -145,6 +145,7 @@ class NexusGuildCommandParityTest {
         /** Every Nexus suggestion key the guild family may reference. */
         val suggestionKeys: List<String> = listOf(
             "allplayers", "guildmembers", "guilds", "pendinginvites", "guildsorplayers", "allyguilds",
+            "sethomenames", "helptopics", "confirm", "allyslots", "allyslotorconfirm", "secondvault",
             "guildhomes", "guildaccessiblehomes", "unlockedemojis", "players", "onoff", "onofftoggle",
         ).map { "guild.$it" }
 
@@ -153,6 +154,10 @@ class NexusGuildCommandParityTest {
             acfCompletion.startsWith("@") -> "guild." + acfCompletion.removePrefix("@")
             acfCompletion == "on|off" -> "guild.onoff"
             acfCompletion == "on|off|toggle" -> "guild.onofftoggle"
+            acfCompletion == "confirm" -> "guild.confirm"
+            acfCompletion == "1|2" -> "guild.allyslots"
+            acfCompletion == "1|2|confirm" -> "guild.allyslotorconfirm"
+            acfCompletion == "2" -> "guild.secondvault"
             else -> error("Unmapped ACF completion '$acfCompletion'")
         }
     }

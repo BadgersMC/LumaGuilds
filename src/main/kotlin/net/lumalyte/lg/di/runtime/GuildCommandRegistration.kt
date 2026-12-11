@@ -1,5 +1,8 @@
 package net.lumalyte.lg.di.runtime
 
+import kotlinx.coroutines.future.future
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runInterruptible
 import net.badgersmc.nexus.paper.commands.PaperCommandRegistry
 import net.lumalyte.lg.interaction.commands.nexus.scanGuildCommandDefinitions
 import net.lumalyte.lg.LumaGuilds
@@ -40,6 +43,8 @@ internal class NexusGuildCommandRegistration(
         check(found == catalog) { "Nexus command catalog classes not found by the scanner: ${catalog - found}" }
 
         val graph = runtime.graph
+        val inviteScope = graph.scope
+        val inviteDispatcher = graph.virtualDispatcher
         PaperCommandRegistry(
             plugin,
             graph.scope,
@@ -49,6 +54,8 @@ internal class NexusGuildCommandRegistration(
                 runtime.foundation.context.getBean(),
                 claimsEnabled,
                 Bukkit.getScheduler().getMainThreadExecutor(plugin),
+                inviteLifetime = inviteScope.coroutineContext.job,
+                submitInviteLookup = { lookup -> inviteScope.future(inviteDispatcher) { runInterruptible { lookup() } } },
             ),
         ).registerAll(definitions)
         plugin.logColored("✓ Nexus command tree registered (${definitions.size} classes)")

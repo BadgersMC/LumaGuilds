@@ -35,12 +35,12 @@ class NexusPartyChatCommandMetadataTest {
     }
 
     @Test
-    fun `pc exposes exactly default switch toggle help and clear routes`() {
+    fun `pc exposes a single route so action words never shadow messages`() {
         assertEquals(
-            setOf(emptyList(), listOf("switch"), listOf("toggle"), listOf("help"), listOf("clear")),
+            setOf(emptyList<String>()),
             definition.subcommands.map { it.path }.toSet(),
         )
-        assertEquals(5, definition.subcommands.size, "one route per legacy path")
+        assertEquals(1, definition.subcommands.size)
         for (route in definition.subcommands) {
             assertEquals(permission, route.permission, "${route.path} permission")
             assertTrue(route.isPlayerOnly, "${route.path} must stay player-only")
@@ -64,25 +64,6 @@ class NexusPartyChatCommandMetadataTest {
             NexusPartyChatSuggestions.KEY,
             handler.parameterAnnotations.last().filterIsInstance<Suggests>().single().value,
         )
-    }
-
-    @Test
-    fun `switch route takes one optional non-greedy target with party suggestions`() {
-        val route = definition.subcommands.single { it.path == listOf("switch") }
-        val target = route.parameters.single { it.isArg }
-        assertEquals("target", target.name)
-        assertTrue(target.isOptional, "bare /pc switch lists parties")
-        assertTrue(route.greedyParameters.isEmpty(), "legacy switch target is a single word")
-        assertEquals(mapOf("target" to NexusPartyChatSuggestions.KEY), route.suggestions)
-    }
-
-    @Test
-    fun `toggle help and clear take no arguments`() {
-        for (path in listOf("toggle", "help", "clear")) {
-            val route = definition.subcommands.single { it.path == listOf(path) }
-            assertEquals(0, route.parameters.count { it.isArg }, path)
-            assertTrue(route.suggestions.isEmpty(), path)
-        }
     }
 
     @Test

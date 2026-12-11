@@ -185,6 +185,28 @@ class NexusPartyChatCommandParityTest {
     }
 
     @Test
+    fun actionWordsAtTheStartOfOneOffMessagesAreDeliveredAsText() {
+        val fixture = Fixture(true)
+        fixture.party("Guard")
+        val (dispatcher, source) = fixture.dispatcher()
+        val messages = listOf("help me carry this", "clear the path", "toggle that lever")
+        for (message in messages) assertEquals(1, dispatcher.execute("pc $message", source))
+        assertEquals(messages, fixture.routed)
+        assertEquals(null, fixture.transcript().preference)
+    }
+
+    @Test
+    fun standaloneHelpHonorsDisabledParties() {
+        val fixture = Fixture(false)
+        val (dispatcher, source) = fixture.dispatcher()
+        assertEquals(1, dispatcher.execute("pc help", source))
+        assertEquals(
+            listOf("command.migrated.party_chat.checkpartiesenabled.parties_are_disabled_on_this_server"),
+            fixture.sent,
+        )
+    }
+
+    @Test
     fun oneOffMessageDoesNotEnablePersistentPartyChat() {
         val fixture = Fixture(true)
         fixture.party("Guard")
@@ -218,6 +240,25 @@ class NexusPartyChatCommandParityTest {
             assertTrue(fixture.routed.isEmpty())
             assertTrue(fixture.sent.isNotEmpty())
         }
+    }
+
+    @Test
+    fun switchCompletionReplacesOnlyTheTargetAndUsesThePlayersCurrentSharedParties() {
+        val fixture = Fixture(true)
+        val visible = fixture.party("Raid")
+        val other = visible.copy(id = UUID.randomUUID(), name = "Raid elsewhere", guildIds = setOf(LEADER_ID))
+        val internal = visible.copy(id = UUID.randomUUID(), name = "Raid internal", guildIds = setOf(GUILD_ID))
+        fixture.parties = setOf(visible, internal, other)
+        val (dispatcher, source) = fixture.dispatcher()
+        val input = "pc switch Ra"
+        val result = dispatcher.getCompletionSuggestions(dispatcher.parse(input, source)).get().list.single()
+        assertEquals("Raid", result.text)
+        assertEquals(input.indexOf("Ra"), result.range.start)
+        assertEquals(input.length, result.range.end)
+        assertEquals("pc switch Raid", result.apply(input))
+        val global = "partychat switch gl"
+        val globalResult = dispatcher.getCompletionSuggestions(dispatcher.parse(global, source)).get().list.single()
+        assertEquals("partychat switch global", globalResult.apply(global))
     }
 
     @Test

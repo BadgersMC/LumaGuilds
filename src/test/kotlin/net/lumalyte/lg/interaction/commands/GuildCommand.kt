@@ -32,6 +32,7 @@ class GuildCommand internal constructor(
 
     @Subcommand("sethome")
     @CommandPermission("lumaguilds.guild.sethome")
+    @CommandCompletion("@sethomenames confirm")
     fun onSetHome(player: Player, @Optional homeName: String?, @Optional confirm: String?) = handlers.onSetHome(player, homeName, confirm)
 
     @Subcommand("home activate")
@@ -41,7 +42,7 @@ class GuildCommand internal constructor(
 
     @Subcommand("home")
     @CommandPermission("lumaguilds.guild.home")
-    @CommandCompletion("@guildaccessiblehomes")
+    @CommandCompletion("@guildaccessiblehomes confirm")
     fun onHome(player: Player, @Optional homeName: String?, @Optional confirm: String?) = handlers.onHome(player, homeName, confirm)
 
     @Subcommand("homes")
@@ -59,15 +60,17 @@ class GuildCommand internal constructor(
 
     @Subcommand("setallyhome")
     @CommandPermission("lumaguilds.guild.sethome")
+    @CommandCompletion("1|2")
     fun onSetAllyHome(player: Player, @Optional @co.aikar.commands.annotation.Single slot: String? = null) = handlers.onSetAllyHome(player, slot)
 
     @Subcommand("removeallyhome")
     @CommandPermission("lumaguilds.guild.sethome")
+    @CommandCompletion("1|2")
     fun onRemoveAllyHome(player: Player, @Optional @co.aikar.commands.annotation.Single slot: String? = null) = handlers.onRemoveAllyHome(player, slot)
 
     @Subcommand("allyhome")
     @CommandPermission("lumaguilds.guild.allyhome")
-    @CommandCompletion("@allyguilds")
+    @CommandCompletion("@allyguilds 1|2|confirm")
     @Syntax("<guildName> [confirm]")
     fun onAllyHome(player: Player, guildName: String, @Optional confirm: String?) = handlers.onAllyHome(player, guildName, confirm)
 
@@ -199,7 +202,7 @@ class GuildCommand internal constructor(
 
     @Subcommand("ban")
     @CommandPermission("lumaguilds.guild.ban")
-    @CommandCompletion("@guildmembers")
+    @CommandCompletion("@guildmembers confirm")
     fun onBan(player: Player, target: String, @Optional @co.aikar.commands.annotation.Single confirm: String?) =
         handlers.onBan(player, target, confirm)
 
@@ -244,16 +247,19 @@ class GuildCommand internal constructor(
 
     @Subcommand("getvault")
     @CommandPermission("lumaguilds.guild.getvault")
+    @CommandCompletion("2")
     fun onVaultGet(player: Player, @Optional @co.aikar.commands.annotation.Single which: String? = null) = handlers.onVaultGet(player, which)
 
     @Subcommand("vault")
     @CommandPermission("lumaguilds.guild.vault")
+    @CommandCompletion("2")
     fun onVault(player: Player, @Optional @co.aikar.commands.annotation.Single which: String? = null) = handlers.onVault(player, which)
 
 
 
     @Subcommand("help")
     @CommandPermission("lumaguilds.guild.help")
+    @CommandCompletion("@helptopics")
     fun onHelp(player: Player, @Optional topic: String?) = handlers.onHelp(player, topic)
 
     @Subcommand("ally")

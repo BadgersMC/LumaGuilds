@@ -36,14 +36,14 @@ class NexusGuildCoreBindingsTest {
     }
 
     @Test
-    fun `guild factory count matches Koin after collapsing two redundant interface aliases`() {
+    fun `allied home storage is available independently of claim mode`() {
         val standalone = NexusContext.create()
         val withClaims = NexusContext.create()
         try {
             standalone.registerGuildCoreBindings(claimsEnabled = false)
             withClaims.registerGuildCoreBindings(claimsEnabled = true)
-            assertEquals(37, standalone.getBeanNames().size)
-            assertEquals(38, withClaims.getBeanNames().size)
+            assertTrue("allyHomeAccessRepository" in standalone.getBeanNames())
+            assertEquals(standalone.getBeanNames() + "guildRolePermissionResolver", withClaims.getBeanNames())
             assertTrue("guildRolePermissionResolver" in withClaims.getBeanNames())
         } finally {
             standalone.close()

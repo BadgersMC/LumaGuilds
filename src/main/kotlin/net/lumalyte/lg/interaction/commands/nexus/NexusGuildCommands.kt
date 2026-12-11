@@ -10,6 +10,12 @@ import net.badgersmc.nexus.paper.commands.annotations.Subcommand
 import net.badgersmc.nexus.paper.commands.annotations.Suggests
 import net.lumalyte.lg.interaction.commands.GuildCommandHandlers
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ALLY_GUILDS
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.SET_HOME_NAMES
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.HELP_TOPICS
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.CONFIRM
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ALLY_SLOTS
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ALLY_SLOT_OR_CONFIRM
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.SECOND_VAULT
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ALL_PLAYERS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILDS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILDS_OR_PLAYERS
@@ -63,8 +69,8 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun setHome(
         @Context player: Player,
-        @Arg("homeName", required = false) homeName: String? = null,
-        @Arg("confirm", required = false) @Greedy confirm: String? = null,
+        @Arg("homeName", required = false) @Suggests(SET_HOME_NAMES) homeName: String? = null,
+        @Arg("confirm", required = false) @Suggests(CONFIRM) @Greedy confirm: String? = null,
     ) = handlers.onSetHome(player, homeName, confirm)
 
     @Subcommand("home activate")
@@ -81,7 +87,7 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     fun home(
         @Context player: Player,
         @Arg("homeName", required = false) @Suggests(GUILD_ACCESSIBLE_HOMES) homeName: String? = null,
-        @Arg("confirm", required = false) @Greedy confirm: String? = null,
+        @Arg("confirm", required = false) @Suggests(CONFIRM) @Greedy confirm: String? = null,
     ) = handlers.onHome(player, homeName, confirm)
 
     @Subcommand("homes")
@@ -104,12 +110,12 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @Subcommand("setallyhome")
     @Permission("lumaguilds.guild.sethome")
     @PlayerOnly
-    fun setAllyHome(@Context player: Player, @Arg("slot", required = false) slot: String? = null) = handlers.onSetAllyHome(player, slot)
+    fun setAllyHome(@Context player: Player, @Arg("slot", required = false) @Suggests(ALLY_SLOTS) slot: String? = null) = handlers.onSetAllyHome(player, slot)
 
     @Subcommand("removeallyhome")
     @Permission("lumaguilds.guild.sethome")
     @PlayerOnly
-    fun removeAllyHome(@Context player: Player, @Arg("slot", required = false) slot: String? = null) = handlers.onRemoveAllyHome(player, slot)
+    fun removeAllyHome(@Context player: Player, @Arg("slot", required = false) @Suggests(ALLY_SLOTS) slot: String? = null) = handlers.onRemoveAllyHome(player, slot)
 
     @Subcommand("allyhome")
     @Permission("lumaguilds.guild.allyhome")
@@ -117,7 +123,7 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     fun allyHome(
         @Context player: Player,
         @Arg("guildName") @Suggests(ALLY_GUILDS) guildName: String,
-        @Arg("confirm", required = false) @Greedy confirm: String? = null,
+        @Arg("confirm", required = false) @Suggests(ALLY_SLOT_OR_CONFIRM) @Greedy confirm: String? = null,
     ) = handlers.onAllyHome(player, guildName, confirm)
 
     @Subcommand("ranks")
@@ -320,7 +326,7 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @Permission("lumaguilds.guild.ban")
     @PlayerOnly
     fun ban(@Context player: Player, @Arg("target") @Suggests(GUILD_MEMBERS) target: String,
-            @Arg("confirm", required = false) confirm: String? = null) = handlers.onBan(player, target, confirm)
+            @Arg("confirm", required = false) @Suggests(CONFIRM) confirm: String? = null) = handlers.onBan(player, target, confirm)
 
     @Subcommand("unban")
     @Permission("lumaguilds.guild.ban")
@@ -380,17 +386,17 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @Subcommand("getvault")
     @Permission("lumaguilds.guild.getvault")
     @PlayerOnly
-    fun getVault(@Context player: Player, @Arg("which", required = false) which: String? = null) = handlers.onVaultGet(player, which)
+    fun getVault(@Context player: Player, @Arg("which", required = false) @Suggests(SECOND_VAULT) which: String? = null) = handlers.onVaultGet(player, which)
 
     @Subcommand("vault")
     @Permission("lumaguilds.guild.vault")
     @PlayerOnly
-    fun vault(@Context player: Player, @Arg("which", required = false) which: String? = null) = handlers.onVault(player, which)
+    fun vault(@Context player: Player, @Arg("which", required = false) @Suggests(SECOND_VAULT) which: String? = null) = handlers.onVault(player, which)
 
     @Subcommand("help")
     @Permission("lumaguilds.guild.help")
     @PlayerOnly
-    fun help(@Context player: Player, @Arg("topic", required = false) @Greedy topic: String? = null) =
+    fun help(@Context player: Player, @Arg("topic", required = false) @Suggests(HELP_TOPICS) @Greedy topic: String? = null) =
         handlers.onHelp(player, topic)
 
     @Subcommand("ally")

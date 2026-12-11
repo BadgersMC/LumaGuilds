@@ -57,7 +57,7 @@ class OptionalLiteBansWiringTest {
     @Test
     fun `partial startup shutdown does not hard resolve vault services`() {
         // Shutdown only releases what startup acquired: onDisable resolves nothing, and each vault
-        // stop is recorded after its start (GuildRuntimeLifecycleTest proves partial-start release).
+        // stop captures a resolved service (never a lookup on shutdown).
         val plugin = File("src/main/kotlin/net/lumalyte/lg/LumaGuilds.kt").readText()
         val disable = plugin.substringAfter("override fun onDisable()").substringBefore("fun initConfig()")
         assertFalse(disable.contains("graph()"))
@@ -65,7 +65,6 @@ class OptionalLiteBansWiringTest {
 
         val schedules = File("src/main/kotlin/net/lumalyte/lg/di/runtime/GuildScheduleRegistration.kt").readText()
         listOf(
-            "autoSave.start()" to "\"vault auto-save\") { autoSave.stop() }",
             "backups.startAutoBackup(" to "\"vault backups\") { backups.stopAutoBackup() }",
             "holograms.start()" to "\"vault holograms\") { holograms.stop() }",
         ).forEach { (start, stop) ->

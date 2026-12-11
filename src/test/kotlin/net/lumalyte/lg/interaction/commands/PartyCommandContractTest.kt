@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import net.badgersmc.nexus.commands.annotations.Command
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys
+import net.badgersmc.nexus.paper.commands.annotations.Suggests
 import net.badgersmc.nexus.paper.commands.annotations.Subcommand
 import net.badgersmc.nexus.paper.commands.annotations.Permission
 import org.junit.jupiter.api.Test
@@ -28,8 +30,16 @@ internal class PartyCommandContractTest {
     }
 
     @Test
+    fun guildTargetCommandsOfferTheRegisteredGuildNameProvider() {
+        for (path in listOf("invite", "accept", "deny", "cancel")) {
+            val command = methods.single { it.getAnnotation(Subcommand::class.java)?.value == path }
+            assertEquals(NexusGuildSuggestionKeys.GUILDS, command.parameters.last().getAnnotation(Suggests::class.java)?.value)
+        }
+    }
+
+    @Test
     fun partyIsRegisteredAndOpenToPlayers() {
-        val pluginYml = File("src/main/resources/plugin.yml").readText()
+        val pluginYml = File("src/main/resources/plugin.yml").readText().replace("\r\n", "\n")
         assertTrue(!Regex("(?m)^  party:\\n").containsMatchIn(pluginYml), "Nexus owns /party")
         assertTrue(Regex("(?m)^  lumaguilds\\.party:\\n(?:    .*\\n)*?    default: true").containsMatchIn(pluginYml))
         val main = File("src/main/kotlin/net/lumalyte/lg/di/runtime/GuildCommandCutover.kt").readText()

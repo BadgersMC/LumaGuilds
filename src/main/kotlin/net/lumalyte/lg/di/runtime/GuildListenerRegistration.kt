@@ -104,6 +104,9 @@ internal class GuildListenerRegistration(
         listen(graph.guildRecruitmentListener)
         listen(graph.playerSessionListener)
         listen(graph.warKillTrackingListener)
+        listen(graph.guildAllianceMomentListener)
+        listen(graph.diplomacyWarListener)
+        listen(graph.guildKillLogListener)
         listen(graph.combatAntiGriefListener)
         listen(graph.guildDisbandedListener)
 

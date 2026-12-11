@@ -1,6 +1,10 @@
 package net.lumalyte.lg.di.nexus
 
 import net.badgersmc.nexus.core.NexusContext
+import net.lumalyte.lg.LumaGuilds
+import net.lumalyte.lg.infrastructure.listeners.DiplomacyWarListener
+import net.lumalyte.lg.infrastructure.listeners.GuildAllianceMomentListener
+import net.lumalyte.lg.infrastructure.listeners.GuildKillLogListener
 
 /** Lazy event bindings only; no Bukkit registration or scheduler activation occurs here. */
 internal fun NexusContext.registerInteractionListenerBindings(claimsEnabled: Boolean) {
@@ -10,6 +14,15 @@ internal fun NexusContext.registerInteractionListenerBindings(claimsEnabled: Boo
     registerBean("warKillTrackingListener", net.lumalyte.lg.infrastructure.listeners.WarKillTrackingListener::class) { nexusWarKillTrackingListener() }
     registerBean("bannerSelectionListener", net.lumalyte.lg.interaction.listeners.BannerSelectionListener::class) { nexusBannerSelectionListener() }
     registerBean("partyChatListener", net.lumalyte.lg.interaction.listeners.PartyChatListener::class) { nexusPartyChatListener() }
+    registerBean("guildAllianceMomentListener", GuildAllianceMomentListener::class) {
+        GuildAllianceMomentListener(getBean(), getBean(), getBean())
+    }
+    registerBean("diplomacyWarListener", DiplomacyWarListener::class) {
+        DiplomacyWarListener(getBean())
+    }
+    registerBean("guildKillLogListener", GuildKillLogListener::class) {
+        GuildKillLogListener(getBean<LumaGuilds>(), getBean())
+    }
     if (claimsEnabled) {
         registerBean("claimAnchorListener", net.lumalyte.lg.interaction.listeners.ClaimAnchorListener::class) { nexusClaimAnchorListener() }
         registerBean("claimDestructionListener", net.lumalyte.lg.interaction.listeners.ClaimDestructionListener::class) { nexusClaimDestructionListener() }

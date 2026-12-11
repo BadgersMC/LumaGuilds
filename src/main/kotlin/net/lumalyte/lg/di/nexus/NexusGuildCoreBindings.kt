@@ -4,6 +4,7 @@ import co.aikar.idb.Database
 import net.badgersmc.nexus.annotations.ScopeType
 import net.badgersmc.nexus.core.NexusContext
 import net.lumalyte.lg.LumaGuilds
+import net.lumalyte.lg.application.persistence.AllyHomeAccessRepository
 import net.lumalyte.lg.application.persistence.AuditRepository
 import net.lumalyte.lg.application.persistence.GuildBannerRepository
 import net.lumalyte.lg.application.persistence.GuildCosmeticUnlockRepository
@@ -38,6 +39,7 @@ import net.lumalyte.lg.domain.values.ProgressionCurve
 import net.lumalyte.lg.infrastructure.bukkit.bannerman.BannermanListeners
 import net.lumalyte.lg.infrastructure.bukkit.bannerman.BannermanRenderService
 import net.lumalyte.lg.infrastructure.persistence.AuditRepositorySQLite
+import net.lumalyte.lg.infrastructure.persistence.guilds.AllyHomeAccessRepositorySQL
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildBannerRepositorySQLite
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildCosmeticUnlockRepositorySQLite
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildHomeAccessGrantRepositorySQL
@@ -81,6 +83,7 @@ internal fun NexusContext.registerGuildCoreBindings(claimsEnabled: Boolean) {
                 .experienceForNextLevel(1)
         }
     }
+    guildSingleton<AllyHomeAccessRepository> { AllyHomeAccessRepositorySQL(guildStorage()) }
     guildSingleton<GuildHomeActivationRepository> { GuildHomeActivationRepositorySQL(guildStorage()) }
     guildSingleton<GuildHomeAccessRepository> { GuildHomeAccessGrantRepositorySQL(guildStorage()) }
     guildSingleton<RankRepository> { RankRepositorySQLite(guildStorage()) }
@@ -173,6 +176,9 @@ internal fun NexusContext.registerGuildCoreBindings(claimsEnabled: Boolean) {
             adminOverrideService = getBean(),
             homeActivationService = getBean(),
             themeAccess = getBean(),
+            allyHomeAccess = getBean(),
+            prestigePerks = getBean(),
+            guildBans = getBean(),
             homeAccess = getBean(),
             configServiceProvider = { getBean<ConfigService>() },
             rewardServiceProvider = { getBean<net.lumalyte.lg.application.services.GuildRewardService>() },

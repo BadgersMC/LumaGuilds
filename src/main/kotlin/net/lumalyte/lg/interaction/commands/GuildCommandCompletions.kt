@@ -12,6 +12,7 @@ import net.lumalyte.lg.utils.GuildResolver
 import org.bukkit.Bukkit
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
+import java.util.UUID
 
 /**
  * Framework-free `/guild` completion sources shared by the transitional ACF completion ids
@@ -47,13 +48,14 @@ internal class GuildCommandCompletions(
     /** `@guilds`. */
     fun guilds(): List<String> = GuildResolver.suggestions(guildService)
 
-    /** `@pendinginvites`: guilds that invited the executing player. */
-    fun pendingInvites(player: Player): List<String> =
-        GuildInvitationManager.getInvites(player.uniqueId)
-            .map { (_, guildName) -> ColorCodeUtils.stripAllFormatting(guildName).trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .sorted()
+    /** Snapshot on the server thread; execute the returned policy lookup on the runtime's IO dispatcher. */
+    fun snapshotPendingInvites(playerId: UUID): () -> List<String> {
+        val lookup = GuildInvitationManager.snapshotInviteLookup(playerId)
+        return {
+            lookup().map { (_, name) -> ColorCodeUtils.stripAllFormatting(name).trim() }
+                .filter { it.isNotBlank() }.distinct().sorted()
+        }
+    }
 
     /** `@guildsorplayers`: guild names or online player names (used by `/g info`). */
     fun guildsOrPlayers(): List<String> {
@@ -80,6 +82,8 @@ internal class GuildCommandCompletions(
         }
         return results.distinct().sorted()
     }
+
+    fun setHomeNames(player: Player): List<String> = guildHomes(player).sorted() + "<name>"
 
     /** `@guildhomes`: every home of the player's guild. */
     fun guildHomes(player: Player): List<String> {

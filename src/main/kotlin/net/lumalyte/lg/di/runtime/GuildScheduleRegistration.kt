@@ -53,9 +53,9 @@ internal class GuildScheduleRegistration(
 
     private fun startVault() {
         val autoSave = graph.vaultAutoSaveService
-        autoSave.start()
-        // stop() cancels its tasks and performs the final blocking vault save.
+        // start() writes the crash marker before all timers are registered.
         shutdown.register(ShutdownStage.FLUSH, "vault auto-save") { autoSave.stop() }
+        autoSave.start()
 
         val backups = graph.vaultBackupService
         backups.startAutoBackup(intervalMinutes = 60)
@@ -93,8 +93,9 @@ internal class GuildScheduleRegistration(
         }
         graph.guildRecruitmentListener.start()
         val achievements = graph.guildAchievementRuntime
-        achievements.start()
+        // The external projection is registered before playtime reconciliation can fail.
         shutdown.register(ShutdownStage.GATES, "guild achievement runtime") { achievements.stop() }
+        achievements.start()
     }
 
     private fun repairStartupState() {
@@ -200,8 +201,12 @@ internal class GuildScheduleRegistration(
     }
 
     /** Startup reconciliation plus a five-minute repair timer for transient DiscordSRV outages. */
-    private fun startDiscordReconciliation() {
-        if (!graph.configService.loadConfig().discordGuildRoles.enabled) return
+    internal fun startDiscordReconciliation() {
+        val config = graph.configService.loadConfig().discordGuildRoles
+        if (!config.enabled) {
+            if (config.removeOnDisable) scheduleDisabledDiscordRoleCleanup()
+            return
+        }
         val gateway = graph.discordGuildRoleGateway
         val roles = graph.guildDiscordRoleService
         if (!gateway.isAvailable()) {
@@ -231,6 +236,27 @@ internal class GuildScheduleRegistration(
         }, 20L * 60L, 20L * 60L * 5L)
     }
 
+    /** REQ-299: wait for Discord readiness, then remove only roles owned by this server. */
+    private fun scheduleDisabledDiscordRoleCleanup() {
+        var checks = 0
+        lateinit var task: org.bukkit.scheduler.BukkitTask
+        task = scheduler.runTaskTimer(plugin, Runnable {
+            if (++checks > DISCORD_CLEANUP_MAX_CHECKS) {
+                task.cancel()
+                logger.warning("Discord never became ready; managed guild roles were not removed")
+                return@Runnable
+            }
+            if (!graph.discordGuildRoleGateway.isAvailable()) return@Runnable
+            task.cancel()
+            graph.guildDiscordRoleService.removeAllManaged().whenComplete { result, error ->
+                if (error != null) logger.warning("Removing managed Discord guild roles failed: ${error.message}")
+                else if (result.failures > 0) logger.warning("Managed Discord guild-role cleanup completed with ${result.failures} failure(s)")
+                else logger.info("Managed Discord guild-role cleanup finished without reported failures")
+            }
+        }, DISCORD_CLEANUP_PERIOD_TICKS, DISCORD_CLEANUP_PERIOD_TICKS)
+        shutdown.register(ShutdownStage.TASKS, "disabled Discord role cleanup") { task.cancel() }
+    }
+
     /** A failed optional scheduler is logged and does not prevent startup, as before. */
     private inline fun guarded(name: String, block: () -> Unit) {
         try {
@@ -241,3 +267,6 @@ internal class GuildScheduleRegistration(
         }
     }
 }
+
+private const val DISCORD_CLEANUP_MAX_CHECKS = 40
+private const val DISCORD_CLEANUP_PERIOD_TICKS = 20L * 15L

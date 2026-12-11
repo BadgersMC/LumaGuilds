@@ -8,6 +8,8 @@ import net.badgersmc.nexus.paper.commands.annotations.Greedy
 import net.badgersmc.nexus.paper.commands.annotations.Permission
 import net.badgersmc.nexus.paper.commands.annotations.PlayerOnly
 import net.badgersmc.nexus.paper.commands.annotations.Subcommand
+import net.badgersmc.nexus.paper.commands.annotations.Suggests
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
@@ -92,7 +94,10 @@ internal class PartyCommand(
     @Subcommand("invite")
     @Permission("lumaguilds.party")
     @PlayerOnly
-    fun onInvite(@Context player: Player, @Arg("target", required = false) @Greedy target: String? = null) {
+    fun onInvite(
+        @Context player: Player,
+        @Arg("target", required = false) @Suggests(NexusGuildSuggestionKeys.GUILDS) @Greedy target: String? = null,
+    ) {
         val guild = ownGuild(player) ?: return
         if (target.isNullOrBlank()) {
             openInviteMenu(player, guild)
@@ -115,7 +120,10 @@ internal class PartyCommand(
     @Subcommand("accept")
     @Permission("lumaguilds.party")
     @PlayerOnly
-    fun onAccept(@Context player: Player, @Arg("from", required = false) @Greedy from: String? = null) {
+    fun onAccept(
+        @Context player: Player,
+        @Arg("from", required = false) @Suggests(NexusGuildSuggestionKeys.GUILDS) @Greedy from: String? = null,
+    ) {
         if (from.isNullOrBlank()) {
             listRequests(player, incoming = true)
             return
@@ -129,7 +137,10 @@ internal class PartyCommand(
     @Subcommand("deny")
     @Permission("lumaguilds.party")
     @PlayerOnly
-    fun onDeny(@Context player: Player, @Arg("from", required = false) @Greedy from: String? = null) {
+    fun onDeny(
+        @Context player: Player,
+        @Arg("from", required = false) @Suggests(NexusGuildSuggestionKeys.GUILDS) @Greedy from: String? = null,
+    ) {
         if (from.isNullOrBlank()) {
             listRequests(player, incoming = true)
             return
@@ -143,7 +154,10 @@ internal class PartyCommand(
     @Subcommand("cancel")
     @Permission("lumaguilds.party")
     @PlayerOnly
-    fun onCancel(@Context player: Player, @Arg("to", required = false) @Greedy to: String? = null) {
+    fun onCancel(
+        @Context player: Player,
+        @Arg("to", required = false) @Suggests(NexusGuildSuggestionKeys.GUILDS) @Greedy to: String? = null,
+    ) {
         if (to.isNullOrBlank()) {
             listRequests(player, incoming = false)
             return

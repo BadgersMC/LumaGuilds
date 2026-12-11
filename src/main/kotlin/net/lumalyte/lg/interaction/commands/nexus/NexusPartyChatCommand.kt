@@ -12,19 +12,10 @@ import net.badgersmc.nexus.paper.commands.annotations.Subcommand
 import net.badgersmc.nexus.paper.commands.annotations.Suggests
 import net.lumalyte.lg.interaction.commands.PartyChatHandler
 import org.bukkit.entity.Player
-import java.util.Locale
-
-/*
- * ACF-free equivalent of the legacy /pc|pchat|partychat command (PartyChatCommand).
- *
- * ACF exposed three @Default overloads (none / one word / vararg) and two `switch` overloads.
- * Nexus gets exactly one default route with an optional greedy message and one `switch` route
- * with an optional target; all behavior lives in the shared PartyChatHandler.
- */
 
 private const val PARTY_CHAT_PERMISSION = "lumaguilds.partychat"
 
-/** `/pc [message|party]`, `/pc switch [target]`, `/pc toggle`, `/pc help`, `/pc clear`. */
+/** One greedy route lets PartyChatIntent distinguish standalone controls from ordinary message prefixes. */
 @Command(name = "pc", aliases = ["pchat", "partychat"])
 class NexusPartyChatCommand(
     private val handler: PartyChatHandler,
@@ -36,29 +27,6 @@ class NexusPartyChatCommand(
         @Context player: Player,
         @Arg(name = "message", required = false) @Suggests(NexusPartyChatSuggestions.KEY) @Greedy message: String? = null,
     ) = handler.defaultRoute(player, message)
-
-    @Subcommand("switch")
-    @Permission(PARTY_CHAT_PERMISSION)
-    @PlayerOnly
-    fun switch(
-        @Context player: Player,
-        @Arg(name = "target", required = false) @Suggests(NexusPartyChatSuggestions.KEY) target: String? = null,
-    ) = handler.switchRoute(player, target)
-
-    @Subcommand("toggle")
-    @Permission(PARTY_CHAT_PERMISSION)
-    @PlayerOnly
-    fun toggle(@Context player: Player) = handler.toggle(player)
-
-    @Subcommand("help")
-    @Permission(PARTY_CHAT_PERMISSION)
-    @PlayerOnly
-    fun help(@Context player: Player) = handler.help(player)
-
-    @Subcommand("clear")
-    @Permission(PARTY_CHAT_PERMISSION)
-    @PlayerOnly
-    fun clear(@Context player: Player) = handler.clear(player)
 }
 
 /**
@@ -74,10 +42,21 @@ object NexusPartyChatSuggestions {
             val source = context.source
             val player = source.sender as? Player ?: return@SuggestionProvider builder.buildFuture()
             if (!player.hasPermission(PARTY_CHAT_PERMISSION)) return@SuggestionProvider builder.buildFuture()
-            val typed = builder.remainingLowerCase
-            handler().partySuggestions(player.uniqueId)
-                .filter { it.lowercase(Locale.ROOT).startsWith(typed) }
-                .forEach(builder::suggest)
-            builder.buildFuture()
+            val argument = builder.remaining
+            val separator = argument.indexOfFirst { it.isWhitespace() }
+            val switchTarget = separator >= 0 && argument.substring(0, separator).equals("switch", ignoreCase = true)
+            val target = when {
+                separator < 0 -> builder
+                switchTarget -> {
+                    var start = separator
+                    while (start < argument.length && argument[start].isWhitespace()) start++
+                    builder.createOffset(builder.start + start)
+                }
+                else -> return@SuggestionProvider builder.buildFuture()
+            }
+            handler().partySuggestions(player.uniqueId, switchTarget)
+                .filter { it.startsWith(target.remaining, ignoreCase = true) }
+                .forEach(target::suggest)
+            target.buildFuture()
         }
 }

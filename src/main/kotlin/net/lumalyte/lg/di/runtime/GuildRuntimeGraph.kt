@@ -48,6 +48,9 @@ import net.lumalyte.lg.infrastructure.bukkit.bannerman.BannermanListeners
 import net.lumalyte.lg.infrastructure.bukkit.bannerman.BannermanRenderService
 import net.lumalyte.lg.infrastructure.listeners.ChatDestinationIndicator
 import net.lumalyte.lg.infrastructure.listeners.CombatAntiGriefListener
+import net.lumalyte.lg.infrastructure.listeners.DiplomacyWarListener
+import net.lumalyte.lg.infrastructure.listeners.GuildAllianceMomentListener
+import net.lumalyte.lg.infrastructure.listeners.GuildKillLogListener
 import net.lumalyte.lg.infrastructure.listeners.GuildChatReconnectListener
 import net.lumalyte.lg.infrastructure.listeners.GuildDisbandedListener
 import net.lumalyte.lg.infrastructure.listeners.GuildDiscordRoleListener
@@ -192,6 +195,9 @@ internal interface GuildRuntimeGraph {
     val guildRecruitmentListener: GuildRecruitmentListener
     val playerSessionListener: PlayerSessionListener
     val warKillTrackingListener: WarKillTrackingListener
+    val guildAllianceMomentListener: GuildAllianceMomentListener
+    val diplomacyWarListener: DiplomacyWarListener
+    val guildKillLogListener: GuildKillLogListener
     val combatAntiGriefListener: CombatAntiGriefListener
     val guildDisbandedListener: GuildDisbandedListener
     val guildEmojiGrantListener: GuildEmojiGrantListener
@@ -322,6 +328,9 @@ internal class NexusGuildRuntimeGraph(
     override val guildRecruitmentListener: GuildRecruitmentListener get() = bean()
     override val playerSessionListener: PlayerSessionListener get() = bean()
     override val warKillTrackingListener: WarKillTrackingListener get() = bean()
+    override val guildAllianceMomentListener: GuildAllianceMomentListener get() = bean()
+    override val diplomacyWarListener: DiplomacyWarListener get() = bean()
+    override val guildKillLogListener: GuildKillLogListener get() = bean()
     override val combatAntiGriefListener: CombatAntiGriefListener get() = bean()
     override val guildDisbandedListener: GuildDisbandedListener get() = bean()
     override val guildEmojiGrantListener: GuildEmojiGrantListener get() = bean()

@@ -1,6 +1,7 @@
 package net.lumalyte.lg.infrastructure.services
 
 import net.lumalyte.lg.application.persistence.GuildInvitationRepository
+import net.lumalyte.lg.application.services.GuildBanService
 import net.lumalyte.lg.application.services.InviteBlockService
 import net.lumalyte.lg.domain.entities.GuildInvitation
 import net.lumalyte.lg.infrastructure.services.apollo.GuildNotificationService
@@ -19,9 +20,8 @@ object GuildInvitationManager {
     // Resolved per notification, never cached across plugin reloads.
     private var notifications: () -> GuildNotificationService? = { null }
 
-    // REQ-194: (guildId, playerId) -> banned; fails closed inside the ban service.
-    @Volatile
-    var guildBans: ((UUID, UUID) -> Boolean)? = null
+    // A runtime cannot be initialized without the persisted guild-ban policy (REQ-194).
+    private lateinit var guildBans: GuildBanService
 
     /**
      * Initialize the manager with the repository and an optional integration provider.
@@ -29,10 +29,12 @@ object GuildInvitationManager {
      */
     fun initialize(
         repo: GuildInvitationRepository,
+        bans: GuildBanService,
         blocks: InviteBlockService? = null,
         notificationProvider: () -> GuildNotificationService? = { null }
     ) {
         repository = repo
+        guildBans = bans
         inviteBlocks = blocks
         notifications = notificationProvider
     }
@@ -50,7 +52,7 @@ object GuildInvitationManager {
         // Every guild invite passes here: refused, without saying why, when the invited player blocked the inviter or
         // a member of the guild (and when the blocks could not be loaded).
         if (inviteBlocks?.refusesGuildInvite(invitedPlayerId, guildId, inviterPlayerId) == true) return false
-        if (guildBans?.invoke(guildId, invitedPlayerId) == true) return false
+        if (guildBans.isBanned(guildId, invitedPlayerId)) return false
 
         val invitation = GuildInvitation(
             guildId = guildId,
@@ -74,12 +76,18 @@ object GuildInvitationManager {
     /**
      * Get all pending invites for a player
      */
-    fun getInvites(playerId: UUID): List<Pair<UUID, String>> {
-        // An invite stops counting once the player blocks the inviter or someone who is now in that guild.
-        return repository.getByPlayer(playerId)
+    fun getInvites(playerId: UUID): List<Pair<UUID, String>> = snapshotInviteLookup(playerId)()
+
+    /**
+     * Capture the pending-invite and membership caches on their owning thread. Only the detached
+     * IDs/names and this runtime's persisted ban policy cross to a suggestion worker.
+     */
+    internal fun snapshotInviteLookup(playerId: UUID): () -> List<Pair<UUID, String>> {
+        val candidates = repository.getByPlayer(playerId)
             .filterNot { inviteBlocks?.refusesGuildInvite(playerId, it.guildId, it.inviterPlayerId) == true }
-            .filterNot { guildBans?.invoke(it.guildId, playerId) == true }
             .map { it.guildId to it.guildName }
+        val policy = guildBans
+        return { candidates.filterNot { (guildId, _) -> policy.isBanned(guildId, playerId) } }
     }
 
     /**
@@ -89,7 +97,7 @@ object GuildInvitationManager {
         return repository.getByPlayer(playerId)
             .firstOrNull { it.guildName.equals(guildName, ignoreCase = true) }
             ?.takeUnless { inviteBlocks?.refusesGuildInvite(playerId, it.guildId, it.inviterPlayerId) == true }
-            ?.takeUnless { guildBans?.invoke(it.guildId, playerId) == true }
+            ?.takeUnless { guildBans.isBanned(it.guildId, playerId) }
             ?.let { it.guildId to it.guildName }
     }
 
@@ -111,7 +119,6 @@ object GuildInvitationManager {
      * Check if player has a pending invite from a specific guild
      */
     fun hasInvite(playerId: UUID, guildId: UUID): Boolean {
-        if (inviteBlocks == null) return repository.hasInvitation(playerId, guildId)
         return getInvites(playerId).any { it.first == guildId }
     }
 
@@ -119,7 +126,6 @@ object GuildInvitationManager {
      * Get the number of pending invites for a player
      */
     fun getInviteCount(playerId: UUID): Int {
-        if (inviteBlocks == null) return repository.getInvitationCount(playerId)
         return getInvites(playerId).size
     }
 

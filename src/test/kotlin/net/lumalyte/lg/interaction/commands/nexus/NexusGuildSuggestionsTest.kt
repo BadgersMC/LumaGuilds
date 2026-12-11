@@ -11,12 +11,52 @@ import net.lumalyte.lg.interaction.commands.GuildCommandCompletions
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Test
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.future.future
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /** REQ-NEXUS-CUTOVER-1: Nexus `/guild` suggestions reuse the shared ACF completion sources. */
 class NexusGuildSuggestionsTest {
     private val completions = mockk<GuildCommandCompletions>()
-    private val providers = nexusGuildSuggestionProviders(completions)
+    private val providers = nexusGuildSuggestionProviders(completions) { CompletableFuture.completedFuture(it()) }
+
+    @Test
+    fun pendingInvitePolicyIsDeferredAndAClosedScopeReturnsNoSuggestions() {
+        val id = UUID.randomUUID()
+        val player = mockk<Player> { every { uniqueId } returns id }
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+        val ctx = mockk<CommandContext<CommandSourceStack>>().also { every { it.source } returns source }
+        var policyCalled = false
+        every { completions.snapshotPendingInvites(id) } returns {
+            policyCalled = true
+            listOf("Violet", "Amber")
+        }
+        var queued: Runnable? = null
+        val queue = Executor { queued = it }
+        val async = nexusGuildSuggestionProviders(completions) { lookup ->
+            CompletableFuture.supplyAsync({ lookup() }, queue)
+        }.getValue(NexusGuildSuggestionKeys.PENDING_INVITES)
+        val pending = async.getSuggestions(ctx, SuggestionsBuilder("vi", 0))
+        assertFalse(policyCalled)
+        assertFalse(pending.isDone)
+        requireNotNull(queued).run()
+        assertEquals(listOf("Violet"), pending.get().list.map { it.text })
+
+        policyCalled = false
+        val scope = CoroutineScope(SupervisorJob()).also { it.cancel() }
+        val closed = nexusGuildSuggestionProviders(completions) { lookup ->
+            scope.future(Dispatchers.Unconfined) { lookup() }
+        }.getValue(NexusGuildSuggestionKeys.PENDING_INVITES)
+        assertEquals(0, closed.getSuggestions(ctx, SuggestionsBuilder("", 0)).get().list.size)
+        assertFalse(policyCalled)
+    }
 
     private fun suggest(key: String, sender: CommandSender, typed: String = ""): Set<String> {
         val source = mockk<CommandSourceStack>().also { every { it.sender } returns sender }
@@ -58,6 +98,30 @@ class NexusGuildSuggestionsTest {
             NexusGuildSuggestionKeys.ALLY_GUILDS, NexusGuildSuggestionKeys.GUILD_HOMES,
             NexusGuildSuggestionKeys.GUILD_ACCESSIBLE_HOMES, NexusGuildSuggestionKeys.UNLOCKED_EMOJIS,
         ).forEach { assertEquals(emptySet(), suggest(it, console), it) }
+    }
+
+    @Test
+    fun `recent guild completions preserve scoped names and fixed choices`() {
+        val player = mockk<Player>()
+        every { completions.setHomeNames(player) } returns listOf("EastGate", "<name>")
+        assertEquals(setOf("EastGate"), suggest(NexusGuildSuggestionKeys.SET_HOME_NAMES, player, "ea"))
+        assertEquals(setOf("confirm"), suggest(NexusGuildSuggestionKeys.CONFIRM, player, "c"))
+        assertEquals(setOf("1", "2"), suggest(NexusGuildSuggestionKeys.ALLY_SLOTS, player))
+        assertEquals(setOf("2"), suggest(NexusGuildSuggestionKeys.SECOND_VAULT, player))
+        assertEquals(
+            net.lumalyte.lg.interaction.help.HelpTopics.all.map { it.slug }.toSet(),
+            suggest(NexusGuildSuggestionKeys.HELP_TOPICS, player),
+        )
+    }
+
+    @Test
+    fun `help topics are offered through the public g alias`() {
+        val player = mockk<Player>()
+        every { player.hasPermission(any<String>()) } answers { firstArg<String>() == "lumaguilds.guild.help" }
+        val dispatcher = guildDispatcher(mapOf(GuildCommandHandlers::class to mockk<GuildCommandHandlers>()), providers).dispatcher
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+        val parsed = dispatcher.parse("g help VA", source)
+        assertEquals(listOf("vault"), dispatcher.getCompletionSuggestions(parsed).get().list.map { it.text })
     }
 
     @Test

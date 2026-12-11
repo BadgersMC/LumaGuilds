@@ -164,7 +164,8 @@ idea {
 }
 
 tasks.test {
-    useJUnitPlatform()
+    // A review artifact is allowed to exercise a deliberately blocked migration.
+    useJUnitPlatform { excludeTags("production-cutover") }
     // This optional integration profile must not reuse a skipped/stale result when
     // the companion path or the JAR's contents change.
     val marketApiJar = providers.environmentVariable("MARKET_API_JAR").filter { it.isNotBlank() }.orElse("")
@@ -184,6 +185,16 @@ tasks.test {
     inputs.property("guildOwnershipTestMariaPort", ownershipMariaPort.orElse(""))
     ownershipMariaPort.orNull?.let { environment("GUILD_OWNERSHIP_TEST_MARIA_PORT", it) }
     outputs.upToDateWhen { !testMariaPort.isPresent && !ownershipMariaPort.isPresent }
+}
+
+// Release publications must pass the same command gate as a normal Paper startup.
+tasks.register<Test>("verifyProductionCommandCutover") {
+    group = "verification"
+    description = "Require production command readiness in both claims modes before publishing"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("production-cutover") }
+    filter { includeTestsMatching("net.lumalyte.lg.di.runtime.ProductionCommandCutoverTest") }
 }
 
 // Explicit opt-in: the same ownership contract runs against a disposable loopback
@@ -247,7 +258,12 @@ tasks.jar {
     destinationDirectory.set(layout.buildDirectory.dir("intermediates/plain"))
 }
 
+// Keep upstream's notice with its classes in the standalone, distributable JAR.
+val nexusLicense = layout.projectDirectory.file("vendor/nexus/LICENSE")
+val packagedNexusLicense = "META-INF/licenses/nexus/LICENSE"
+
 tasks.shadowJar {
+    from(nexusLicense) { into("META-INF/licenses/nexus") }
     archiveBaseName.set("LumaGuilds")
     archiveClassifier.set("")
     archiveVersion.set(version.toString())
@@ -290,8 +306,13 @@ val verifyRuntimePackaging = tasks.register("verifyRuntimePackaging") {
     group = "verification"
     val pluginJar = tasks.shadowJar.flatMap { it.archiveFile }
     inputs.file(pluginJar)
+    inputs.file(nexusLicense)
     doLast {
         JarFile(pluginJar.get().asFile).use { jar ->
+            val notice = checkNotNull(jar.getEntry(packagedNexusLicense)) { "Missing Nexus license" }
+            check(jar.getInputStream(notice).use { it.readBytes() }.contentEquals(nexusLicense.asFile.readBytes())) {
+                "Packaged Nexus license differs from the reviewed source"
+            }
             val forbiddenPrefixes = listOf("org/koin/", "co/aikar/commands/", "co/aikar/locales/",
                 "net/lumalyte/lg/shaded/acf/", "acf-core_", "acf-minecraft_", "META-INF/koin-")
             val leftovers = jar.entries().asSequence().map { it.name }
