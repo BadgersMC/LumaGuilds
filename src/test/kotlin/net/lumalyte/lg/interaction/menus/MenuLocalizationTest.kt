@@ -24,6 +24,8 @@ class MenuLocalizationTest {
         sourceRoot.resolve("progression"),
         sourceRoot.resolve("prestige"),
         sourceRoot.resolve("achievements"),
+        sourceRoot.resolve("member"),
+        sourceRoot.resolve("rank"),
     )
 
     /**
@@ -90,6 +92,14 @@ class MenuLocalizationTest {
             "BedrockPrestigeConfirmationMenu.kt",
             "BedrockPrestigeSelectionMenu.kt",
             "BedrockPrestigeThemeMenu.kt",
+            "BedrockGuildMemberManagementMenu.kt",
+            "BedrockGuildMemberRankMenu.kt",
+            "BedrockGuildMemberRankConfirmationMenu.kt",
+            "BedrockGuildPromotionMenu.kt",
+            "BedrockGuildRankListMenu.kt",
+            "BedrockGuildRankManagementMenu.kt",
+            "BedrockRankCreationMenu.kt",
+            "BedrockRankEditMenu.kt",
         )
         val expectedJava = setOf(
             "GuildControlPanelMenu.kt",
@@ -149,6 +159,18 @@ class MenuLocalizationTest {
             "GuildPrestigeConfirmationMenu.kt",
             "GuildPrestigeThemeMenu.kt",
             "GuildAchievementsMenu.kt",
+            "GuildMemberManagementMenu.kt",
+            "MemberManagementSort.kt",
+            "GuildMemberRankMenu.kt",
+            "GuildMemberRankConfirmationMenu.kt",
+            "GuildPromotionMenu.kt",
+            "GuildRankListMenu.kt",
+            "GuildRankManagementMenu.kt",
+            "RankCreationMenu.kt",
+            "RankEditMenu.kt",
+            "PermissionCategoryMenu.kt",
+            "RankPermissionCatalog.kt",
+            "RankIconMaterial.kt",
         )
 
         assertEquals(emptySet<String>(), expectedBedrock - bedrockNames, "Bedrock forms missing from Bedrock scans")
@@ -278,10 +300,10 @@ class MenuLocalizationTest {
             "guild/GuildInviteConfirmationMenu.kt",
             "guild/GuildKickConfirmationMenu.kt",
             "guild/GuildMemberListMenu.kt",
-            "guild/GuildMemberManagementMenu.kt",
-            "guild/GuildMemberRankConfirmationMenu.kt",
-            "guild/GuildRankListMenu.kt",
-            "guild/GuildRankManagementMenu.kt",
+            "member/management/GuildMemberManagementMenu.kt",
+            "member/rank/GuildMemberRankConfirmationMenu.kt",
+            "rank/list/GuildRankListMenu.kt",
+            "rank/management/GuildRankManagementMenu.kt",
             "claim/list/ClaimListMenu.kt",
         )
 
@@ -308,7 +330,7 @@ class MenuLocalizationTest {
     fun `guild membership action menus use component GUI localization`() {
         val menuPaths = listOf(
             "guild/GuildKickMenu.kt",
-            "guild/GuildPromotionMenu.kt",
+            "member/promotion/GuildPromotionMenu.kt",
             "guild/GuildInviteMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
@@ -414,10 +436,10 @@ class MenuLocalizationTest {
     @Test
     fun `rank editor menus use component GUI localization`() {
         val menuPaths = listOf(
-            "guild/GuildMemberRankMenu.kt",
-            "guild/PermissionCategoryMenu.kt",
-            "guild/RankCreationMenu.kt",
-            "guild/RankEditMenu.kt",
+            "member/rank/GuildMemberRankMenu.kt",
+            "rank/permissions/PermissionCategoryMenu.kt",
+            "rank/creation/RankCreationMenu.kt",
+            "rank/edit/RankEditMenu.kt",
         )
         val offenders = menuPaths.filter { sourceRoot.resolve(it).toFile().readText().contains("lang.legacy(") }
 

@@ -8,6 +8,7 @@ import kotlin.test.assertTrue
 class BedrockSeason2ParityContractTest {
     private val bedrockRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bedrock")
     private val bankRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bank")
+    private val menusRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus")
 
     @Test
     fun `control panel exposes every Season 2 dashboard domain`() {
@@ -24,13 +25,14 @@ class BedrockSeason2ParityContractTest {
     @Test
     fun `confirmation flows never route into Java guild menus`() {
         listOf(
-            "BedrockGuildInviteConfirmationMenu.kt",
-            "BedrockGuildKickConfirmationMenu.kt",
-            "BedrockGuildMemberRankConfirmationMenu.kt",
-            "BedrockGuildDisbandConfirmationMenu.kt",
-            "BedrockGuildLeaveConfirmationMenu.kt",
-        ).forEach { name ->
-            val source = File(bedrockRoot, name).readText()
+            File(bedrockRoot, "BedrockGuildInviteConfirmationMenu.kt"),
+            File(bedrockRoot, "BedrockGuildKickConfirmationMenu.kt"),
+            File(menusRoot, "member/rank/bedrock/BedrockGuildMemberRankConfirmationMenu.kt"),
+            File(bedrockRoot, "BedrockGuildDisbandConfirmationMenu.kt"),
+            File(bedrockRoot, "BedrockGuildLeaveConfirmationMenu.kt"),
+        ).forEach { file ->
+            val name = file.name
+            val source = file.readText()
             assertFalse(
                 source.contains("interaction.menus.guild."),
                 "$name directly depends on a Java guild menu"
@@ -67,7 +69,7 @@ class BedrockSeason2ParityContractTest {
             File(bankRoot, "settings/bedrock/BedrockGuildBankBudgetMenu.kt"),
             File(bankRoot, "settings/bedrock/BedrockGuildBankSecurityMenu.kt"),
             File(bedrockRoot, "BedrockGuildSettingsMenu.kt"),
-            File(bedrockRoot, "BedrockGuildRankManagementMenu.kt"),
+            File(menusRoot, "rank/management/bedrock/BedrockGuildRankManagementMenu.kt"),
         ).forEach { file ->
             val name = file.name
             val source = file.readText()

@@ -23,8 +23,6 @@ import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildInviteConfirmationM
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildKickConfirmationMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildLeaveConfirmationMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberListMenu
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberRankConfirmationMenu
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRankManagementMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildSelectionMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildSettingsMenu
 import net.lumalyte.lg.interaction.menus.bedrock.BedrockTagEditorMenu
@@ -60,11 +58,13 @@ import net.lumalyte.lg.interaction.menus.guild.GuildDisbandConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildInviteConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildKickConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildLeaveConfirmationMenu
-import net.lumalyte.lg.interaction.menus.guild.GuildMemberRankConfirmationMenu
 import net.lumalyte.lg.interaction.menus.guild.TagEditorMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildMemberListMenu
 import net.lumalyte.lg.interaction.menus.guild.GuildSelectionMenu
 import net.lumalyte.lg.interaction.menus.guild.PartyCreationMenu
+import net.lumalyte.lg.interaction.menus.member.rank.GuildMemberRankConfirmationMenu
+import net.lumalyte.lg.interaction.menus.member.rank.bedrock.BedrockGuildMemberRankConfirmationMenu
+import net.lumalyte.lg.interaction.menus.rank.management.bedrock.BedrockGuildRankManagementMenu
 import net.lumalyte.lg.interaction.menus.recruitment.board.GuildRecruitmentMenu
 import net.lumalyte.lg.interaction.menus.recruitment.board.bedrock.BedrockGuildRecruitmentMenu
 import net.lumalyte.lg.interaction.menus.recruitment.join.JoinRequirementsMenu
@@ -589,7 +589,7 @@ class MenuFactory(
         return if (shouldUseBedrockMenus(player)) {
             BedrockGuildRankManagementMenu(menuNavigator, player, guild, null, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildRankManagementMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.rank.management.GuildRankManagementMenu(menuNavigator, player, guild)
         }
     }
 
@@ -632,7 +632,7 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberManagementMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.member.management.bedrock.BedrockGuildMemberManagementMenu(menuNavigator, player, guild, logger)
         } else {
             // REQ-191/REQ-193: on Java members are managed from the guild page.
             GuildInfoMenu(menuNavigator, player, guild)
@@ -663,9 +663,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockRankCreationMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.rank.creation.bedrock.BedrockRankCreationMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.RankCreationMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.rank.creation.RankCreationMenu(menuNavigator, player, guild)
         }
     }
 
@@ -679,9 +679,9 @@ class MenuFactory(
         rank: net.lumalyte.lg.domain.entities.Rank
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockRankEditMenu(menuNavigator, player, guild, rank, logger)
+            net.lumalyte.lg.interaction.menus.rank.edit.bedrock.BedrockRankEditMenu(menuNavigator, player, guild, rank, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.RankEditMenu(menuNavigator, player, guild, rank)
+            net.lumalyte.lg.interaction.menus.rank.edit.RankEditMenu(menuNavigator, player, guild, rank)
         }
     }
 
@@ -914,9 +914,9 @@ class MenuFactory(
         member: net.lumalyte.lg.domain.entities.Member
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildMemberRankMenu(menuNavigator, player, guild, member, logger)
+            net.lumalyte.lg.interaction.menus.member.rank.bedrock.BedrockGuildMemberRankMenu(menuNavigator, player, guild, member, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildMemberRankMenu(menuNavigator, player, guild, member)
+            net.lumalyte.lg.interaction.menus.member.rank.GuildMemberRankMenu(menuNavigator, player, guild, member)
         }
     }
 
@@ -944,9 +944,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildPromotionMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.member.promotion.bedrock.BedrockGuildPromotionMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildPromotionMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.member.promotion.GuildPromotionMenu(menuNavigator, player, guild)
         }
     }
 
@@ -959,9 +959,9 @@ class MenuFactory(
         guild: net.lumalyte.lg.domain.entities.Guild
     ): Menu {
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRankListMenu(menuNavigator, player, guild, logger)
+            net.lumalyte.lg.interaction.menus.rank.list.bedrock.BedrockGuildRankListMenu(menuNavigator, player, guild, logger)
         } else {
-            net.lumalyte.lg.interaction.menus.guild.GuildRankListMenu(menuNavigator, player, guild)
+            net.lumalyte.lg.interaction.menus.rank.list.GuildRankListMenu(menuNavigator, player, guild)
         }
     }
 
