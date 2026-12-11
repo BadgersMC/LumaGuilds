@@ -234,7 +234,7 @@ internal class GuildAchievementsMenu(
             "GUILD_ALLIANCE_FORMED" -> "Form ${n(node.goal)} alliances with other guilds."
             "GUILD_MEMBER_COUNT" -> "Have ${n(node.goal)} members in your guild at once; checked when joining and each minute."
             "GUILD_AGE_DAYS" -> "Keep your guild for ${n(node.goal)} days since it was founded; checked when joining and each minute."
-            "GUILD_LEADERBOARD_RANK" -> "Enter a qualifying top-${node.target} rank on a guild leaderboard."
+            "GUILD_LEADERBOARD_RANK" -> "Place in the top ${node.target} with a positive score on a guild banner leaderboard."
             "GUILD_MEMBER_REMOVED" -> "Kick another member from your guild; voluntary departures do not count."
             else -> node.description.joinToString(" ")
         }
