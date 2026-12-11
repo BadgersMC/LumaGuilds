@@ -66,18 +66,22 @@ internal class GuildAchievementRuntime(
             Bukkit.getOnlinePlayers().forEach { player ->
                 if (player.uniqueId in dirty) runCatching { flush(player) }
             }
-            Bukkit.getOnlinePlayers().groupBy { guild(it.uniqueId) }.forEach { (guild, players) ->
-                if (guild != null) {
-                    refreshStallOwnership(players.first(), guild)
-                    val totals = totals(guild)
-                    players.forEach { player ->
-                        signal(player, "ROOT")
-                        signalTotals(player, totals)
-                        read(player)?.let { projection.project(player, it) }
-                    }
-                    // After members are signalled, so a goal reached this minute is announced by its first completer.
-                    payStanding(guild, totals)
+            val byGuild = mutableMapOf<UUID, MutableList<Player>>()
+            Bukkit.getOnlinePlayers().forEach { player ->
+                memberships(player.uniqueId).forEach { guild -> byGuild.getOrPut(guild) { mutableListOf() }.add(player) }
+            }
+            byGuild.forEach { (guild, players) ->
+                refreshStallOwnership(players.first(), guild)
+                val totals = totals(guild)
+                players.forEach { player ->
+                    signal(player, "ROOT", guildId = guild)
+                    signalTotals(player, guild, totals)
                 }
+                // After members are signalled, so a goal reached this minute is announced by its first completer.
+                payStanding(guild, totals)
+            }
+            byGuild.values.flatten().distinctBy { it.uniqueId }.forEach { player ->
+                read(player)?.let { projection.project(player, it) }
             }
         }, 100L, 1200L)
     }
@@ -88,7 +92,10 @@ internal class GuildAchievementRuntime(
         playtime.stop()
     }
 
-    fun guild(playerId: UUID): UUID? = members.getGuildsByPlayer(playerId).sortedBy { it.toString() }.firstOrNull()
+    private fun memberships(playerId: UUID): Set<UUID> = members.getGuildsByPlayer(playerId)
+    /** Without an explicit origin, more than one eligible guild is ambiguous. */
+    fun guild(playerId: UUID): UUID? = memberships(playerId).singleOrNull()
+    fun commonGuild(actor: UUID, other: UUID): UUID? = memberships(actor).intersect(memberships(other)).singleOrNull()
     fun isMember(playerId: UUID, guildId: UUID): Boolean = guildId in members.getGuildsByPlayer(playerId)
     fun online(guildId: UUID): List<Player> = members.getByGuild(guildId).mapNotNull { Bukkit.getPlayer(it.playerId) }
 
@@ -101,23 +108,26 @@ internal class GuildAchievementRuntime(
 
     fun initialize(player: Player) {
         playtime.record(player)
-        val guild = guild(player.uniqueId) ?: return
+        val guilds = memberships(player.uniqueId)
+        if (guilds.isEmpty()) return
         joining = true
         try {
             read(player)?.let { record ->
                 val pending = engine.pending(record)
-                if (pending.completed.isNotEmpty()) deliver(player, record, pending)
+                if (pending.completed.isNotEmpty()) deliver(player, record, pending, guildId = null) // Legacy personal progress has no origin guild.
             }
-            signal(player, "ROOT")
-            val totals = totals(guild)
-            // Pay what the guild already qualifies for first, so this member's catch-up reads as earned earlier.
-            payStanding(guild, totals)
-            signalTotals(player, totals)
+            guilds.forEach { guild ->
+                signal(player, "ROOT", guildId = guild)
+                val totals = totals(guild)
+                // Catch up each real guild independently; the personal tree still has one record.
+                payStanding(guild, totals)
+                signalTotals(player, guild, totals)
+            }
             read(player)?.let { projection.project(player, it) }
         } finally {
             joining = false
         }
-        refreshStallOwnership(player, guild)
+        guilds.forEach { refreshStallOwnership(player, it) }
     }
 
     /** Existing ownership qualifies. Unavailable or late data never invents a purchase or an award. */
@@ -129,10 +139,10 @@ internal class GuildAchievementRuntime(
         }.whenComplete { result, error ->
             plugin.server.scheduler.runTask(plugin, Runnable {
                 ownershipReads.remove(guildId)
-                if (error == null && viewer.isOnline && guild(viewer.uniqueId) == guildId &&
+                if (error == null && viewer.isOnline && isMember(viewer.uniqueId, guildId) &&
                     result is StallReadResult.Available && result.stalls.any { it.state in setOf("OWNED", "GRACE") }) {
-                    online(guildId).filter { isMember(it.uniqueId, guildId) }.forEach {
-                        signal(it, "GUILD_STALL_OWNED", absolute = true)
+                    online(guildId).forEach {
+                        signal(it, "GUILD_STALL_OWNED", absolute = true, guildId = guildId)
                     }
                 }
             })
@@ -161,7 +171,7 @@ internal class GuildAchievementRuntime(
     }.getOrNull()
 
     fun track(player: Player, id: String?): Boolean {
-        if (guild(player.uniqueId) == null || id != null && engine.definitions.none { it.id == id }) return false
+        if (memberships(player.uniqueId).isEmpty() || id != null && engine.definitions.none { it.id == id }) return false
         val before = read(player) ?: return false
         write(player, before.copy(tracked = id))
         flush(player)
@@ -169,26 +179,30 @@ internal class GuildAchievementRuntime(
     }
 
     fun signal(player: Player, type: String, target: String? = null, amount: Int = 1,
-        absolute: Boolean = false, receipt: String? = null) {
+        absolute: Boolean = false, receipt: String? = null, guildId: UUID? = null) {
         if (!Bukkit.isPrimaryThread()) {
-            plugin.server.scheduler.runTask(plugin, Runnable { if (player.isOnline) signal(player, type, target, amount, absolute, receipt) })
+            // An unscoped delayed action cannot reconstruct the actor's membership at occurrence.
+            if (guildId == null) return
+            plugin.server.scheduler.runTask(plugin, Runnable { if (player.isOnline) signal(player, type, target, amount, absolute, receipt, guildId) })
             return
         }
-        if (!player.isOnline || guild(player.uniqueId) == null) return
+        if (!player.isOnline) return
+        // A stale explicit origin must not fall back to another membership.
+        val origin = if (guildId == null) guild(player.uniqueId) else guildId.takeIf { isMember(player.uniqueId, it) }
+        if (origin == null) return
         val before = read(player) ?: return
         val change = engine.advance(before, type, target, amount, absolute, receipt)
         if (change.record == before) return
-        deliver(player, before, change)
+        deliver(player, before, change, origin)
     }
 
-    private fun deliver(player: Player, before: AchievementRecord, change: AchievementChange) {
+    private fun deliver(player: Player, before: AchievementRecord, change: AchievementChange, guildId: UUID?) {
         val xp = change.completed.sumOf { it.personalXp }
         val oldXp = Triple(player.totalExperience, player.level, player.exp)
         try {
             // Claimed IDs and experience are saved together in player.dat; no guild XP or bank calls here.
             write(player, change.record)
             if (xp > 0) player.giveExp(xp)
-            val guildId = guild(player.uniqueId)
             val held = mutableMapOf<String, net.lumalyte.lg.domain.values.AdvancementXpEligibility.Decision>()
             val payouts = change.completed.associateWith { node ->
                 guildId?.let { guild ->
@@ -257,7 +271,7 @@ internal class GuildAchievementRuntime(
             plugin.server.scheduler.runTask(plugin, Runnable { shared(guildId, type, target, amount, absolute, receipt) })
             return
         }
-        online(guildId).forEach { signal(it, type, target, amount, absolute, receipt) }
+        online(guildId).forEach { signal(it, type, target, amount, absolute, receipt, guildId) }
     }
 
     fun projectionAvailable(): Boolean = projection.available
@@ -321,11 +335,11 @@ internal class GuildAchievementRuntime(
         }.forEach { payGuild(guildId, it) }
     }
 
-    private fun signalTotals(player: Player, totals: GuildTotals) {
-        totals.level?.let { signal(player, "GUILD_LEVEL_UP", it.toString()) }
-        totals.hours?.let { signal(player, "GUILD_COMBINED_PLAYTIME", amount = it, absolute = true) }
-        signal(player, "GUILD_MEMBER_COUNT", amount = totals.members, absolute = true)
-        totals.ageDays?.let { signal(player, "GUILD_AGE_DAYS", amount = it, absolute = true) }
+    private fun signalTotals(player: Player, guildId: UUID, totals: GuildTotals) {
+        totals.level?.let { signal(player, "GUILD_LEVEL_UP", it.toString(), guildId = guildId) }
+        totals.hours?.let { signal(player, "GUILD_COMBINED_PLAYTIME", amount = it, absolute = true, guildId = guildId) }
+        signal(player, "GUILD_MEMBER_COUNT", amount = totals.members, absolute = true, guildId = guildId)
+        totals.ageDays?.let { signal(player, "GUILD_AGE_DAYS", amount = it, absolute = true, guildId = guildId) }
     }
 
     private fun write(player: Player, record: AchievementRecord) {

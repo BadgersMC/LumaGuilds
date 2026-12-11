@@ -23,25 +23,25 @@ import java.util.UUID
 
 /** Completed, non-cancelled game activity only. Shared events credit online guild members. */
 internal class GuildAchievementListener(private val runtime: GuildAchievementRuntime) : Listener {
-    private fun actor(id: UUID, type: String) { Bukkit.getPlayer(id)?.let { runtime.signal(it, type) } }
+    private fun actor(id: UUID, guildId: UUID, type: String) { Bukkit.getPlayer(id)?.let { runtime.signal(it, type, guildId = guildId) } }
     private fun activity(player: Player, type: String, amount: Int = 1) {
         if (player.gameMode !in setOf(GameMode.SURVIVAL, GameMode.ADVENTURE)) return
         runtime.guild(player.uniqueId)?.let { runtime.shared(it, type, amount = amount) }
     }
-    @EventHandler(priority = EventPriority.MONITOR) fun created(e: GuildCreatedEvent) = actor(e.ownerId, "GUILD_CREATE")
-    @EventHandler(priority = EventPriority.MONITOR) fun banner(e: GuildBannerSetEvent) = actor(e.playerId, "GUILD_BANNER_SET")
-    @EventHandler(priority = EventPriority.MONITOR) fun home(e: GuildHomeSetEvent) = actor(e.playerId, "GUILD_HOME_SET")
-    @EventHandler(priority = EventPriority.MONITOR) fun vault(e: GuildVaultPlacedEvent) = actor(e.playerId, "GUILD_VAULT_PLACED")
+    @EventHandler(priority = EventPriority.MONITOR) fun created(e: GuildCreatedEvent) = actor(e.ownerId, e.guild.id, "GUILD_CREATE")
+    @EventHandler(priority = EventPriority.MONITOR) fun banner(e: GuildBannerSetEvent) = actor(e.playerId, e.guildId, "GUILD_BANNER_SET")
+    @EventHandler(priority = EventPriority.MONITOR) fun home(e: GuildHomeSetEvent) = actor(e.playerId, e.guildId, "GUILD_HOME_SET")
+    @EventHandler(priority = EventPriority.MONITOR) fun vault(e: GuildVaultPlacedEvent) = actor(e.playerId, e.guildId, "GUILD_VAULT_PLACED")
     @EventHandler(priority = EventPriority.MONITOR) fun kicked(e: GuildMemberRemovedEvent) {
-        if (e.wasKicked) actor(e.actorId, "GUILD_MEMBER_REMOVED")
+        if (e.wasKicked) actor(e.actorId, e.guildId, "GUILD_MEMBER_REMOVED")
     }
-    @EventHandler(priority = EventPriority.MONITOR) fun transferred(e: GuildOwnershipTransferEvent) = actor(e.newOwnerId, "GUILD_OWNERSHIP_TRANSFER")
+    @EventHandler(priority = EventPriority.MONITOR) fun transferred(e: GuildOwnershipTransferEvent) = actor(e.newOwnerId, e.guildId, "GUILD_OWNERSHIP_TRANSFER")
     @EventHandler(priority = EventPriority.MONITOR) fun level(e: GuildLevelUpEvent) = runtime.shared(e.guildId, "GUILD_LEVEL_UP", e.newLevel.toString())
     @EventHandler(priority = EventPriority.MONITOR) fun declared(e: GuildWarDeclaredEvent) = runtime.shared(e.declaringGuildId, "GUILD_WAR_DECLARED")
     @EventHandler(priority = EventPriority.MONITOR) fun won(e: GuildWarEndEvent) {
         e.winnerGuildId?.let { runtime.shared(it, "GUILD_WAR_WON", receipt = "war:${e.warId}") }
     }
-    @EventHandler(priority = EventPriority.MONITOR) fun kill(e: GuildWarKillEvent) = actor(e.killerId, "GUILD_WAR_KILL")
+    @EventHandler(priority = EventPriority.MONITOR) fun kill(e: GuildWarKillEvent) = actor(e.killerId, e.killerGuildId, "GUILD_WAR_KILL")
     @EventHandler(priority = EventPriority.MONITOR) fun relation(e: GuildRelationChangeEvent) {
         if (e.newRelationType == RelationType.ALLY) listOf(e.guild1, e.guild2).forEach { runtime.shared(it, "GUILD_ALLIANCE_FORMED") }
     }
@@ -64,29 +64,29 @@ internal class GuildAchievementListener(private val runtime: GuildAchievementRun
         val guild = runtime.guild(killer.uniqueId) ?: return
         val members = runtime.online(guild).filter { it.world == e.entity.world }
         when (e.entity.type) {
-            EntityType.ENDER_DRAGON -> dragon(e, members)
-            EntityType.WITHER -> boss(e, members, "WITHER")
+            EntityType.ENDER_DRAGON -> dragon(e, guild, members)
+            EntityType.WITHER -> boss(e, guild, members, "WITHER")
             else -> if (e.entity is Monster) runtime.shared(guild, "GUILD_COLLECTIVE_MOB_KILL")
         }
     }
 
-    private fun dragon(event: EntityDeathEvent, members: List<Player>) {
+    private fun dragon(event: EntityDeathEvent, guild: UUID, members: List<Player>) {
         if (event.entity.world.environment == World.Environment.THE_END && members.size >= 3) {
-            boss(event, members, "ENDER_DRAGON")
+            boss(event, guild, members, "ENDER_DRAGON")
         }
     }
 
-    private fun boss(event: EntityDeathEvent, members: List<Player>, target: String) {
+    private fun boss(event: EntityDeathEvent, guild: UUID, members: List<Player>, target: String) {
         members.forEach {
-            runtime.signal(it, "GUILD_COLLECTIVE_BOSS_KILL", target, receipt = "boss:${event.entity.uniqueId}")
+            runtime.signal(it, "GUILD_COLLECTIVE_BOSS_KILL", target, receipt = "boss:${event.entity.uniqueId}", guildId = guild)
         }
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) fun friendly(e: EntityDamageByEntityEvent) {
         val actor = e.damager as? Player ?: return
         val victim = e.entity as? Player ?: return
-        val guild = runtime.guild(actor.uniqueId) ?: return
-        if (actor.uniqueId != victim.uniqueId && runtime.guild(victim.uniqueId) == guild && e.finalDamage > 0)
-            runtime.signal(actor, "GUILD_FRIENDLY_FIRE")
+        if (actor.uniqueId == victim.uniqueId || e.finalDamage <= 0) return
+        val guild = runtime.commonGuild(actor.uniqueId, victim.uniqueId) ?: return
+        runtime.signal(actor, "GUILD_FRIENDLY_FIRE", guildId = guild)
     }
     companion object {
         private val CROPS = setOf(Material.WHEAT, Material.CARROTS, Material.POTATOES, Material.BEETROOTS,
