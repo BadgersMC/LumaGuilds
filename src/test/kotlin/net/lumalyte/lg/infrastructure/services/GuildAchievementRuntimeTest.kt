@@ -376,15 +376,29 @@ internal class GuildAchievementRuntimeTest : net.lumalyte.lg.infrastructure.pers
         val guild = UUID.randomUUID()
         val player = onlinePlayer(server)
         val attempts = mutableListOf<Paid>()
-        val ledger = mutableSetOf<UUID>()
+        val storage = openStorage()
+        storage.connection.executeUpdate("CREATE TABLE guilds (id VARCHAR(36) PRIMARY KEY, level INT NOT NULL DEFAULT 1)")
+        storage.connection.executeUpdate("INSERT INTO guilds (id) VALUES (?)", guild.toString())
+        storage.connection.executeUpdate("CREATE TABLE guild_vault_capacity_unlocks (guild_id VARCHAR(36) PRIMARY KEY, capacity_slots INT NOT NULL)")
+        val ledger = net.lumalyte.lg.infrastructure.persistence.guilds.ExperienceAwardRepositorySQL(storage,
+            net.lumalyte.lg.domain.values.ProgressionCurve(500.0, 1.15, 150, 100))
+        val source = net.lumalyte.lg.domain.values.ExperienceSource.GUILD_ADVANCEMENT
+        val policy = net.lumalyte.lg.domain.values.ExperiencePolicy(source, source.defaultPool, 1, 0,
+            net.lumalyte.lg.domain.values.CapPeriod.UNLIMITED, true)
+        fun applyToLedger(id: UUID): net.lumalyte.lg.domain.entities.ExperienceAwardResult {
+            val paid = attempts.last()
+            return ledger.awardAtomically(net.lumalyte.lg.domain.entities.ExperienceAwardRequest(
+                paid.guild, null, source, paid.amount, java.time.Instant.now(), transactionId = id), policy, paid.amount, null)
+        }
         val first = xpRuntime(server, guild, listOf(player), null, attempts, award = { id ->
-            check(ledger.add(id)); error("acknowledgement lost after commit")
+            check(applyToLedger(id) is net.lumalyte.lg.domain.entities.ExperienceAwardResult.Awarded)
+            error("acknowledgement lost after commit")
         })
         first.signal(player, "GUILD_WAR_WON", receipt = "first-war")
         val expected = GuildAchievementRuntime.payoutId(guild, "to_the_victor")
-        assertEquals(setOf(expected), ledger)
         val reopened = xpRuntime(server, guild, listOf(player), null, attempts, award = { id ->
-            if (ledger.add(id)) SystemAward.PAID_NOW else SystemAward.ALREADY_PAID
+            check(applyToLedger(id) == net.lumalyte.lg.domain.entities.ExperienceAwardResult.Duplicate)
+            SystemAward.ALREADY_PAID
         })
         reopened.retryGuildXp()
         val legacy = onlinePlayer(server)
@@ -395,7 +409,9 @@ internal class GuildAchievementRuntimeTest : net.lumalyte.lg.infrastructure.pers
         later.initialize(legacy)
         later.signal(legacy, "GUILD_WAR_WON", receipt = "next-war")
         later.retryGuildXp()
-        assertEquals(setOf(expected), ledger)
+        assertEquals(2500, storage.connection.getFirstRow("SELECT total_experience FROM guild_progression WHERE guild_id = ?",
+            guild.toString())!!.getInt("total_experience"))
+        assertEquals(1, storage.connection.getFirstRow("SELECT COUNT(*) AS n FROM experience_transactions")!!.getInt("n"))
         assertEquals(listOf(expected, expected), attempts.map { it.tx })
         assertTrue(sqlOutbox().page("", 8).isEmpty())
     }

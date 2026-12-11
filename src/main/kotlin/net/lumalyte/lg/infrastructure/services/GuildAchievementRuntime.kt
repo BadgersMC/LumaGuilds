@@ -212,6 +212,7 @@ internal class GuildAchievementRuntime(
         if (change.completed.isEmpty()) { write(player, change.record); return }
         val xp = change.completed.sumOf { it.personalXp }
         val oldXp = Triple(player.totalExperience, player.level, player.exp)
+        var personalSaved = false
         try {
             val held = mutableMapOf<String, net.lumalyte.lg.domain.values.AdvancementXpEligibility.Decision>()
             val staged = mutableMapOf<GuildAchievement, GuildXpIntent>()
@@ -241,6 +242,7 @@ internal class GuildAchievementRuntime(
             write(player, record)
             if (xp > 0) player.giveExp(xp)
             flush(player)
+            personalSaved = true
             staged.forEach { (node, intent) -> payouts[node] = settle(intent) }
             projection.project(player, record)
             change.completed.forEach { node ->
@@ -252,6 +254,11 @@ internal class GuildAchievementRuntime(
                     "Held guild XP for advancement ${node.id} (guild $guildId, completed by ${player.uniqueId}): ${decision.name.lowercase()} connection")
             }
         } catch (error: Exception) {
+            if (personalSaved) {
+                // A display/provider failure cannot undo a confirmed player save. SQL retains any unpaid intents.
+                plugin.logger.warning("Could not finish achievement feedback for ${player.uniqueId}: ${error.javaClass.simpleName}")
+                return
+            }
             // Only a verified unchanged XP outcome is retryable. Ambiguous outcomes retain claimed IDs.
             if (Triple(player.totalExperience, player.level, player.exp) == oldXp) {
                 // Keep any locally retained decision, even if personal XP delivery needs review.
