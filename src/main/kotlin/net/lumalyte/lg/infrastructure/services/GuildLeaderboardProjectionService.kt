@@ -67,8 +67,16 @@ class GuildLeaderboardProjectionService(
                         val result = reconcile(snapshot)
                         if ((result.changedBoards.isNotEmpty() || result.masteryRanks.isNotEmpty()) && plugin.isEnabled) {
                             plugin.server.scheduler.runTask(plugin, Runnable {
-                                if (result.changedBoards.isNotEmpty()) onChanged(result.changedBoards)
-                                if (result.masteryRanks.isNotEmpty()) onMasteryRanks(result.masteryRanks)
+                                try {
+                                    if (result.changedBoards.isNotEmpty()) onChanged(result.changedBoards)
+                                } catch (error: Exception) {
+                                    logger.error("Failed to refresh guild leaderboard displays", error)
+                                }
+                                try {
+                                    if (result.masteryRanks.isNotEmpty()) onMasteryRanks(result.masteryRanks)
+                                } catch (error: Exception) {
+                                    logger.error("Failed to publish guild leaderboard mastery standings", error)
+                                }
                             })
                         }
                     } catch (error: Exception) {

@@ -470,7 +470,7 @@
       "parent": "guilds_root",
       "title": "Climbing the Ranks",
       "description": [
-        "Reach Top 10 on any guild leaderboard"
+        "Reach Top 10 with a positive score on a guild banner leaderboard"
       ],
       "requirement": "GUILD_LEADERBOARD_RANK",
       "target": "10",
@@ -489,7 +489,7 @@
       "parent": "climbing_the_ranks",
       "title": "The 1%",
       "description": [
-        "Reach Top 3 on any guild leaderboard"
+        "Reach Top 3 with a positive score on a guild banner leaderboard"
       ],
       "requirement": "GUILD_LEADERBOARD_RANK",
       "target": "3",

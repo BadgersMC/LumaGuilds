@@ -29,6 +29,7 @@ class GuildLeaderboardMasteryTest {
     private val rows = mutableListOf<LeaderboardEntry>()
     private var rejectLevelBatch = false
     private var keepStale = false
+    private var failBanner = false
     private var wealth: List<Pair<UUID, Long>> = emptyList()
     private val standings = mutableListOf<Map<UUID, Int>>()
     private val changes = mutableListOf<Set<GuildLeaderboardProjectionKey>>()
@@ -63,7 +64,10 @@ class GuildLeaderboardMasteryTest {
             written.forEach { row -> rows.removeIf { it.id == row.id }; rows += row }
             written.size
         }
-        service.start({ standings += it }, { changes += it })
+        service.start({ standings += it }, {
+            if (failBanner) error("simulated banner refresh failure")
+            changes += it
+        })
     }
 
     private fun tick() {
@@ -110,6 +114,13 @@ class GuildLeaderboardMasteryTest {
         rejectLevelBatch = false
         tick()
         assertEquals(mapOf(guildIds[0] to 1, guildIds[1] to 2), standings.single())
+    }
+
+    @Test fun `broken banner cannot suppress committed mastery on main thread`() {
+        failBanner = true
+        tick()
+        assertEquals(10, standings.single().size)
+        assertTrue(changes.isEmpty())
     }
 
     @Test fun `stale or non-guild rows cannot justify a public position`() {
