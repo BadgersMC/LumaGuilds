@@ -531,7 +531,7 @@ class GuildBankTransactionHistoryMenu(
             TransactionType.DEDUCTION -> lang.gui("menu.bank.history.type.deduction")
         }
 
-        val signed = net.lumalyte.lg.interaction.menus.BankHistoryPresentation.signedAmount(transaction.type, transaction.amount)
+        val signed = net.lumalyte.lg.interaction.menus.bank.presentation.BankHistoryPresentation.signedAmount(transaction.type, transaction.amount)
         val amountDisplay = "${signed.first()}$${signed.drop(1)}"
 
         return createMenuItem(
@@ -557,7 +557,7 @@ class GuildBankTransactionHistoryMenu(
         // profile lookup and both paths run on the main thread in response to a
         // menu click — do not call it per element).
         actorNames = allTransactions.map { it.actorId }.distinct().associateWith { actorId ->
-            net.lumalyte.lg.interaction.menus.BankHistoryPresentation.actorName(
+            net.lumalyte.lg.interaction.menus.bank.presentation.BankHistoryPresentation.actorName(
                 actorId, lang.raw("menu.bank.history.value.system"), lang.raw("menu.bank.history.value.unknown")
             ) { Bukkit.getOfflinePlayer(it).name }
         }

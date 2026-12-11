@@ -506,7 +506,7 @@ class GuildBankStatisticsMenu(
         val transactions = bankService.getTransactionHistory(guild.id, 10)
 
         return transactions.map { transaction ->
-            val actorName = net.lumalyte.lg.interaction.menus.BankHistoryPresentation.actorName(
+            val actorName = net.lumalyte.lg.interaction.menus.bank.presentation.BankHistoryPresentation.actorName(
                 transaction.actorId,
                 lang.raw("menu.bank.history.value.system"),
                 lang.raw("menu.bank.history.value.unknown"),

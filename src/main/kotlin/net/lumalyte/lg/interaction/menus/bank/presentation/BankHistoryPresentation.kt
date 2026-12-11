@@ -1,4 +1,4 @@
-package net.lumalyte.lg.interaction.menus
+package net.lumalyte.lg.interaction.menus.bank.presentation
 
 import net.lumalyte.lg.domain.entities.TransactionType
 import java.util.UUID

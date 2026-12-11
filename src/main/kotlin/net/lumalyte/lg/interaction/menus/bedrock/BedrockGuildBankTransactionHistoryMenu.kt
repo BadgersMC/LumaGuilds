@@ -149,7 +149,7 @@ class BedrockGuildBankTransactionHistoryMenu(
 
     private fun resolveActorNames(transactions: List<BankTransaction>): Map<UUID, String> =
         transactions.map(BankTransaction::actorId).distinct().associateWith { actorId ->
-            net.lumalyte.lg.interaction.menus.BankHistoryPresentation.actorName(
+            net.lumalyte.lg.interaction.menus.bank.presentation.BankHistoryPresentation.actorName(
                 actorId,
                 lang.bedrock("bedrock.bank.history.system_actor"),
                 lang.bedrock("bedrock.bank.history.unknown_player"),
