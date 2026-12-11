@@ -17,6 +17,7 @@ import net.lumalyte.lg.domain.entities.BankTransaction
 import net.lumalyte.lg.domain.entities.*
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.achievements.browser.GuildAchievementsMenu
 import net.lumalyte.lg.utils.lore
 import net.lumalyte.lg.utils.name
 import net.kyori.adventure.text.Component

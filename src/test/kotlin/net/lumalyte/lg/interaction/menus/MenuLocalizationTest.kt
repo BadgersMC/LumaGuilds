@@ -20,6 +20,10 @@ class MenuLocalizationTest {
         sourceRoot.resolve("vault"),
         sourceRoot.resolve("diplomacy"),
         sourceRoot.resolve("war"),
+        sourceRoot.resolve("quest"),
+        sourceRoot.resolve("progression"),
+        sourceRoot.resolve("prestige"),
+        sourceRoot.resolve("achievements"),
     )
 
     /**
@@ -80,6 +84,12 @@ class MenuLocalizationTest {
             "BedrockGuildWarDeclarationMenu.kt",
             "BedrockGuildWarManagementMenu.kt",
             "BedrockPeaceAgreementMenu.kt",
+            "BedrockGuildQuestsMenu.kt",
+            "BedrockGuildQuestLeaderboardMenu.kt",
+            "BedrockGuildProgressionInfoMenu.kt",
+            "BedrockPrestigeConfirmationMenu.kt",
+            "BedrockPrestigeSelectionMenu.kt",
+            "BedrockPrestigeThemeMenu.kt",
         )
         val expectedJava = setOf(
             "GuildControlPanelMenu.kt",
@@ -131,6 +141,14 @@ class MenuLocalizationTest {
             "WarObjectivesSelectionMenu.kt",
             "GuildWarManagementMenu.kt",
             "PeaceAgreementMenu.kt",
+            "GuildQuestsMenu.kt",
+            "GuildQuestDialogPage.kt",
+            "GuildQuestDetailMenu.kt",
+            "GuildQuestLeaderboardMenu.kt",
+            "GuildProgressionMenu.kt",
+            "GuildPrestigeConfirmationMenu.kt",
+            "GuildPrestigeThemeMenu.kt",
+            "GuildAchievementsMenu.kt",
         )
 
         assertEquals(emptySet<String>(), expectedBedrock - bedrockNames, "Bedrock forms missing from Bedrock scans")
@@ -186,7 +204,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `chapter two rewards uses the Nexo reward icon`() {
-        val source = sourceRoot.resolve("guild/GuildProgressionMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("progression/overview/GuildProgressionMenu.kt").toFile().readText()
 
         kotlin.test.assertTrue(source.contains("NexoItemProvider.getItemStackOrFallback(\"lg_reward\")"))
         assertFalse(source.contains("val item = ItemStack.of(Material.DIAMOND).also"))
@@ -194,7 +212,7 @@ class MenuLocalizationTest {
 
     @Test
     fun `progression menu keeps nested progress values as Components`() {
-        val source = sourceRoot.resolve("guild/GuildProgressionMenu.kt").toFile().readText()
+        val source = sourceRoot.resolve("progression/overview/GuildProgressionMenu.kt").toFile().readText()
 
         assertFalse(source.contains("lang.legacy("))
         assertFalse(source.contains("setDisplayName("))

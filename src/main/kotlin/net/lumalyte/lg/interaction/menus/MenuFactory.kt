@@ -840,13 +840,13 @@ class MenuFactory(
         val adminOverride = org.koin.core.context.GlobalContext.getOrNull()
             ?.getOrNull<net.lumalyte.lg.application.services.AdminOverrideService>()
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildProgressionInfoMenu(menuNavigator, player, guild, logger, adminOverride)
+            net.lumalyte.lg.interaction.menus.progression.overview.bedrock.BedrockGuildProgressionInfoMenu(menuNavigator, player, guild, logger, adminOverride)
         } else {
             val guildService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildService>()
             val memberService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.MemberService>()
             val progressionService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.ProgressionService>()
             val menuItemBuilder = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.utils.MenuItemBuilder>()
-            net.lumalyte.lg.interaction.menus.guild.GuildProgressionMenu(
+            net.lumalyte.lg.interaction.menus.progression.overview.GuildProgressionMenu(
                 menuNavigator, player, guild,
                 guildService, memberService, progressionService,
                 this, menuItemBuilder, configService, adminOverride
@@ -876,7 +876,7 @@ class MenuFactory(
         val adminOverride = org.koin.core.context.GlobalContext.getOrNull()
             ?.getOrNull<net.lumalyte.lg.application.services.AdminOverrideService>()
         if (shouldUseBedrockMenus(player)) {
-            return net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildQuestsMenu(
+            return net.lumalyte.lg.interaction.menus.quest.board.bedrock.BedrockGuildQuestsMenu(
                 menuNavigator, player, guild, logger, adminOverride
             )
         }
@@ -884,7 +884,7 @@ class MenuFactory(
         val guildService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildService>()
         val questService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.QuestService>()
         val lang = org.koin.core.context.GlobalContext.get().get<net.badgersmc.nexus.i18n.LangService>()
-        return net.lumalyte.lg.interaction.menus.guild.GuildQuestsMenu(
+        return net.lumalyte.lg.interaction.menus.quest.board.GuildQuestsMenu(
             menuNavigator, player, guild, memberService, guildService, questService, lang, adminOverride
         )
     }
