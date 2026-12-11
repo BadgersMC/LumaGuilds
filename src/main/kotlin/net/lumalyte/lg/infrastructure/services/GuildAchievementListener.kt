@@ -45,8 +45,8 @@ internal class GuildAchievementListener(private val runtime: GuildAchievementRun
     @EventHandler(priority = EventPriority.MONITOR) fun relation(e: GuildRelationChangeEvent) {
         if (e.newRelationType == RelationType.ALLY) listOf(e.guild1, e.guild2).forEach { runtime.shared(it, "GUILD_ALLIANCE_FORMED") }
     }
-    @EventHandler(priority = EventPriority.MONITOR) fun rank(e: GuildLeaderboardRankChangeEvent) =
-        runtime.shared(e.guildId, "GUILD_LEADERBOARD_RANK", e.newRank.toString())
+    // Rank mastery uses the committed positive-score projection, not a raw rank-change event (which
+    // can represent a zero-score placeholder and cannot catch up members who join a standing guild).
     @EventHandler(priority = EventPriority.MONITOR) fun joined(e: PlayerJoinEvent) { runtime.initializeAfterJoin(e.player) }
     @EventHandler(priority = EventPriority.MONITOR) fun left(e: PlayerQuitEvent) { runtime.leave(e.player) }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) fun smelt(e: FurnaceExtractEvent) = activity(e.player, "GUILD_COLLECTIVE_SMELT", e.itemAmount)

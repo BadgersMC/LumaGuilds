@@ -1028,7 +1028,12 @@ class LumaGuilds : JavaPlugin() {
             this,
         )
         val spawnBannerService = get().get<net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit>()
-        get().get<net.lumalyte.lg.infrastructure.services.GuildLeaderboardProjectionService>().start { changed ->
+        val mastery = get().get<net.lumalyte.lg.infrastructure.services.GuildAchievementRuntime>()
+        get().get<net.lumalyte.lg.infrastructure.services.GuildLeaderboardProjectionService>().start(onMasteryRanks = { ranks ->
+            if (server.onlinePlayers.isNotEmpty()) ranks.forEach { (guildId, rank) ->
+                mastery.shared(guildId, "GUILD_LEADERBOARD_RANK", rank.toString(), absolute = true)
+            }
+        }) { changed ->
             changed.forEach { key ->
                 spawnBannerService.refreshLeaderboard(key.type, key.period)
             }
