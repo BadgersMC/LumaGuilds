@@ -10,6 +10,7 @@ import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.recruitment.RecruitmentProfile
+import net.lumalyte.lg.interaction.menus.recruitment.board.RecruitmentDialogFixture
 import net.lumalyte.lg.utils.GuiTheme
 import org.junit.jupiter.api.Test
 import java.time.Instant

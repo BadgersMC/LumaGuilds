@@ -6,8 +6,8 @@ import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.PlatformDetectionService
 import net.lumalyte.lg.config.MainConfig
-import net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildRecruitmentMenu
-import net.lumalyte.lg.interaction.menus.guild.GuildRecruitmentMenu
+import net.lumalyte.lg.interaction.menus.recruitment.board.GuildRecruitmentMenu
+import net.lumalyte.lg.interaction.menus.recruitment.board.bedrock.BedrockGuildRecruitmentMenu
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Test
 import java.util.logging.Logger

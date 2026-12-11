@@ -4,6 +4,8 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.recruitment.RecruitmentMode
 import net.lumalyte.lg.domain.recruitment.RecruitmentProfile
+import net.lumalyte.lg.interaction.menus.recruitment.board.RecruitmentDialogFixture
+import net.lumalyte.lg.interaction.menus.recruitment.board.matchesPreferences
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID

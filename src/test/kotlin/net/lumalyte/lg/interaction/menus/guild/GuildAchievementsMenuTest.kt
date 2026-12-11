@@ -10,6 +10,7 @@ import net.lumalyte.lg.domain.achievements.*
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.infrastructure.services.GuildAchievementRuntime
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.recruitment.board.RecruitmentDialogFixture
 import org.junit.jupiter.api.Test
 import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module

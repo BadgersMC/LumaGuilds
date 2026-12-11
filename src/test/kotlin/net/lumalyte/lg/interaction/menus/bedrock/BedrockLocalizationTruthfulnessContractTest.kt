@@ -7,19 +7,20 @@ import kotlin.test.assertTrue
 
 class BedrockLocalizationTruthfulnessContractTest {
     private val bedrockRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bedrock")
+    private val recruitmentRoot = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/recruitment")
     private val locale = File("src/main/resources/lang/en_US.yml").readText()
 
     @Test
     fun `audited Bedrock flows contain no stale implementation promises`() {
         val audited = listOf(
-            "BedrockGuildPartyManagementMenu.kt",
-            "BedrockLfgBrowserMenu.kt",
-            "BedrockJoinRequirementsMenu.kt",
-            "BedrockGuildWarDeclarationMenu.kt",
-            "BedrockGuildWarManagementMenu.kt",
-            "BedrockGuildRelationsMenu.kt",
-            "BedrockPeaceAgreementMenu.kt"
-        ).joinToString("\n") { File(bedrockRoot, it).readText() }
+            File(bedrockRoot, "BedrockGuildPartyManagementMenu.kt"),
+            File(recruitmentRoot, "lfg/bedrock/BedrockLfgBrowserMenu.kt"),
+            File(recruitmentRoot, "join/bedrock/BedrockJoinRequirementsMenu.kt"),
+            File(bedrockRoot, "BedrockGuildWarDeclarationMenu.kt"),
+            File(bedrockRoot, "BedrockGuildWarManagementMenu.kt"),
+            File(bedrockRoot, "BedrockGuildRelationsMenu.kt"),
+            File(bedrockRoot, "BedrockPeaceAgreementMenu.kt")
+        ).joinToString("\n") { it.readText() }
         listOf("coming soon", "not available in Bedrock", "Use the Java client")
             .forEach { phrase -> assertFalse(audited.contains(phrase, ignoreCase = true), phrase) }
         assertFalse(audited.contains("sendMessage(\""))

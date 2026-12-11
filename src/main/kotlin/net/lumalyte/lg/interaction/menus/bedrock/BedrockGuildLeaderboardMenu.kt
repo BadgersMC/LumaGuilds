@@ -7,8 +7,9 @@ import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.infrastructure.i18n.bedrock
 import net.lumalyte.lg.interaction.menus.MenuNavigator
-import net.lumalyte.lg.interaction.menus.guild.RecruitmentResponseSession
 import net.lumalyte.lg.interaction.menus.guild.GuildLeaderboardSource
+import net.lumalyte.lg.interaction.menus.recruitment.board.bedrock.BedrockGuildRecruitmentMenu
+import net.lumalyte.lg.interaction.menus.recruitment.response.RecruitmentResponseSession
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin

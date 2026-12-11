@@ -19,6 +19,8 @@ import net.lumalyte.lg.infrastructure.vault.VaultInventoryManager
 import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.interaction.menus.bank.account.GuildBankMenu
+import net.lumalyte.lg.interaction.menus.vault.gold.deposit.GoldDepositMenu
+import net.lumalyte.lg.interaction.menus.vault.gold.withdraw.GoldWithdrawMenu
 import net.milkbowl.vault.economy.Economy
 import net.milkbowl.vault.economy.EconomyResponse
 import org.bukkit.Material

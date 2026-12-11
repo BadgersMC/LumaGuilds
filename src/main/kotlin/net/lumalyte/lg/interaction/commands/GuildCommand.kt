@@ -1599,7 +1599,7 @@ class GuildCommand : BaseCommand(), KoinComponent {
                 return
             }
             val result = lfgService.joinGuild(player.uniqueId, guild)
-            player.sendMessage(net.lumalyte.lg.interaction.menus.guild.recruitmentAdmissionFeedback(lang, result))
+            player.sendMessage(net.lumalyte.lg.interaction.menus.recruitment.feedback.recruitmentAdmissionFeedback(lang, result))
             return
         }
 

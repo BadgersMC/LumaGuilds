@@ -20,8 +20,8 @@ class GuildGoldMutationOwnershipTest {
     @Test
     fun `gold menus and vault listener do not mutate through inventory manager`() {
         val files = listOf(
-            "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GoldDepositMenu.kt",
-            "src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GoldWithdrawMenu.kt",
+            "src/main/kotlin/net/lumalyte/lg/interaction/menus/vault/gold/deposit/GoldDepositMenu.kt",
+            "src/main/kotlin/net/lumalyte/lg/interaction/menus/vault/gold/withdraw/GoldWithdrawMenu.kt",
             "src/main/kotlin/net/lumalyte/lg/interaction/menus/bank/account/GuildBankMenu.kt",
             "src/main/kotlin/net/lumalyte/lg/interaction/listeners/VaultInventoryListener.kt"
         )

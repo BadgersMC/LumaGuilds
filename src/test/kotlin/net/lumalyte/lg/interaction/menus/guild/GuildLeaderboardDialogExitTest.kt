@@ -11,6 +11,7 @@ import net.lumalyte.lg.infrastructure.services.RecruitmentPresentation
 import net.lumalyte.lg.utils.GuiTheme
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.recruitment.board.RecruitmentDialogFixture
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID
