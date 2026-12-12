@@ -13,6 +13,8 @@ import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.utils.GuildResolver
 import net.lumalyte.lg.domain.entities.SpawnBannerCategory
 import net.lumalyte.lg.domain.values.ExperienceSource
+import net.lumalyte.lg.domain.achievements.WinterFellOpeningXp
+import net.lumalyte.lg.infrastructure.persistence.guilds.WinterFellXpReceipts
 import net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit
 import net.lumalyte.lg.infrastructure.persistence.migrations.ChapterAdminRecoverySQL
 import net.lumalyte.lg.infrastructure.persistence.migrations.DatabaseMigrationUtility
@@ -57,6 +59,7 @@ class LumaGuildsCommand(
     private val memberService: MemberService by inject()
     private val menuFactory: MenuFactory by inject()
     private val ownerRecovery by lazy { GuildOwnerRecoveryCommand(memberService, lang) }
+    private val ownerTransfer by lazy { GuildOwnerTransferCommand(guildService, memberService) }
     // REQ-275: Hall of Prestige pedestals.
     private val hallStaff by lazy {
         HallStaffCommand(
@@ -116,12 +119,17 @@ class LumaGuildsCommand(
             "reload" -> handleReload(sender)
             "progressionreload" -> handleProgressionReload(sender)
             "xp" -> handleXp(sender, args)
+            "winterfellxp" -> openingXp(sender, args)
             "disband" -> handleDisband(sender, args)
             "migrate" -> handleMigrate(sender, args)
             "chapter" -> handleChapter(sender, args)
             "override", "bypass" -> handleOverride(sender)
             "admin" -> handleAdmin(sender, args)
-            "owner" -> ownerRecovery.execute(sender, args)
+            "owner" -> if (args.getOrNull(1).equals("transfer", ignoreCase = true)) {
+                ownerTransfer.execute(sender, args)
+            } else {
+                ownerRecovery.execute(sender, args)
+            }
             "prestige" -> prestigeStaff.execute(sender, args)
             "sounds" -> sounds.execute(sender, args)
             "hall" -> hallStaff.execute(sender, args)
@@ -150,6 +158,52 @@ class LumaGuildsCommand(
         val amount = parseXpAmount(sender, args) ?: return
         val guildName = args.slice(2 until args.lastIndex).joinToString(" ")
         prepareXp(sender, guildName, amount)
+    }
+
+    /** Private, fixed-policy reconciliation only. No tab suggestion, player path or automatic grant. */
+    private fun openingXp(sender: CommandSender, args: Array<out String>) {
+        if (sender !is org.bukkit.command.ConsoleCommandSender || sender !== Bukkit.getConsoleSender()) return
+        val confirm = try {
+            when {
+                args.size == 2 && args[1] == "preview" -> null
+                args.size == 5 && args[1] == "settle" -> WinterFellOpeningXp.Confirmation(
+                    UUID.fromString(args[2]), UUID.fromString(args[3]), args[4].toInt(),
+                )
+                else -> throw IllegalArgumentException()
+            }
+        } catch (_: IllegalArgumentException) {
+            sender.sendMessage("Use winterfellxp preview, then settle <event UUID> <guild UUID> <quoted supplement>.")
+            return
+        }
+        val held = "WinterFell XP held or unconfirmed. Check both receipts; never substitute xp give."
+        val plugin = Bukkit.getPluginManager().getPlugin("EnthusiaKOTH")
+        if (plugin == null || !plugin.isEnabled) {
+            sender.sendMessage(held)
+            return
+        }
+        try {
+            val read = plugin.javaClass.getMethod("winterFellOpeningProofV1")
+            val store = getKoin().get<Storage<Database>>()
+            val service = progressionService
+            xpWorker(Runnable {
+                val message = try {
+                    val result = WinterFellOpeningXp.verifyOrSettle(
+                        confirm,
+                        proof = { WinterFellOpeningXp.parse(read.invoke(plugin) as Map<*, *>) },
+                        receipts = { p -> store.connection.connection.use { WinterFellXpReceipts.read(it, p) } },
+                        award = service::awardSystemExperienceOnce,
+                    )
+                    val status = if (result.paid) "confirmed" else "preview only"
+                    "WinterFell XP $status: event=${result.proof.event} guild=${result.proof.guild} " +
+                        "native=${result.proof.native} supplement=${result.supplement} slot=${WinterFellOpeningXp.slot} total=50000"
+                } catch (_: Exception) {
+                    held
+                }
+                replyXp(WinterFellOpeningXp.slot, Runnable { sender.sendMessage(message) })
+            })
+        } catch (_: Exception) {
+            sender.sendMessage(held)
+        }
     }
 
     private fun prepareXp(sender: CommandSender, guildName: String, amount: Int) {

@@ -33,9 +33,6 @@ import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
-import org.bukkit.event.inventory.InventoryClickEvent
-import org.bukkit.event.inventory.InventoryCloseEvent
-import org.bukkit.event.inventory.InventoryType
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.scheduler.BukkitRunnable
@@ -51,13 +48,14 @@ class GuildBankMenu(
     private val menuNavigator: MenuNavigator,
     private val player: Player,
     private var guild: Guild
-) : Menu, KoinComponent, Listener {
+) : Menu, KoinComponent, Listener, net.lumalyte.lg.interaction.listeners.ChatInputHandler {
 
     private val vaultInventoryManager: net.lumalyte.lg.infrastructure.vault.VaultInventoryManager by inject()
     private val lang: LangService by inject()
     private val menuFactory: net.lumalyte.lg.interaction.menus.MenuFactory by inject()
     private val guildService: net.lumalyte.lg.application.services.GuildService by inject()
     private val bankService: BankService by inject() // Keep for transaction history only
+    private val chatInputListener: net.lumalyte.lg.interaction.listeners.ChatInputListener by inject()
     private val memberService: net.lumalyte.lg.application.services.MemberService by inject()
 
     // GUI components
@@ -86,7 +84,6 @@ class GuildBankMenu(
     private val LOADING_SPINNER_INTERVAL = 4L
 
     // Custom input state
-    private var awaitingCustomAmount = false
     private var customAmountType: TransactionType? = null
 
     init {
@@ -911,34 +908,13 @@ class GuildBankMenu(
     }
 
     /**
-     * Open custom amount input dialog using anvil GUI
+     * Ask for a custom amount in chat (REQ-307). The chat line is consumed, never posted;
+     * the bank menu reopens once the amount is handled or the player types "cancel".
      */
     private fun openCustomAmountDialog(type: TransactionType) {
         customAmountType = type
-        awaitingCustomAmount = true
-
-        // Close current inventory
         player.closeInventory()
-
-        // Create anvil GUI for input
-        val anvilTitle = if (type == TransactionType.DEPOSIT) {
-            lang.msg("menu.bank.anvil.deposit_title")
-        } else {
-            lang.msg("menu.bank.anvil.withdraw_title")
-        }
-        val anvilGui = Bukkit.createInventory(null, InventoryType.ANVIL, anvilTitle)
-
-        // Set up the anvil with a paper item for input
-        val paper = ItemStack.of(Material.PAPER)
-        val meta = paper.itemMeta
-        meta?.displayName(Component.text("0"))
-        paper.itemMeta = meta
-
-        anvilGui.setItem(0, paper)
-
-        // Open the anvil GUI
-        player.openInventory(anvilGui)
-
+        chatInputListener.startInputMode(player, this)
         if (type == TransactionType.DEPOSIT) {
             player.sendMessage(lang.msg("menu.bank.anvil.deposit_prompt"))
         } else {
@@ -947,14 +923,31 @@ class GuildBankMenu(
         player.sendMessage(lang.msg("menu.bank.anvil.numbers_only"))
     }
 
+    override fun onChatInput(player: Player, input: String) {
+        val type = customAmountType ?: return
+        customAmountType = null
+        val amount = parseCustomAmount(input)
+        if (amount == null) {
+            player.sendMessage(lang.msg("menu.bank.feedback.positive_amount_required"))
+            player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
+        } else {
+            processCustomAmount(type, amount)
+        }
+        open()
+    }
+
+    override fun onCancel(player: Player) {
+        customAmountType = null
+        player.sendMessage(lang.msg("menu.bank.anvil.cancelled"))
+        open()
+    }
+
     /**
      * Process custom amount input
      */
-    private fun processCustomAmount(amount: Int) {
-        if (customAmountType == null) return
-
+    private fun processCustomAmount(type: TransactionType, amount: Int) {
         try {
-            when (customAmountType) {
+            when (type) {
                 TransactionType.DEPOSIT -> {
                     handleDeposit(amount)
                 }
@@ -971,10 +964,6 @@ class GuildBankMenu(
                     player.sendMessage(lang.msg("menu.bank.feedback.manual_deduction_denied"))
                     return
                 }
-                null -> {
-                    // Should not happen due to null check above
-                    return
-                }
             }
 
             // Play success sound
@@ -983,71 +972,6 @@ class GuildBankMenu(
             // Menu operation - catching all exceptions to prevent UI failure
             player.sendMessage(lang.msg("menu.bank.feedback.processing_error", "reason" to e.message))
             player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
-        } finally {
-            customAmountType = null
-            awaitingCustomAmount = false
-        }
-    }
-
-    /**
-     * Handle inventory click events for anvil GUI
-     */
-    @EventHandler
-    fun onInventoryClick(event: InventoryClickEvent) {
-        if (event.whoClicked != player || !awaitingCustomAmount) return
-
-        if (event.inventory.type == InventoryType.ANVIL && event.slot == 2) {
-            event.isCancelled = true
-
-            // Get the result item (slot 2 is the result slot)
-            val resultItem = event.inventory.getItem(2)
-            if (resultItem != null && resultItem.type == Material.PAPER) {
-                val displayName = resultItem.itemMeta?.displayName()
-                if (displayName != null) {
-                    try {
-                        val amountText = displayName.toString().replace('\u00A7'.toString(), "").trim()
-                        val amount = amountText.toIntOrNull()
-
-                        if (amount != null && amount > 0) {
-                            // Close anvil GUI
-                            player.closeInventory()
-
-                            // Process the amount after a short delay to allow GUI to close
-                            object : BukkitRunnable() {
-                                override fun run() {
-                                    processCustomAmount(amount)
-                                }
-                            }.runTaskLater(net.lumalyte.lg.common.PluginKeys.getPlugin(), 1L)
-                        } else {
-                            player.sendMessage(lang.msg("menu.bank.feedback.positive_amount_required"))
-                            player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
-                        }
-                    } catch (e: Exception) {
-                // Menu operation - catching all exceptions to prevent UI failure
-            // Menu operation - catching all exceptions to prevent UI failure
-                        player.sendMessage(lang.msg("menu.bank.feedback.amount_read_error"))
-                        player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Handle inventory close events
-     */
-    @EventHandler
-    fun onInventoryClose(event: InventoryCloseEvent) {
-        if (event.player == player && awaitingCustomAmount) {
-            awaitingCustomAmount = false
-            customAmountType = null
-
-            // Reopen the bank menu after a short delay
-            object : BukkitRunnable() {
-                override fun run() {
-                    open()
-                }
-            }.runTaskLater(net.lumalyte.lg.common.PluginKeys.getPlugin(), 1L)
         }
     }
 
@@ -1056,6 +980,8 @@ class GuildBankMenu(
         if (event.player.uniqueId != player.uniqueId) return
 
         // Player disconnected - cleanup
+        customAmountType = null
+        chatInputListener.stopInputMode(player, this)
         cleanup()
     }
 
@@ -1068,13 +994,16 @@ class GuildBankMenu(
 
         // Unregister event listener
         try {
-            InventoryClickEvent.getHandlerList().unregister(this)
-            InventoryCloseEvent.getHandlerList().unregister(this)
             PlayerQuitEvent.getHandlerList().unregister(this)
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             // Ignore if already unregistered
         }
     }
-}
 
+    companion object CustomAmount {
+        /** REQ-307: "5000", "5,000" or "5_000"; anything else (or zero/negative) is rejected. */
+        internal fun parseCustomAmount(input: String): Int? =
+            input.trim().replace(",", "").replace("_", "").toIntOrNull()?.takeIf { it > 0 }
+    }
+}

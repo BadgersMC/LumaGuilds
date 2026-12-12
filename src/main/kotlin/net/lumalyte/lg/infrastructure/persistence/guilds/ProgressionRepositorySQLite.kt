@@ -688,10 +688,11 @@ class ProgressionRepositorySQLite(
 
     override fun deleteOldTransactions(maxAgeDays: Int): Int {
         val cutoffTime = Instant.now().minusSeconds(maxAgeDays * 24 * 60 * 60L)
-        val sql = "DELETE FROM experience_transactions WHERE timestamp < ?"
+        // Advancement rows are permanent once-per-guild payout receipts, not disposable history.
+        val sql = "DELETE FROM experience_transactions WHERE timestamp < ? AND source <> ?"
 
         return try {
-            storage.connection.executeUpdate(sql, cutoffTime.toEpochMilli())
+            storage.connection.executeUpdate(sql, cutoffTime.toEpochMilli(), ExperienceSource.GUILD_ADVANCEMENT.name)
         } catch (e: SQLException) {
             throw DatabaseOperationException("Failed to delete old transactions", e)
         }

@@ -5,6 +5,7 @@ import net.lumalyte.lg.application.persistence.ProgressionRepository
 import net.lumalyte.lg.application.services.GuildStallReadService
 import net.lumalyte.lg.application.services.StallReadResult
 import net.lumalyte.lg.domain.achievements.*
+import net.lumalyte.lg.domain.values.SystemAward
 import org.bukkit.Bukkit
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
@@ -24,17 +25,18 @@ internal class GuildAchievementRuntime(
     private val createdAt: (UUID) -> java.time.Instant? = { null },
     private val clock: () -> java.time.Instant = java.time.Instant::now,
     /**
-     * Pays guild XP at most once per payout ID (REQ-227). Returns true when paid now or already paid;
-     * false leaves the payout to be retried on a later check.
+     * Pays guild XP at most once per payout ID (REQ-227). Only PAID_NOW or ALREADY_PAID
+     * acknowledges the intent; failure (including an ambiguous acknowledgement) is retryable.
      */
     private val guildXp: (guildId: UUID, amount: Int, payoutId: UUID) -> net.lumalyte.lg.domain.values.SystemAward =
-        { _, _, _ -> net.lumalyte.lg.domain.values.SystemAward.PAID_NOW },
+        { _, _, _ -> SystemAward.FAILED },
     /**
      * REQ-300: where each member's last known playtime is kept between restarts. Required on
      * purpose: an in-memory default would let a wiring that forgets it silently re-read every
      * member's stats on each start.
      */
     playtimeStore: net.lumalyte.lg.domain.values.MemberPlaytimeStore,
+    private val outbox: GuildXpOutbox,
     /**
      * REQ-302: whether [participant]'s completion may pay [guildId]'s advancement XP. Guild-wide goals
      * (level, playtime, members, age) have no single participant and are never checked.
@@ -51,6 +53,9 @@ internal class GuildAchievementRuntime(
     val engine by lazy { GuildAchievementEngine(loadDefinitions()) }
     private val projection by lazy { GuildAchievementProjection(plugin, engine.definitions) }
     private val dirty = mutableSetOf<UUID>()
+    private val localIntents = linkedSetOf<UUID>()
+    private var retryCursor = ""
+    private var nextOutboxWarning = java.time.Instant.MIN
     private val failed = mutableSetOf<UUID>()
     private val records = mutableMapOf<UUID, AchievementRecord>()
     private val reviewRequired = mutableSetOf<UUID>()
@@ -63,21 +68,26 @@ internal class GuildAchievementRuntime(
         runCatching { GuildAchievementCompanions(plugin, this).start() }
             .onFailure { plugin.logger.severe("Achievement companion state unavailable; core tracking remains active: ${it.javaClass.simpleName}") }
         plugin.server.scheduler.runTaskTimer(plugin, Runnable {
+            retryGuildXp()
             Bukkit.getOnlinePlayers().forEach { player ->
                 if (player.uniqueId in dirty) runCatching { flush(player) }
             }
-            Bukkit.getOnlinePlayers().groupBy { guild(it.uniqueId) }.forEach { (guild, players) ->
-                if (guild != null) {
-                    refreshStallOwnership(players.first(), guild)
-                    val totals = totals(guild)
-                    players.forEach { player ->
-                        signal(player, "ROOT")
-                        signalTotals(player, totals)
-                        read(player)?.let { projection.project(player, it) }
-                    }
-                    // After members are signalled, so a goal reached this minute is announced by its first completer.
-                    payStanding(guild, totals)
+            val byGuild = mutableMapOf<UUID, MutableList<Player>>()
+            Bukkit.getOnlinePlayers().forEach { player ->
+                memberships(player.uniqueId).forEach { guild -> byGuild.getOrPut(guild) { mutableListOf() }.add(player) }
+            }
+            byGuild.forEach { (guild, players) ->
+                refreshStallOwnership(players.first(), guild)
+                val totals = totals(guild)
+                players.forEach { player ->
+                    signal(player, "ROOT", guildId = guild)
+                    signalTotals(player, guild, totals)
                 }
+                // After members are signalled, so a goal reached this minute is announced by its first completer.
+                payStanding(guild, totals)
+            }
+            byGuild.values.flatten().distinctBy { it.uniqueId }.forEach { player ->
+                read(player)?.let { projection.project(player, it) }
             }
         }, 100L, 1200L)
     }
@@ -88,7 +98,10 @@ internal class GuildAchievementRuntime(
         playtime.stop()
     }
 
-    fun guild(playerId: UUID): UUID? = members.getGuildsByPlayer(playerId).sortedBy { it.toString() }.firstOrNull()
+    private fun memberships(playerId: UUID): Set<UUID> = members.getGuildsByPlayer(playerId)
+    /** Without an explicit origin, more than one eligible guild is ambiguous. */
+    fun guild(playerId: UUID): UUID? = memberships(playerId).singleOrNull()
+    fun commonGuild(actor: UUID, other: UUID): UUID? = memberships(actor).intersect(memberships(other)).singleOrNull()
     fun isMember(playerId: UUID, guildId: UUID): Boolean = guildId in members.getGuildsByPlayer(playerId)
     fun online(guildId: UUID): List<Player> = members.getByGuild(guildId).mapNotNull { Bukkit.getPlayer(it.playerId) }
 
@@ -101,23 +114,27 @@ internal class GuildAchievementRuntime(
 
     fun initialize(player: Player) {
         playtime.record(player)
-        val guild = guild(player.uniqueId) ?: return
+        read(player)?.let { if (it.pendingGuildXp.isNotEmpty()) localIntents += player.uniqueId }
+        val guilds = memberships(player.uniqueId)
+        if (guilds.isEmpty()) return
         joining = true
         try {
             read(player)?.let { record ->
                 val pending = engine.pending(record)
-                if (pending.completed.isNotEmpty()) deliver(player, record, pending)
+                if (pending.completed.isNotEmpty()) deliver(player, record, pending, guildId = null) // Legacy personal progress has no origin guild.
             }
-            signal(player, "ROOT")
-            val totals = totals(guild)
-            // Pay what the guild already qualifies for first, so this member's catch-up reads as earned earlier.
-            payStanding(guild, totals)
-            signalTotals(player, totals)
+            guilds.forEach { guild ->
+                signal(player, "ROOT", guildId = guild)
+                val totals = totals(guild)
+                // Catch up each real guild independently; the personal tree still has one record.
+                payStanding(guild, totals)
+                signalTotals(player, guild, totals)
+            }
             read(player)?.let { projection.project(player, it) }
         } finally {
             joining = false
         }
-        refreshStallOwnership(player, guild)
+        guilds.forEach { refreshStallOwnership(player, it) }
     }
 
     /** Existing ownership qualifies. Unavailable or late data never invents a purchase or an award. */
@@ -129,10 +146,10 @@ internal class GuildAchievementRuntime(
         }.whenComplete { result, error ->
             plugin.server.scheduler.runTask(plugin, Runnable {
                 ownershipReads.remove(guildId)
-                if (error == null && viewer.isOnline && guild(viewer.uniqueId) == guildId &&
+                if (error == null && viewer.isOnline && isMember(viewer.uniqueId, guildId) &&
                     result is StallReadResult.Available && result.stalls.any { it.state in setOf("OWNED", "GRACE") }) {
-                    online(guildId).filter { isMember(it.uniqueId, guildId) }.forEach {
-                        signal(it, "GUILD_STALL_OWNED", absolute = true)
+                    online(guildId).forEach {
+                        signal(it, "GUILD_STALL_OWNED", absolute = true, guildId = guildId)
                     }
                 }
             })
@@ -155,13 +172,18 @@ internal class GuildAchievementRuntime(
             count
         }
         AchievementRecord(progress, strings(json.getJSONArray("rewarded")), strings(json.getJSONArray("receipts")),
-            json.optString("tracked").takeIf { it.isNotBlank() && it != "null" }).also { records[player.uniqueId] = it }
+            json.optString("tracked").takeIf { it.isNotBlank() && it != "null" },
+            if (!json.has("pendingGuildXp")) emptySet() else json.getJSONArray("pendingGuildXp").let { a ->
+                (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+                    GuildXpIntent(UUID.fromString(o.getString("guild")), o.getString("node"), o.getInt("amount"))
+                } }.toSet()
+            }).also { records[player.uniqueId] = it }
     }.onFailure { error ->
         if (failed.add(player.uniqueId)) plugin.logger.warning("Guild achievements unavailable for ${player.uniqueId}: ${error.javaClass.simpleName}; retained data was not cleared")
     }.getOrNull()
 
     fun track(player: Player, id: String?): Boolean {
-        if (guild(player.uniqueId) == null || id != null && engine.definitions.none { it.id == id }) return false
+        if (memberships(player.uniqueId).isEmpty() || id != null && engine.definitions.none { it.id == id }) return false
         val before = read(player) ?: return false
         write(player, before.copy(tracked = id))
         flush(player)
@@ -169,27 +191,33 @@ internal class GuildAchievementRuntime(
     }
 
     fun signal(player: Player, type: String, target: String? = null, amount: Int = 1,
-        absolute: Boolean = false, receipt: String? = null) {
+        absolute: Boolean = false, receipt: String? = null, guildId: UUID? = null) {
         if (!Bukkit.isPrimaryThread()) {
-            plugin.server.scheduler.runTask(plugin, Runnable { if (player.isOnline) signal(player, type, target, amount, absolute, receipt) })
+            // An unscoped delayed action cannot reconstruct the actor's membership at occurrence.
+            if (guildId == null) return
+            plugin.server.scheduler.runTask(plugin, Runnable { if (player.isOnline) signal(player, type, target, amount, absolute, receipt, guildId) })
             return
         }
-        if (!player.isOnline || guild(player.uniqueId) == null) return
+        if (!player.isOnline) return
+        // A stale explicit origin must not fall back to another membership.
+        val origin = if (guildId == null) guild(player.uniqueId) else guildId.takeIf { isMember(player.uniqueId, it) }
+        if (origin == null) return
         val before = read(player) ?: return
         val change = engine.advance(before, type, target, amount, absolute, receipt)
         if (change.record == before) return
-        deliver(player, before, change)
+        val event = if (type == "KOTH_CAPTURE") WinterFellOpeningXp.origin(type, receipt, clock()) else null
+        deliver(player, before, change, origin, event)
     }
 
-    private fun deliver(player: Player, before: AchievementRecord, change: AchievementChange) {
+    private fun deliver(player: Player, before: AchievementRecord, change: AchievementChange, guildId: UUID?, opening: UUID? = null) {
+        if (change.completed.isEmpty()) { write(player, change.record); return }
         val xp = change.completed.sumOf { it.personalXp }
         val oldXp = Triple(player.totalExperience, player.level, player.exp)
+        var personalSaved = false
         try {
-            // Claimed IDs and experience are saved together in player.dat; no guild XP or bank calls here.
-            write(player, change.record)
-            if (xp > 0) player.giveExp(xp)
-            val guildId = guild(player.uniqueId)
             val held = mutableMapOf<String, net.lumalyte.lg.domain.values.AdvancementXpEligibility.Decision>()
+            val staged = mutableMapOf<GuildAchievement, GuildXpIntent>()
+            val fallback = mutableSetOf<GuildXpIntent>()
             val payouts = change.completed.associateWith { node ->
                 guildId?.let { guild ->
                     val decision = if (node.guildXp > 0 && payoutId(guild, node.id) !in paidGuildXp) eligibility(player, guild) else null
@@ -199,21 +227,44 @@ internal class GuildAchievementRuntime(
                     if (decision == net.lumalyte.lg.domain.values.AdvancementXpEligibility.Decision.SHARED) {
                         held[node.id] = decision
                         null
-                    } else payGuild(guild, node)
+                    } else if (node.guildXp <= 0) null
+                    else if (payoutId(guild, node.id) in paidGuildXp) SystemAward.ALREADY_PAID
+                    else {
+                        val intent = GuildXpIntent(guild, node.id, node.guildXp)
+                        val ready = stage(intent, opening)
+                        if (ready != null) staged[node] = ready else fallback += intent
+                        SystemAward.FAILED // Never show money/XP until the ledger confirms it.
+                    }
                 }
-            }
-            if (change.completed.isNotEmpty()) flush(player)
-            if (change.completed.isNotEmpty()) projection.project(player, change.record)
+            }.toMutableMap()
+            // A confirmed event is recoverable before the personal claim is saved: normally in SQL;
+            // if SQL is unavailable, its exact intent and personal XP are instead saved together in player.dat.
+            val record = change.record.copy(pendingGuildXp = change.record.pendingGuildXp + fallback)
+            write(player, record)
+            if (xp > 0) player.giveExp(xp)
+            flush(player)
+            personalSaved = true
+            staged.forEach { (node, intent) -> payouts[node] = settle(intent) }
+            projection.project(player, record)
             change.completed.forEach { node ->
                 val decision = held[node.id]
-                announce(player, node, decision == null && broadcasts(payouts[node], joining), withheld = decision)
+                val payout = payouts[node]
+                val public = decision == null && (node.guildXp == 0 || payout != null) && broadcasts(payout, joining)
+                announce(player, node, public, payout, staged[node]?.amount, withheld = decision)
                 if (decision != null) plugin.logger.info(
                     "Held guild XP for advancement ${node.id} (guild $guildId, completed by ${player.uniqueId}): ${decision.name.lowercase()} connection")
             }
         } catch (error: Exception) {
+            if (personalSaved) {
+                // A display/provider failure cannot undo a confirmed player save. SQL retains any unpaid intents.
+                plugin.logger.warning("Could not finish achievement feedback for ${player.uniqueId}: ${error.javaClass.simpleName}")
+                return
+            }
             // Only a verified unchanged XP outcome is retryable. Ambiguous outcomes retain claimed IDs.
             if (Triple(player.totalExperience, player.level, player.exp) == oldXp) {
-                write(player, change.record.copy(rewarded = before.rewarded))
+                // Keep any locally retained decision, even if personal XP delivery needs review.
+                val retained = records[player.uniqueId]?.pendingGuildXp ?: before.pendingGuildXp
+                write(player, change.record.copy(rewarded = before.rewarded, pendingGuildXp = retained))
                 runCatching { flush(player) }
             } else {
                 reviewRequired += player.uniqueId
@@ -225,11 +276,15 @@ internal class GuildAchievementRuntime(
     }
 
     /** [public] celebrates to the server (toast, chat, Discord); otherwise only this member is told. */
-    private fun announce(player: Player, node: GuildAchievement, public: Boolean,
+    private fun announce(player: Player, node: GuildAchievement, public: Boolean, payout: SystemAward?, paidAmount: Int?,
         withheld: net.lumalyte.lg.domain.values.AdvancementXpEligibility.Decision? = null) {
         if (public) projection.celebrate(player, node.id)
         player.sendMessage(net.kyori.adventure.text.Component.text(
-            if (public || withheld != null) "Guild achievement: ${node.title}" else "Guild achievement: ${node.title} (your guild earned this earlier)",
+            when (payout) {
+                SystemAward.ALREADY_PAID -> "Guild achievement: ${node.title} (your guild earned this earlier)"
+                SystemAward.FAILED -> "Guild achievement: ${node.title} (guild XP pending)"
+                else -> "Guild achievement: ${node.title}"
+            },
             net.kyori.adventure.text.format.NamedTextColor.GOLD,
         ))
         if (withheld != null) player.sendMessage(net.kyori.adventure.text.Component.text(
@@ -240,9 +295,9 @@ internal class GuildAchievementRuntime(
         node.messages.forEach {
             player.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(it))
         }
-        if (public && node.guildXp > 0) {
+        if (public && payout == SystemAward.PAID_NOW && paidAmount != null) {
             player.sendMessage(net.kyori.adventure.text.Component.text(
-                "+${"%,d".format(java.util.Locale.ROOT, node.guildXp)} guild XP",
+                "+${"%,d".format(java.util.Locale.ROOT, paidAmount)} guild XP",
                 net.kyori.adventure.text.format.NamedTextColor.GOLD,
             ))
         }
@@ -257,7 +312,7 @@ internal class GuildAchievementRuntime(
             plugin.server.scheduler.runTask(plugin, Runnable { shared(guildId, type, target, amount, absolute, receipt) })
             return
         }
-        online(guildId).forEach { signal(it, type, target, amount, absolute, receipt) }
+        online(guildId).forEach { signal(it, type, target, amount, absolute, receipt, guildId) }
     }
 
     fun projectionAvailable(): Boolean = projection.available
@@ -267,6 +322,7 @@ internal class GuildAchievementRuntime(
     fun leave(player: Player) {
         runCatching { playtime.record(player) }
         if (player.uniqueId in dirty) flush(player)
+        localIntents.remove(player.uniqueId)
         records.remove(player.uniqueId)
         failed.remove(player.uniqueId)
     }
@@ -301,11 +357,58 @@ internal class GuildAchievementRuntime(
         if (node.guildXp <= 0) return null
         val id = payoutId(guildId, node.id)
         if (id in paidGuildXp) return net.lumalyte.lg.domain.values.SystemAward.ALREADY_PAID
-        val result = runCatching { guildXp(guildId, node.guildXp, id) }
-            .onFailure { plugin.logger.warning("Guild XP for advancement ${node.id} will be retried: ${it.javaClass.simpleName}") }
-            .getOrDefault(net.lumalyte.lg.domain.values.SystemAward.FAILED)
-        if (result != net.lumalyte.lg.domain.values.SystemAward.FAILED) paidGuildXp += id
+        return stage(GuildXpIntent(guildId, node.id, node.guildXp))?.let(::settle) ?: SystemAward.FAILED
+    }
+
+    private fun stage(intent: GuildXpIntent, opening: UUID? = null): GuildXpIntent? = try {
+        if (opening != null && intent.node == WinterFellOpeningXp.NODE && intent.amount == 2500)
+            outbox.stageOpening(intent, opening)
+        else outbox.stage(intent)
+    } catch (e: Exception) {
+        warnPending(e)
+        null
+    }
+
+    private fun settle(intent: GuildXpIntent): SystemAward {
+        val result = if (intent.id in paidGuildXp) SystemAward.ALREADY_PAID else try {
+            guildXp(intent.guild, intent.amount, intent.id)
+        } catch (e: Exception) {
+            warnPending(e)
+            SystemAward.FAILED
+        }
+        if (result != SystemAward.FAILED) {
+            paidGuildXp += intent.id
+            try { outbox.acknowledge(intent) } catch (e: Exception) { warnPending(e) }
+        }
         return result
+    }
+
+    /** One fallback player plus at most eight SQL receipts per minute, including when nobody is online.
+     * Advancing by stable key prevents a permanently failing receipt from starving its neighbors. */
+    internal fun retryGuildXp() {
+        localIntents.firstOrNull()?.let { owner ->
+            localIntents.remove(owner)
+            val player = Bukkit.getPlayer(owner)
+            val record = player?.let(::read)
+            if (player != null && record != null) {
+                val moved = record.pendingGuildXp.take(4).filter { stage(it) != null }.toSet()
+                if (moved.isNotEmpty()) write(player, record.copy(pendingGuildXp = record.pendingGuildXp - moved))
+                if ((record.pendingGuildXp - moved).isNotEmpty()) localIntents += owner
+            }
+        }
+        try {
+            val pending = outbox.page(retryCursor, 8)
+            pending.forEach { settle(it) }
+            retryCursor = if (pending.size < 8) "" else pending.last().id.toString()
+        } catch (e: Exception) { warnPending(e) }
+    }
+
+    private fun warnPending(cause: Exception) {
+        val now = clock()
+        if (!now.isBefore(nextOutboxWarning)) {
+            plugin.logger.warning("Guild advancement XP delivery is pending: ${cause.javaClass.simpleName}")
+            nextOutboxWarning = now.plusSeconds(60)
+        }
     }
 
     /** REQ-228: guild-wide goals pay the guild once it qualifies, even if members completed them earlier. */
@@ -321,15 +424,16 @@ internal class GuildAchievementRuntime(
         }.forEach { payGuild(guildId, it) }
     }
 
-    private fun signalTotals(player: Player, totals: GuildTotals) {
-        totals.level?.let { signal(player, "GUILD_LEVEL_UP", it.toString()) }
-        totals.hours?.let { signal(player, "GUILD_COMBINED_PLAYTIME", amount = it, absolute = true) }
-        signal(player, "GUILD_MEMBER_COUNT", amount = totals.members, absolute = true)
-        totals.ageDays?.let { signal(player, "GUILD_AGE_DAYS", amount = it, absolute = true) }
+    private fun signalTotals(player: Player, guildId: UUID, totals: GuildTotals) {
+        totals.level?.let { signal(player, "GUILD_LEVEL_UP", it.toString(), guildId = guildId) }
+        totals.hours?.let { signal(player, "GUILD_COMBINED_PLAYTIME", amount = it, absolute = true, guildId = guildId) }
+        signal(player, "GUILD_MEMBER_COUNT", amount = totals.members, absolute = true, guildId = guildId)
+        totals.ageDays?.let { signal(player, "GUILD_AGE_DAYS", amount = it, absolute = true, guildId = guildId) }
     }
 
     private fun write(player: Player, record: AchievementRecord) {
         records[player.uniqueId] = record
+        if (record.pendingGuildXp.isNotEmpty()) localIntents += player.uniqueId
         dirty += player.uniqueId
     }
 
@@ -338,6 +442,9 @@ internal class GuildAchievementRuntime(
         val json = JSONObject().put("schema", 1).put("progress", JSONObject(record.progress))
             .put("rewarded", JSONArray(record.rewarded.toList())).put("receipts", JSONArray(record.receipts.toList()))
             .put("tracked", record.tracked ?: JSONObject.NULL)
+            .put("pendingGuildXp", JSONArray(record.pendingGuildXp.map {
+                JSONObject().put("guild", it.guild.toString()).put("node", it.node).put("amount", it.amount)
+            }))
             .put("reviewRequired", player.uniqueId in reviewRequired)
         player.persistentDataContainer.set(key, PersistentDataType.STRING, json.toString())
         player.saveData()
@@ -365,18 +472,24 @@ internal class GuildAchievementRuntime(
         /** REQ-229: the guild's first completion is public; catch-ups and repeats are private. */
         fun broadcasts(payout: net.lumalyte.lg.domain.values.SystemAward?, joining: Boolean): Boolean = when (payout) {
             net.lumalyte.lg.domain.values.SystemAward.PAID_NOW -> true
-            net.lumalyte.lg.domain.values.SystemAward.ALREADY_PAID -> false
+            SystemAward.ALREADY_PAID, SystemAward.FAILED -> false
             else -> !joining
         }
 
         fun payoutId(guildId: UUID, nodeId: String): UUID =
-            UUID.nameUUIDFromBytes("lumaguilds:advancement-xp:$guildId:$nodeId".toByteArray(Charsets.UTF_8))
+            GuildXpIntent.payoutId(guildId, nodeId)
 
-        /** Whole hours from vanilla play ticks, with no upper limit below Int.MAX_VALUE (REQ-226). */
+        /** Sum the guild's play ticks before flooring to whole hours (REQ-226 and REQ-300). */
         fun playHours(ticks: List<Long>): Int {
-            var total = 0L
-            for (t in ticks) { total += t.coerceAtLeast(0L) / 72_000L; if (total >= Int.MAX_VALUE) return Int.MAX_VALUE }
-            return total.toInt()
+            val ticksPerHour = 72_000L
+            val maxCountedTicks = Int.MAX_VALUE.toLong() * ticksPerHour
+            var totalTicks = 0L
+            for (value in ticks) {
+                val memberTicks = value.coerceAtLeast(0L)
+                if (memberTicks >= maxCountedTicks - totalTicks) return Int.MAX_VALUE
+                totalTicks += memberTicks
+            }
+            return (totalTicks / ticksPerHour).toInt()
         }
     }
 }

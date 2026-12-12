@@ -2950,11 +2950,10 @@ menu:
       install: '<red>Please install Vault and an economy plugin (Essentials, iConomy, etc.)'
       contact: '<red>Contact your server administrator for assistance.'
     anvil:
-      deposit_title: 'Enter Deposit Amount'
-      withdraw_title: 'Enter Withdrawal Amount'
-      deposit_prompt: '<green>Enter the amount you want to deposit in the anvil.'
-      withdraw_prompt: '<green>Enter the amount you want to withdraw in the anvil.'
-      numbers_only: '<gray>Use numbers only (e.g., 5000, 10000)'
+      deposit_prompt: '<green>Type the amount you want to deposit in chat.'
+      withdraw_prompt: '<green>Type the amount you want to withdraw in chat.'
+      numbers_only: '<gray>Numbers only (e.g. 5000 or 10,000). Your message is not sent to chat. Type <white>cancel</white> to stop.'
+      cancelled: '<yellow>Bank transaction cancelled.'
     balance:
       title: Current Balance
       current: 'Guild Balance: <balance>'
@@ -2983,7 +2982,6 @@ menu:
       manual_deduction_denied: '<red>Cannot manually enter deductions.'
       processing_error: '<red>Error processing transaction: <reason>'
       positive_amount_required: '<red>Invalid amount. Please enter a positive number.'
-      amount_read_error: '<red>Error reading amount. Please try again.'
       vault_unavailable: 'Vault economy not available! Guild Bank requires Vault and an economy plugin (Essentials, iConomy, etc.)'
       withdraw_permission_denied: '<red>You don''t have permission to withdraw from the bank!'
       vault_withdraw_failed: '<red>Failed to withdraw from guild vault!'

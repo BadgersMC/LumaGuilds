@@ -56,6 +56,32 @@ class ExperienceAwardRepositorySQLTest {
     }
 
     @Test
+    fun `retention keeps the durable advancement receipt and prevents an overdue payout replay`() {
+        val past = Instant.now().minusSeconds(100L * 24 * 60 * 60)
+        val milestone = request().copy(source = ExperienceSource.GUILD_ADVANCEMENT, occurredAt = past)
+        val awardPolicy = ExperiencePolicy(
+            ExperienceSource.GUILD_ADVANCEMENT, "GUILD_ADVANCEMENT", 1, 0, CapPeriod.UNLIMITED, true,
+        )
+        val oldOrdinary = request().copy(occurredAt = past)
+        val recentOrdinary = request().copy(occurredAt = Instant.now())
+        repository.awardAtomically(milestone, awardPolicy, 25, null)
+        repository.awardAtomically(oldOrdinary, policy, 2, policy.windowContaining(past))
+        repository.awardAtomically(recentOrdinary, policy, 2, policy.windowContaining(recentOrdinary.occurredAt))
+
+        val cleanup = ProgressionRepositorySQLite(
+            storage, io.mockk.mockk<net.lumalyte.lg.application.services.ConfigService>(relaxed = true),
+        )
+        assertEquals(1, cleanup.deleteOldTransactions(90))
+        assertEquals(2, rowCount("experience_transactions"))
+        val restarted = ExperienceAwardRepositorySQL(storage, curve)
+        assertEquals(
+            ExperienceAwardResult.Duplicate,
+            restarted.awardAtomically(milestone.copy(occurredAt = Instant.now()), awardPolicy, 25, null),
+        )
+        assertEquals(29, intValue("SELECT total_experience AS value FROM guild_progression WHERE guild_id = ?", guildId))
+    }
+
+    @Test
     fun `award waits for another writer before reading its transaction snapshot`() {
         storage.connection.executeUpdate("CREATE TABLE unrelated_writer (value INTEGER)")
         storage.connection.connection.use { blocker ->
