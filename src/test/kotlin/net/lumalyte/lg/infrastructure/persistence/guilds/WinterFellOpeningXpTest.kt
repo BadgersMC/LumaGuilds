@@ -95,7 +95,9 @@ class WinterFellOpeningXpTest {
         assertEquals(50_000, total())
         assertEquals(47_500, evidence(proof).bonus?.amount)
         assertEquals(slot, evidence(proof).bonus?.id)
-        assertEquals(0, ProgressionRepositorySQLite(storage, mockk(relaxed = true)).deleteOldTransactions(0))
+        // Force a cutoff after both synthetic timestamps, even if this test runs before opening day.
+        val age = java.time.Duration.between(Instant.ofEpochMilli(proof.won + 100), Instant.now()).toDays().toInt()
+        assertEquals(0, ProgressionRepositorySQLite(storage, mockk(relaxed = true)).deleteOldTransactions(age - 1))
         assertEquals(50_000, total())
     }
 
@@ -148,18 +150,43 @@ class WinterFellOpeningXpTest {
         assertEquals(2500, total())
     }
 
+    @Test fun changingWinnerOrReceiptBetweenQuoteAndWriteHolds() {
+        payNative()
+        val snapshot = evidence(proof)
+        var reads = 0
+        var writes = 0
+        assertThrows(IllegalStateException::class.java) {
+            WinterFellOpeningXp.verifyOrSettle(first,
+                { if (++reads == 1) proof else proof.copy(guild = UUID.randomUUID()) }, ::evidence
+            ) { _, _, _, _ -> writes++; SystemAward.FAILED }
+        }
+        reads = 0
+        assertThrows(IllegalStateException::class.java) {
+            WinterFellOpeningXp.verifyOrSettle(first, { proof },
+                { if (++reads == 1) snapshot else snapshot.copy(pending = true) }
+            ) { _, _, _, _ -> writes++; SystemAward.FAILED }
+        }
+        assertEquals(0, writes)
+        assertEquals(2500, total())
+    }
+
     @Test fun simultaneousRetriesUseOnePermanentSlot() {
         payNative()
         val provider = service(proof.won + 10)
         val threads = Executors.newFixedThreadPool(2)
-        val startGate = CountDownLatch(1)
+        val bothReady = CountDownLatch(2)
         try {
             val tasks = List(2) { threads.submit<Boolean> {
-                startGate.await()
-                runCatching { run(first, provider).paid }.getOrDefault(false)
+                runCatching {
+                    WinterFellOpeningXp.verifyOrSettle(first, { proof }, ::evidence) { g, n, kind, id ->
+                        bothReady.countDown()
+                        check(bothReady.await(10, TimeUnit.SECONDS))
+                        provider.awardSystemExperienceOnce(g, n, kind, id)
+                    }.paid
+                }.getOrDefault(false)
             } }
-            startGate.countDown()
             val results = tasks.map { it.get(20, TimeUnit.SECONDS) }
+            assertEquals(0L, bothReady.count)
             assertTrue(results.any { it })
             assertTrue(run(first).paid)
             assertEquals(50_000, total())

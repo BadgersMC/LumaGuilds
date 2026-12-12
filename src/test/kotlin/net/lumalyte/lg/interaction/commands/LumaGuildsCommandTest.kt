@@ -57,6 +57,26 @@ class LumaGuildsCommandTest {
     private lateinit var mockCommand: Command
     private lateinit var mockPlugin: org.bukkit.plugin.Plugin
 
+    @Test
+    fun `WinterFell remains private even for operators and console-like senders`() {
+        val settle = arrayOf("winterfellxp", "settle", UUID.randomUUID().toString(), UUID.randomUUID().toString(), "50000")
+        for (op in listOf(false, true)) {
+            player.isOp = op
+            command.onCommand(player, mockCommand, COMMAND_NAME, arrayOf("winterfellxp", "preview"))
+            command.onCommand(player, mockCommand, COMMAND_NAME, settle)
+            assertFalse(command.onTabComplete(player, mockCommand, COMMAND_NAME, arrayOf("")).contains("winterfellxp"))
+        }
+        val notTheServer = mockk<org.bukkit.command.ConsoleCommandSender>(relaxed = true)
+        command.onCommand(notTheServer, mockCommand, COMMAND_NAME, settle)
+        verify(exactly = 0) { notTheServer.sendMessage(any<String>()) }
+        // A genuine server console still cannot settle without the exact KOTH provider running.
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, settle)
+        assertTrue(xpTasks.isEmpty())
+        assertTrue(xpReplies.isEmpty())
+        verify(exactly = 0) { progressionService.awardSystemExperienceOnce(any(), any(), any(), any()) }
+        verify(exactly = 0) { progressionService.awardUncappedSystemExperienceOnce(any(), any(), any(), any()) }
+    }
+
     @BeforeEach
     fun setUp() {
         // Set up MockBukkit
