@@ -17,6 +17,8 @@ data class GuildXpIntent(val guild: UUID, val node: String, val amount: Int) {
 internal interface GuildXpOutbox {
     /** First admitted amount wins. Returns the durable intent; never overwrites an existing decision. */
     fun stage(intent: GuildXpIntent): GuildXpIntent
+    /** Optional event evidence never changes ordinary queue semantics on a legacy store. */
+    fun stageOpening(intent: GuildXpIntent, event: UUID): GuildXpIntent = stage(intent)
     fun page(after: String, limit: Int): List<GuildXpIntent>
     /** Called only after the progression ledger confirmed this exact id. */
     fun acknowledge(intent: GuildXpIntent)
