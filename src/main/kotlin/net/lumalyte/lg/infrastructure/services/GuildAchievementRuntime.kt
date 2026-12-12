@@ -205,10 +205,11 @@ internal class GuildAchievementRuntime(
         val before = read(player) ?: return
         val change = engine.advance(before, type, target, amount, absolute, receipt)
         if (change.record == before) return
-        deliver(player, before, change, origin)
+        val event = if (type == "KOTH_CAPTURE") WinterFellOpeningXp.origin(type, receipt, clock()) else null
+        deliver(player, before, change, origin, event)
     }
 
-    private fun deliver(player: Player, before: AchievementRecord, change: AchievementChange, guildId: UUID?) {
+    private fun deliver(player: Player, before: AchievementRecord, change: AchievementChange, guildId: UUID?, opening: UUID? = null) {
         if (change.completed.isEmpty()) { write(player, change.record); return }
         val xp = change.completed.sumOf { it.personalXp }
         val oldXp = Triple(player.totalExperience, player.level, player.exp)
@@ -230,7 +231,7 @@ internal class GuildAchievementRuntime(
                     else if (payoutId(guild, node.id) in paidGuildXp) SystemAward.ALREADY_PAID
                     else {
                         val intent = GuildXpIntent(guild, node.id, node.guildXp)
-                        val ready = stage(intent)
+                        val ready = stage(intent, opening)
                         if (ready != null) staged[node] = ready else fallback += intent
                         SystemAward.FAILED // Never show money/XP until the ledger confirms it.
                     }
@@ -359,8 +360,10 @@ internal class GuildAchievementRuntime(
         return stage(GuildXpIntent(guildId, node.id, node.guildXp))?.let(::settle) ?: SystemAward.FAILED
     }
 
-    private fun stage(intent: GuildXpIntent): GuildXpIntent? = try {
-        outbox.stage(intent)
+    private fun stage(intent: GuildXpIntent, opening: UUID? = null): GuildXpIntent? = try {
+        if (opening != null && intent.node == WinterFellOpeningXp.NODE && intent.amount == 2500)
+            outbox.stageOpening(intent, opening)
+        else outbox.stage(intent)
     } catch (e: Exception) {
         warnPending(e)
         null

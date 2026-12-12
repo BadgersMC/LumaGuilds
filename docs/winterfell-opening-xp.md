@@ -16,17 +16,35 @@ unrelated matches never qualify. Never infer a winner from the live roster.
 
 The winning guild must have a committed 2,500 XP Taking the High Ground
 receipt. The slot for that permanent achievement is **not** reused. Its time
-relative to the planned match reservation and committed win controls the balance:
+relative to the match and the exact native queue origin control the balance:
 
 | Verified native receipt | Opener contribution | Supplement |
 | --- | ---: | ---: |
 | Before this match started | 0 | 50,000 |
-| Inside this match's strictly bounded completion interval | 2,500 | 47,500 |
-| Absent, pending, wrong amount, wrong guild, other actor, late or ambiguous | unknown | HOLD |
+| At/after this match's reservation with this exact event ID in the origin table | 2,500 | 47,500 |
+| Absent, pending, wrong amount, wrong guild, other actor, unbound new grant or ambiguous | unknown | HOLD |
 
 A hold is not permission to create a missing receipt, clear a queue, change
-the amount, grant XP manually or backfill data. Delayed delivery after the
-bounded window or a missing origin marker needs separate reviewed evidence.
+the amount, grant XP manually or backfill data. Never infer the native 2,500
+from a timestamp or correlation alone. A receipt predating the opener cannot
+also claim this opener's origin.
+
+## Durable correlation for a late native award
+
+Only the existing public winner's KOTH_CAPTURE signal carries its exact
+`koth:<event UUID>` through the ordinary eligibility path. During the bounded
+completion window, when a newly eligible Taking the High Ground payout would
+be admitted, an additive SQL table can store its origin alongside a **fresh**
+pending insert, in the same transaction. It does not rewrite or adopt an old
+pending row or receipt. The event ID is checked against KOTH's separate
+match proof; this callback alone cannot authorize XP. The origin is retained
+after acknowledgment and across restarts. Delayed retries are acceptable
+only for that exact event and only after the queue is clear.
+
+If the first SQL stage was unavailable and player.dat was the only fallback,
+or if correlation could not be stored, normal native delivery still uses
+the original payout ID. A new, unbound native receipt holds the supplement
+regardless of timing. Never inject, repair or infer its origin manually.
 
 ## Operator review
 
@@ -60,6 +78,8 @@ SELECT id, guild_id, amount, source, timestamp, actor_id IS NULL AS system_recei
 FROM experience_transactions WHERE id IN (?, ?);
 SELECT id, guild_id, amount, node_id
 FROM guild_advancement_xp_pending WHERE id=?;
+-- If present, verify the same native ID, winning guild, 2500 and the exact match UUID.
+SELECT id, guild_id, event_id, amount FROM guild_winterfell_xp_origin WHERE id=?;
 ```
 
 Both ledger entries must belong to the authoritative winner, be
@@ -69,5 +89,5 @@ the ledger can write (including a custom boost). Standard XP rules, boosts
 and retention remain unchanged for every other transaction. The fixed slot
 is global to this one opening, never per operator or retry.
 
-No direct SQL mutation, schema migration, provider bypass, payout on a bare
+No manual SQL mutation, old-row migration, provider bypass, payout on a bare
 event, release or remote action is authorized by this document.

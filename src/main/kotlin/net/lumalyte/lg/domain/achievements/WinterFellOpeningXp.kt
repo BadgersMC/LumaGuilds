@@ -15,6 +15,14 @@ internal object WinterFellOpeningXp {
     const val NODE = "taking_the_high_ground"
     val slot: UUID = UUID.nameUUIDFromBytes("lumaguilds:koth:winterfell:20261212T2000Z:balance:v1".toByteArray(Charsets.UTF_8))
 
+    /** Only GuildAchievementCompanions' exact KOTH_CAPTURE receipt in the launch window is eligible for binding. */
+    fun origin(type: String, receipt: String?, at: Instant): UUID? {
+        if (type != "KOTH_CAPTURE" || receipt == null ||
+            at.toEpochMilli() !in (open + 900_000L)..(open + 2_160_000L)) return null
+        return runCatching { UUID.fromString(receipt.removePrefix("koth:")) }.getOrNull()
+            ?.takeIf { it != zero && receipt == "koth:$it" }
+    }
+
     data class Proof(
         val event: UUID, val guild: UUID, val started: Long, val reserved: Long, val won: Long,
     ) {
@@ -35,7 +43,7 @@ internal object WinterFellOpeningXp {
     data class Receipt(
         val id: UUID, val guild: UUID, val amount: Int, val source: String, val at: Long, val actor: String?,
     )
-    data class Evidence(val native: Receipt?, val pending: Boolean, val bonus: Receipt?)
+    data class Evidence(val native: Receipt?, val pending: Boolean, val bonus: Receipt?, val origin: UUID?)
     data class Result(val proof: Proof, val supplement: Int, val paid: Boolean)
     data class Confirmation(val event: UUID, val guild: UUID, val supplement: Int)
 
@@ -45,14 +53,14 @@ internal object WinterFellOpeningXp {
         val original = checkNotNull(evidence.native) { "No native receipt" }
         check(original.id == proof.native && original.guild == proof.guild && original.actor == null &&
             original.source == ExperienceSource.GUILD_ADVANCEMENT.name && original.amount == 2_500)
-        val topUp = when (original.at) {
-            in 1L until proof.started -> 50_000
-            in proof.reserved..proof.won -> 47_500
+        val topUp = when {
+            original.at in 1L until proof.started && evidence.origin != proof.event -> 50_000
+            original.at >= proof.reserved && evidence.origin == proof.event -> 47_500
             else -> error("Native receipt cannot be assigned to this match")
         }
         evidence.bonus?.let {
             check(it.id == slot && it.guild == proof.guild && it.actor == null && it.amount == topUp &&
-                it.source == ExperienceSource.GUILD_ADVANCEMENT.name && it.at >= proof.won)
+                it.source == ExperienceSource.GUILD_ADVANCEMENT.name && it.at >= maxOf(proof.won, original.at))
         }
         return Result(proof, topUp, evidence.bonus != null)
     }
@@ -62,14 +70,17 @@ internal object WinterFellOpeningXp {
         confirmation: Confirmation?,
         proof: () -> Proof,
         receipts: (Proof) -> Evidence,
+        now: Long = System.currentTimeMillis(),
         award: (UUID, Int, ExperienceSource, UUID) -> SystemAward,
     ): Result {
         val first = proof()
-        val quote = assess(first, receipts(first))
+        val evidence = receipts(first)
+        val quote = assess(first, evidence)
         if (confirmation == null) return quote
         check(confirmation == Confirmation(first.event, first.guild, quote.supplement))
         if (quote.paid) return quote
-        check(proof() == first && assess(first, receipts(first)) == quote)
+        check(now >= maxOf(first.won, checkNotNull(evidence.native).at))
+        check(proof() == first && receipts(first) == evidence)
         try {
             // Only GUILD_ADVANCEMENT receipts survive ledger retention. A separate UUID does not consume the normal node.
             award(first.guild, quote.supplement, ExperienceSource.GUILD_ADVANCEMENT, slot)

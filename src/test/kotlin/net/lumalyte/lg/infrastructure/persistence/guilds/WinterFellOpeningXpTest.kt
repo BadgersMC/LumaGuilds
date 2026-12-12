@@ -1,6 +1,8 @@
 package net.lumalyte.lg.infrastructure.persistence.guilds
 
-import io.mockk.mockk
+import io.mockk.*
+import net.lumalyte.lg.infrastructure.services.GuildAchievementRuntime
+import org.mockbukkit.mockbukkit.MockBukkit
 import net.lumalyte.lg.application.persistence.ExperienceAwardRepository
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.PermanentExperienceService
@@ -75,17 +77,20 @@ class WinterFellOpeningXpTest {
     private fun total() = storage.connection.getFirstRow(
         "SELECT total_experience FROM guild_progression WHERE guild_id=?", proof.guild.toString()
     )?.getInt("total_experience") ?: 0
-    private fun payNative(at: Long = proof.reserved, amount: Int = 2500) =
-        service(at).awardSystemExperienceOnce(proof.guild, amount, source, native.id)
+    private fun payNative(at: Long = proof.reserved, event: UUID = proof.event): SystemAward {
+        val intent = if (at < proof.started) outbox.stage(native) else outbox.stageOpening(native, event)
+        return service(at).awardSystemExperienceOnce(proof.guild, intent.amount, source, intent.id)
+            .also { if (it != SystemAward.FAILED) outbox.acknowledge(intent) }
+    }
     private fun run(approval: Confirmation?, svc: ProgressionServiceBukkit = service(proof.won + 100)) =
-        WinterFellOpeningXp.verifyOrSettle(approval, { proof }, ::evidence, svc::awardSystemExperienceOnce)
+        WinterFellOpeningXp.verifyOrSettle(approval, { proof }, ::evidence, proof.won + 100, svc::awardSystemExperienceOnce)
 
     @Test fun freshNativePaysOnly47500EvenAfterLostAckAndRestarts() {
         assertEquals(SystemAward.PAID_NOW, payNative())
         assertFalse(run(null).paid)
         assertEquals(2500, total())
         val real = service(proof.won + 100)
-        val confirmed = WinterFellOpeningXp.verifyOrSettle(first, { proof }, ::evidence) { guild, amount, kind, tx ->
+        val confirmed = WinterFellOpeningXp.verifyOrSettle(first, { proof }, ::evidence, proof.won + 100) { guild, amount, kind, tx ->
             assertEquals(SystemAward.PAID_NOW, real.awardSystemExperienceOnce(guild, amount, kind, tx))
             throw IllegalStateException("ack lost")
         }
@@ -116,16 +121,115 @@ class WinterFellOpeningXpTest {
         assertThrows(IllegalStateException::class.java) { run(first) }
         outbox.stage(native)
         assertThrows(IllegalStateException::class.java) { run(first) }
-        payNative()
+        // A pre-existing unbound pending row cannot be retroactively attributed to the opener.
+        outbox.stageOpening(native, proof.event)
+        service(proof.reserved).awardSystemExperienceOnce(proof.guild, 2500, source, native.id)
         assertThrows(IllegalStateException::class.java) { run(first) }
         outbox.acknowledge(native)
-        val ev = evidence(proof)
+        assertNull(evidence(proof).origin)
+        assertThrows(IllegalStateException::class.java) { run(first) }
+        val ev = evidence(proof).copy(origin = proof.event)
         val n = checkNotNull(ev.native)
-        listOf(n.copy(at = proof.won + 1), n.copy(at = proof.started), n.copy(amount = 5000),
+        listOf(n.copy(at = proof.reserved - 1), n.copy(at = proof.started), n.copy(amount = 5000),
             n.copy(actor = "player"), n.copy(source = "ADMIN_BONUS"), n.copy(guild = UUID.randomUUID()),
             n.copy(id = UUID.randomUUID())).forEach { wrong ->
             assertThrows(IllegalStateException::class.java) { WinterFellOpeningXp.assess(proof, ev.copy(native = wrong)) }
         }
+        assertEquals(2500, total())
+    }
+
+    @Test fun actualGuildCaptureStagesItsOwnEventThenBalancesAfterOfflineRetry() {
+        val server = MockBukkit.mock()
+        try {
+            val plugin = spyk(MockBukkit.createMockPlugin("LumaGuilds"))
+            every { plugin.getResource("guild-achievements.json") } answers {
+                javaClass.classLoader.getResourceAsStream("guild-achievements.json")
+            }
+            val player = spyk(server.addPlayer())
+            every { player.isOnline } returns true
+            every { player.saveData() } just Runs
+            mockkStatic(org.bukkit.Bukkit::class)
+            every { org.bukkit.Bukkit.getPlayer(player.uniqueId) } returns player
+            val members = mockk<net.lumalyte.lg.application.persistence.MemberRepository>()
+            every { members.getGuildsByPlayer(player.uniqueId) } returns setOf(proof.guild)
+            every { members.getByGuild(proof.guild) } returns setOf(
+                net.lumalyte.lg.domain.entities.Member(player.uniqueId, proof.guild, UUID.randomUUID(), Instant.EPOCH)
+            )
+            val late = proof.won + 3600000
+            val provider = service(late)
+            fun runtime(fail: Boolean) = GuildAchievementRuntime(plugin, members, mockk(relaxed = true),
+                stalls = mockk(relaxed = true),
+                clock = { Instant.ofEpochMilli(if (fail) proof.reserved else late) },
+                guildXp = { guild, amount, id ->
+                    if (fail) SystemAward.FAILED else provider.awardSystemExperienceOnce(guild, amount, source, id)
+                },
+                outbox = GuildXpOutboxSQL(storage), playtimeStore = MemberPlaytimeStore.InMemory())
+            runtime(true).shared(proof.guild, "KOTH_CAPTURE", receipt = "koth:${proof.event}")
+            assertTrue(outbox.page("", 10).contains(native))
+            assertThrows(IllegalStateException::class.java) { run(null) }
+            every { player.isOnline } returns false
+            runtime(false).retryGuildXp()
+            assertEquals(proof.event, evidence(proof).origin)
+            assertEquals(2500, total())
+            val paid = WinterFellOpeningXp.verifyOrSettle(first, { proof }, ::evidence,
+                late + 500, service(late + 500)::awardSystemExperienceOnce)
+            assertTrue(paid.paid)
+            assertEquals(50_000, total())
+        } finally { unmockkAll(); MockBukkit.unmock() }
+    }
+
+    @Test fun queuedNativeSurvivesReopenAndSettlesLateOnlyForItsOwnEvent() {
+        outbox.stageOpening(native, proof.event)
+        val reopened = GuildXpOutboxSQL(storage)
+        assertEquals(listOf(native), reopened.page("", 3))
+        reopened.stageOpening(native, UUID.randomUUID())
+        val delivered = proof.won + 3_600_000
+        val receipt = service(delivered).awardSystemExperienceOnce(proof.guild, 2500, source, native.id)
+        assertEquals(SystemAward.PAID_NOW, receipt)
+        assertEquals(proof.event, evidence(proof).origin)
+        assertThrows(IllegalStateException::class.java) { run(null) }
+        reopened.acknowledge(native)
+        assertEquals(47_500, run(null).supplement)
+        assertThrows(IllegalStateException::class.java) { run(first) } // simulated provider time is still too early
+        val approved = service(delivered + 500)
+        repeat(2) {
+            val paid = WinterFellOpeningXp.verifyOrSettle(first, { proof }, ::evidence,
+                delivered + 500, approved::awardSystemExperienceOnce)
+            assertTrue(paid.paid)
+        }
+        assertEquals(50_000, total())
+        assertEquals(proof.event, evidence(proof).origin)
+        assertThrows(IllegalStateException::class.java) {
+            WinterFellOpeningXp.assess(proof.copy(event = UUID.randomUUID()), evidence(proof))
+        }
+    }
+
+    @Test fun existingLedgerAndWrongReceiptCannotBeAttributedByReplay() {
+        payNative(proof.started - 60000)
+        assertNull(evidence(proof).origin)
+        outbox.stageOpening(native, proof.event)
+        outbox.acknowledge(native)
+        assertNull(evidence(proof).origin)
+        assertEquals(50_000, run(null).supplement)
+        val at = Instant.ofEpochMilli(proof.reserved)
+        val receipt = "koth:${proof.event}"
+        assertEquals(proof.event, WinterFellOpeningXp.origin("KOTH_CAPTURE", receipt, at))
+        assertNull(WinterFellOpeningXp.origin("KOTH_CONSECUTIVE_CAPTURE", receipt, at))
+        assertNull(WinterFellOpeningXp.origin("KOTH_CAPTURE", "streak:${proof.event}", at))
+        assertNull(WinterFellOpeningXp.origin("KOTH_CAPTURE", receipt, at.plusSeconds(86400)))
+    }
+
+    @Test fun failureBetweenWritesKeepsNativeGrantWithoutAttachingAnyOrigin() {
+        // Test-only fault in the separate fixture DB; a failed origin insert must roll back the matching queue.
+        storage.connection.executeUpdate("""CREATE TABLE guild_winterfell_xp_origin (
+            id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, event_id TEXT NOT NULL,
+            amount INTEGER NOT NULL CHECK (amount < 0))""")
+        assertEquals(native, outbox.stageOpening(native, proof.event))
+        assertEquals(listOf(native), outbox.page("", 2))
+        service(proof.reserved).awardSystemExperienceOnce(proof.guild, 2500, source, native.id)
+        outbox.acknowledge(native)
+        assertNull(evidence(proof).origin)
+        assertThrows(IllegalStateException::class.java) { run(first) }
         assertEquals(2500, total())
     }
 
@@ -134,7 +238,7 @@ class WinterFellOpeningXpTest {
         assertThrows(IllegalStateException::class.java) { run(first.copy(event = UUID.randomUUID())) }
         assertThrows(IllegalStateException::class.java) { run(first.copy(guild = UUID.randomUUID())) }
         assertThrows(IllegalStateException::class.java) {
-            WinterFellOpeningXp.verifyOrSettle(first, { proof }, ::evidence) { _, _, _, _ -> SystemAward.ALREADY_PAID }
+            WinterFellOpeningXp.verifyOrSettle(first, { proof }, ::evidence, proof.won + 100) { _, _, _, _ -> SystemAward.ALREADY_PAID }
         }
         val ev = evidence(proof)
         val bad = checkNotNull(ev.native).copy(id = slot, at = proof.won, amount = 50_000)
@@ -157,13 +261,13 @@ class WinterFellOpeningXpTest {
         var writes = 0
         assertThrows(IllegalStateException::class.java) {
             WinterFellOpeningXp.verifyOrSettle(first,
-                { if (++reads == 1) proof else proof.copy(guild = UUID.randomUUID()) }, ::evidence
+                { if (++reads == 1) proof else proof.copy(guild = UUID.randomUUID()) }, ::evidence, proof.won + 100
             ) { _, _, _, _ -> writes++; SystemAward.FAILED }
         }
         reads = 0
         assertThrows(IllegalStateException::class.java) {
             WinterFellOpeningXp.verifyOrSettle(first, { proof },
-                { if (++reads == 1) snapshot else snapshot.copy(pending = true) }
+                { if (++reads == 1) snapshot else snapshot.copy(pending = true) }, proof.won + 100
             ) { _, _, _, _ -> writes++; SystemAward.FAILED }
         }
         assertEquals(0, writes)
@@ -178,7 +282,7 @@ class WinterFellOpeningXpTest {
         try {
             val tasks = List(2) { threads.submit<Boolean> {
                 runCatching {
-                    WinterFellOpeningXp.verifyOrSettle(first, { proof }, ::evidence) { g, n, kind, id ->
+                    WinterFellOpeningXp.verifyOrSettle(first, { proof }, ::evidence, proof.won + 100) { g, n, kind, id ->
                         bothReady.countDown()
                         check(bothReady.await(10, TimeUnit.SECONDS))
                         provider.awardSystemExperienceOnce(g, n, kind, id)
