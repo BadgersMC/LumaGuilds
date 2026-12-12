@@ -11,6 +11,7 @@ import java.util.UUID
  * This is a static wrapper around the repository for backwards compatibility.
  */
 object GuildInvitationManager {
+    enum class Result { SENT, UNAVAILABLE, SAVE_FAILED }
 
     private lateinit var repository: GuildInvitationRepository
 
@@ -38,11 +39,19 @@ object GuildInvitationManager {
         invitedPlayerId: UUID,
         inviterPlayerId: UUID,
         inviterName: String
-    ): Boolean {
+    ): Boolean = sendInvite(guildId, guildName, invitedPlayerId, inviterPlayerId, inviterName) == Result.SENT
+
+    fun sendInvite(
+        guildId: UUID,
+        guildName: String,
+        invitedPlayerId: UUID,
+        inviterPlayerId: UUID,
+        inviterName: String
+    ): Result {
         // Every guild invite passes here: refused, without saying why, when the invited player blocked the inviter or
         // a member of the guild (and when the blocks could not be loaded).
-        if (inviteBlocks?.refusesGuildInvite(invitedPlayerId, guildId, inviterPlayerId) == true) return false
-        if (guildBans?.invoke(guildId, invitedPlayerId) == true) return false
+        if (inviteBlocks?.refusesGuildInvite(invitedPlayerId, guildId, inviterPlayerId) == true) return Result.UNAVAILABLE
+        if (guildBans?.invoke(guildId, invitedPlayerId) == true) return Result.UNAVAILABLE
 
         val invitation = GuildInvitation(
             guildId = guildId,
@@ -52,7 +61,7 @@ object GuildInvitationManager {
             inviterName = inviterName
         )
 
-        if (!repository.add(invitation)) return false
+        if (!repository.add(invitation)) return Result.SAVE_FAILED
 
         try {
             val notificationService = org.koin.core.context.GlobalContext.get()
@@ -61,7 +70,7 @@ object GuildInvitationManager {
         } catch (_: Exception) {
             // Apollo is optional; durable invitation persistence already succeeded.
         }
-        return true
+        return Result.SENT
     }
 
     /**

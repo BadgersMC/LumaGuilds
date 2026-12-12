@@ -810,6 +810,7 @@ bedrock:
       already_member: '<yellow><player> is already a member of this guild.'
       sent: '<green>✅ Invitation sent to <player>!'
       failed: '<red>❌ Failed to save the guild invitation. Please try again.'
+      unavailable: '<yellow>This player cannot receive a guild invitation right now.'
     notification:
       title: '<gold><bold>GUILD INVITATION'
       invited: '<gray><player> invited you to join <gold><guild><gray>!'
@@ -2828,6 +2829,7 @@ menu:
         received_header: '<gold><bold>GUILD INVITATION'
         sent: '<green>✅ Invitation sent to <player>!'
         failed: '<red>❌ Failed to save the guild invitation. Please try again.'
+        unavailable: '<yellow>This player cannot receive a guild invitation right now.'
       item:
         cancel:
           lore:

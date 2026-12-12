@@ -92,17 +92,24 @@ class BedrockGuildInviteConfirmationMenu(
             return
         }
 
-        val invitationStored =
-            GuildInvitationManager.addInvite(
+        val result =
+            GuildInvitationManager.sendInvite(
                 guildId = guild.id,
                 guildName = guild.name,
                 invitedPlayerId = targetPlayer.uniqueId,
                 inviterPlayerId = player.uniqueId,
                 inviterName = player.name,
             )
-        if (!invitationStored) {
-            player.sendMessage(lang.msg("bedrock.invite_confirmation.feedback.failed"))
-            return
+        when (result) {
+            GuildInvitationManager.Result.UNAVAILABLE -> {
+                player.sendMessage(lang.msg("bedrock.invite_confirmation.feedback.unavailable"))
+                return
+            }
+            GuildInvitationManager.Result.SAVE_FAILED -> {
+                player.sendMessage(lang.msg("bedrock.invite_confirmation.feedback.failed"))
+                return
+            }
+            GuildInvitationManager.Result.SENT -> Unit
         }
 
         // Send invitation message
