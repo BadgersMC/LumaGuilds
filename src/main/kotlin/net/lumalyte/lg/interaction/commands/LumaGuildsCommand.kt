@@ -60,6 +60,7 @@ class LumaGuildsCommand(
     private val menuFactory: MenuFactory by inject()
     private val ownerRecovery by lazy { GuildOwnerRecoveryCommand(memberService, lang) }
     private val ownerTransfer by lazy { GuildOwnerTransferCommand(guildService, memberService) }
+    private val bankCredit by lazy { GuildBankCreditCommand(guildService, getKoin().get(), getKoin().get()) }
     // REQ-275: Hall of Prestige pedestals.
     private val hallStaff by lazy {
         HallStaffCommand(
@@ -120,6 +121,7 @@ class LumaGuildsCommand(
             "progressionreload" -> handleProgressionReload(sender)
             "xp" -> handleXp(sender, args)
             "winterfellxp" -> openingXp(sender, args)
+            "bank" -> bankCredit.execute(sender, args)
             "disband" -> handleDisband(sender, args)
             "migrate" -> handleMigrate(sender, args)
             "chapter" -> handleChapter(sender, args)
