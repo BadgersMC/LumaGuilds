@@ -159,17 +159,24 @@ class GuildInviteConfirmationMenu(
         }
 
         // Store the invitation
-        val invitationStored =
-            GuildInvitationManager.addInvite(
+        val result =
+            GuildInvitationManager.sendInvite(
                 guildId = guild.id,
                 guildName = guild.name,
                 invitedPlayerId = targetPlayer.uniqueId,
                 inviterPlayerId = player.uniqueId,
                 inviterName = player.name,
             )
-        if (!invitationStored) {
-            player.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.failed"))
-            return
+        when (result) {
+            GuildInvitationManager.Result.UNAVAILABLE -> {
+                player.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.unavailable"))
+                return
+            }
+            GuildInvitationManager.Result.SAVE_FAILED -> {
+                player.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.failed"))
+                return
+            }
+            GuildInvitationManager.Result.SENT -> Unit
         }
 
         // Send invitation message
