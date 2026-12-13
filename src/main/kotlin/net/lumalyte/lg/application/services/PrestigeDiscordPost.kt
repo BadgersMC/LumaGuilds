@@ -40,10 +40,17 @@ class PrestigeDiscordPost(
     override fun prestiged(completion: PrestigeCompletion) {
         try {
             val current = settings()
-            if (!current.enabled || current.webhookUrl.isBlank()) return
+            if (!current.enabled) {
+                logger.info("Discord prestige post disabled for guild {}", completion.guildId)
+                return
+            }
+            if (current.webhookUrl.isBlank()) {
+                logger.warn("Missing progression.prestige.discord.webhook_url for guild {}", completion.guildId)
+                return
+            }
             send(current.webhookUrl.trim(), body(completion, current, text()))
         } catch (error: Exception) {
-            logger.warn("Discord prestige post failed for guild ${completion.guildId}", error)
+            logger.warn("Discord prestige post failed for guild {} ({})", completion.guildId, error.javaClass.simpleName)
         }
     }
 
