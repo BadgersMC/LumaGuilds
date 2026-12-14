@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.utils.RankNameContent
+
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import net.badgersmc.nexus.i18n.LangService
@@ -93,8 +95,8 @@ class AllyHomeVisitorMenu(
                 ItemStack.of(if (on) Material.LIME_DYE else Material.GRAY_DYE)
             }
                 .name(
-                    if (on) lang.gui("menu.ally_home_access.visitor.rank.allowed", "rank" to rank.name)
-                    else lang.gui("menu.ally_home_access.visitor.rank.denied", "rank" to rank.name)
+                    if (on) lang.gui("menu.ally_home_access.visitor.rank.allowed", "rank" to RankNameContent.miniMessage(rank.name))
+                    else lang.gui("menu.ally_home_access.visitor.rank.denied", "rank" to RankNameContent.miniMessage(rank.name))
                 )
                 .lore(lang.gui("menu.ally_home_access.visitor.rank.toggle"))
             pane.addItem(GuiItem(item) {
@@ -161,8 +163,8 @@ class AllyHomeVisitorMenu(
                 ItemStack.of(if (on) Material.LIME_DYE else Material.GRAY_DYE)
             }
                 .name(
-                    if (on) lang.gui("menu.ally_home_access.visitor.rank.allowed", "rank" to rank.name)
-                    else lang.gui("menu.ally_home_access.visitor.rank.denied", "rank" to rank.name)
+                    if (on) lang.gui("menu.ally_home_access.visitor.rank.allowed", "rank" to RankNameContent.miniMessage(rank.name))
+                    else lang.gui("menu.ally_home_access.visitor.rank.denied", "rank" to RankNameContent.miniMessage(rank.name))
                 )
                 .lore(lang.gui("menu.ally_home_access.visitor.ours_toggle", "guild" to allyName))
             pane.addItem(GuiItem(item) {
