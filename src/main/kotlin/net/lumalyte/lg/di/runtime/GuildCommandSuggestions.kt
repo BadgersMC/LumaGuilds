@@ -34,10 +34,13 @@ internal fun runtimeCommandSuggestions(
     return providers.mapValues { (_, provider) ->
         SuggestionProvider { context, builder ->
             // Any provider can be queued behind disable, even one backed by a synchronous cache.
-            whileSuggestionScopeOpen(owner, SuggestionsBuilder(builder.input, builder.start).build()) {
+            val empty = SuggestionsBuilder(builder.input, builder.start).build()
+            whileSuggestionScopeOpen(owner, empty) {
                 if (Bukkit.isPrimaryThread()) provider.getSuggestions(context, builder)
-                else CompletableFuture.supplyAsync({ provider.getSuggestions(context, builder) }, serverThread)
-                    .thenCompose { it }
+                else CompletableFuture.supplyAsync({
+                    if (owner.isActive) provider.getSuggestions(context, builder)
+                    else CompletableFuture.completedFuture(empty)
+                }, serverThread).thenCompose { it }
             }
         }
     }

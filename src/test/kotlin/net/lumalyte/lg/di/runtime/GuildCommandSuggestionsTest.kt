@@ -1,10 +1,20 @@
 package net.lumalyte.lg.di.runtime
 
+import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.suggestion.SuggestionsBuilder
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import io.mockk.verify
+import io.papermc.paper.command.brigadier.CommandSourceStack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import net.lumalyte.lg.interaction.commands.GuildCommandCompletions
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys
 import net.lumalyte.lg.interaction.commands.nexus.scanGuildCommandDefinitions
+import org.bukkit.Bukkit
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -31,6 +41,31 @@ class GuildCommandSuggestionsTest {
         assertEquals("empty", pending.join())
         val closed = whileSuggestionScopeOpen(owner, "empty") { error("closed runtime submitted a lookup") }
         assertEquals("empty", closed.getNow("still pending"))
+    }
+
+    @Test
+    fun stoppingRuntimeSkipsQueuedServerSnapshot() {
+        val guild = mockk<GuildCommandCompletions>()
+        val queued = ArrayDeque<Runnable>()
+        val owner = Job()
+        val provider = runtimeCommandSuggestions(
+            guild, mockk(), false, { queued.add(it) }, CoroutineScope(owner), Dispatchers.Unconfined,
+        ).getValue(NexusGuildSuggestionKeys.GUILDS)
+        mockkStatic(Bukkit::class)
+        try {
+            every { Bukkit.isPrimaryThread() } returns false
+            val ctx = mockk<CommandContext<CommandSourceStack>>()
+            every { ctx.source } returns mockk<CommandSourceStack>()
+            every { guild.guilds() } returns listOf("Late")
+            val pending = provider.getSuggestions(ctx, SuggestionsBuilder("", 0))
+            assertEquals(false, pending.isDone)
+            owner.cancel()
+            assertEquals(emptyList(), pending.join().list)
+            queued.removeFirst().run()
+            verify(exactly = 0) { guild.guilds() }
+        } finally {
+            unmockkStatic(Bukkit::class)
+        }
     }
 
     @ParameterizedTest
