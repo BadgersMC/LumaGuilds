@@ -12,6 +12,7 @@ class GuildHistoryStyleTest {
 
     private fun historyBlock(): String {
         val lang = Files.readString(root.resolve("src/main/resources/lang/en_US.yml"))
+            .replace("\r\n", "\n")
         val start = lang.indexOf("      history:\n        footer:")
         assertTrue(start >= 0, "history block")
         val end = lang.indexOf("      home:\n", start)
