@@ -20,6 +20,7 @@ import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ALL_P
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILDS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILDS_OR_PLAYERS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_ACCESSIBLE_HOMES
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_BANS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_HOMES
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_MEMBERS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ON_OFF
@@ -331,7 +332,8 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @Subcommand("unban")
     @Permission("lumaguilds.guild.ban")
     @PlayerOnly
-    fun unban(@Context player: Player, @Arg("target") target: String) = handlers.onUnban(player, target)
+    fun unban(@Context player: Player, @Arg("target") @Suggests(GUILD_BANS) target: String) =
+        handlers.onUnban(player, target)
 
     @Subcommand("kick")
     @Permission("lumaguilds.guild.kick")

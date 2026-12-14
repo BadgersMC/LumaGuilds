@@ -6,6 +6,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import io.papermc.paper.command.brigadier.CommandSourceStack
+import net.lumalyte.lg.interaction.commands.GuildBanLookup
 import net.lumalyte.lg.interaction.commands.GuildCommandHandlers
 import net.lumalyte.lg.interaction.commands.GuildCommandCompletions
 import org.bukkit.command.CommandSender
@@ -15,9 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.future.future
+import kotlinx.coroutines.asCoroutineDispatcher
 import java.util.UUID
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,7 +25,9 @@ import kotlin.test.assertFalse
 /** REQ-NEXUS-CUTOVER-1: Nexus `/guild` suggestions reuse the shared ACF completion sources. */
 class NexusGuildSuggestionsTest {
     private val completions = mockk<GuildCommandCompletions>()
-    private val providers = nexusGuildSuggestionProviders(completions) { CompletableFuture.completedFuture(it()) }
+    private val providers = nexusGuildSuggestionProviders(
+        completions, Runnable::run, CoroutineScope(SupervisorJob()), Dispatchers.Unconfined,
+    )
 
     @Test
     fun pendingInvitePolicyIsDeferredAndAClosedScopeReturnsNoSuggestions() {
@@ -40,9 +42,9 @@ class NexusGuildSuggestionsTest {
         }
         var queued: Runnable? = null
         val queue = Executor { queued = it }
-        val async = nexusGuildSuggestionProviders(completions) { lookup ->
-            CompletableFuture.supplyAsync({ lookup() }, queue)
-        }.getValue(NexusGuildSuggestionKeys.PENDING_INVITES)
+        val async = nexusGuildSuggestionProviders(
+            completions, Runnable::run, CoroutineScope(SupervisorJob()), queue.asCoroutineDispatcher(),
+        ).getValue(NexusGuildSuggestionKeys.PENDING_INVITES)
         val pending = async.getSuggestions(ctx, SuggestionsBuilder("vi", 0))
         assertFalse(policyCalled)
         assertFalse(pending.isDone)
@@ -51,11 +53,46 @@ class NexusGuildSuggestionsTest {
 
         policyCalled = false
         val scope = CoroutineScope(SupervisorJob()).also { it.cancel() }
-        val closed = nexusGuildSuggestionProviders(completions) { lookup ->
-            scope.future(Dispatchers.Unconfined) { lookup() }
-        }.getValue(NexusGuildSuggestionKeys.PENDING_INVITES)
+        val closed = nexusGuildSuggestionProviders(
+            completions, Runnable::run, scope, Dispatchers.Unconfined,
+        ).getValue(NexusGuildSuggestionKeys.PENDING_INVITES)
         assertEquals(0, closed.getSuggestions(ctx, SuggestionsBuilder("", 0)).get().list.size)
         assertFalse(policyCalled)
+    }
+
+    @Test
+    fun banQueriesRunOnIoAndNamesResolveOnTheServerBeforePrefixFiltering() {
+        val target = UUID.randomUUID()
+        val player = mockk<Player>()
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+        val ctx = mockk<CommandContext<CommandSourceStack>>().also { every { it.source } returns source }
+        val events = mutableListOf<String>()
+        val io = ArrayDeque<Runnable>()
+        val server = ArrayDeque<Runnable>()
+        val scope = CoroutineScope(SupervisorJob())
+        every { completions.snapshotBans(player) } returns GuildBanLookup(
+            read = { events += "query"; listOf(target) },
+            resolve = { ids -> events += "names"; assertEquals(listOf(target), ids); listOf("Alex", "Steve") },
+        )
+        val provider = nexusGuildSuggestionProviders(
+            completions, Executor { server.add(it) }, scope, Executor { io.add(it) }.asCoroutineDispatcher(),
+        ).getValue(NexusGuildSuggestionKeys.GUILD_BANS)
+
+        val result = provider.getSuggestions(ctx, SuggestionsBuilder("g unban aL", 8))
+        assertEquals(emptyList(), events)
+        io.removeFirst().run()
+        assertEquals(listOf("query"), events)
+        assertFalse(result.isDone)
+        server.removeFirst().run()
+        assertEquals(listOf("Alex"), result.get().list.map { it.text })
+        assertEquals(listOf("query", "names"), events)
+
+        val late = provider.getSuggestions(ctx, SuggestionsBuilder("", 0))
+        io.removeFirst().run()
+        scope.cancel()
+        server.removeFirst().run()
+        assertEquals(emptyList(), late.get().list)
+        assertEquals(listOf("query", "names", "query"), events)
     }
 
     private fun suggest(key: String, sender: CommandSender, typed: String = ""): Set<String> {
@@ -95,6 +132,7 @@ class NexusGuildSuggestionsTest {
         val console = mockk<CommandSender>()
         listOf(
             NexusGuildSuggestionKeys.GUILD_MEMBERS, NexusGuildSuggestionKeys.PENDING_INVITES,
+            NexusGuildSuggestionKeys.GUILD_BANS,
             NexusGuildSuggestionKeys.ALLY_GUILDS, NexusGuildSuggestionKeys.GUILD_HOMES,
             NexusGuildSuggestionKeys.GUILD_ACCESSIBLE_HOMES, NexusGuildSuggestionKeys.UNLOCKED_EMOJIS,
         ).forEach { assertEquals(emptySet(), suggest(it, console), it) }

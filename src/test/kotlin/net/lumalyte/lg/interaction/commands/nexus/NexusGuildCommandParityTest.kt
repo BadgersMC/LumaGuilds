@@ -144,7 +144,7 @@ class NexusGuildCommandParityTest {
     companion object {
         /** Every Nexus suggestion key the guild family may reference. */
         val suggestionKeys: List<String> = listOf(
-            "allplayers", "guildmembers", "guilds", "pendinginvites", "guildsorplayers", "allyguilds",
+            "allplayers", "guildmembers", "guildbans", "guilds", "pendinginvites", "guildsorplayers", "allyguilds",
             "sethomenames", "helptopics", "confirm", "allyslots", "allyslotorconfirm", "secondvault",
             "guildhomes", "guildaccessiblehomes", "unlockedemojis", "players", "onoff", "onofftoggle",
         ).map { "guild.$it" }

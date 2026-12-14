@@ -2,13 +2,14 @@ package net.lumalyte.lg.di.runtime
 
 import com.mojang.brigadier.suggestion.SuggestionProvider
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
-import kotlinx.coroutines.Job
-import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys
 import io.papermc.paper.command.brigadier.CommandSourceStack
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import net.lumalyte.lg.interaction.commands.GuildCommandCompletions
 import net.lumalyte.lg.interaction.commands.PartyChatHandler
 import net.lumalyte.lg.interaction.commands.nexus.NexusPartyChatSuggestions
-import net.lumalyte.lg.interaction.commands.nexus.SubmitInviteLookup
 import net.lumalyte.lg.interaction.commands.nexus.claimCommandSuggestionProviders
 import net.lumalyte.lg.interaction.commands.nexus.nexusGuildSuggestionProviders
 import org.bukkit.Bukkit
@@ -20,23 +21,23 @@ internal fun runtimeCommandSuggestions(
     party: PartyChatHandler,
     claimsEnabled: Boolean,
     serverThread: Executor,
-    inviteLifetime: Job,
-    submitInviteLookup: SubmitInviteLookup,
+    scope: CoroutineScope,
+    ioDispatcher: CoroutineDispatcher,
 ): Map<String, SuggestionProvider<CommandSourceStack>> {
+    val owner = scope.coroutineContext.job
     val providers = buildMap {
-        putAll(nexusGuildSuggestionProviders(guild, submitInviteLookup))
+        putAll(nexusGuildSuggestionProviders(guild, serverThread, scope, ioDispatcher))
         put(NexusPartyChatSuggestions.KEY, NexusPartyChatSuggestions.provider { party })
         if (claimsEnabled) putAll(claimCommandSuggestionProviders())
     }
     // Providers read Bukkit players, visibility, and membership caches on the server thread.
-    return providers.mapValues { (key, provider) ->
+    return providers.mapValues { (_, provider) ->
         SuggestionProvider { context, builder ->
-            fun onServerThread() = if (Bukkit.isPrimaryThread()) provider.getSuggestions(context, builder)
+            // Any provider can be queued behind disable, even one backed by a synchronous cache.
+            whileSuggestionScopeOpen(owner, SuggestionsBuilder(builder.input, builder.start).build()) {
+                if (Bukkit.isPrimaryThread()) provider.getSuggestions(context, builder)
                 else CompletableFuture.supplyAsync({ provider.getSuggestions(context, builder) }, serverThread)
                     .thenCompose { it }
-            if (key != NexusGuildSuggestionKeys.PENDING_INVITES) onServerThread()
-            else whileInviteScopeOpen(inviteLifetime, SuggestionsBuilder(builder.input, builder.start).build()) {
-                onServerThread()
             }
         }
     }
@@ -47,7 +48,7 @@ internal fun runtimeCommandSuggestions(
  * also ignore interruption. This child has no work of its own, so parent cancellation resolves
  * the outward suggestion future without waiting for either queue or a JDBC call to return.
  */
-internal fun <T> whileInviteScopeOpen(
+internal fun <T> whileSuggestionScopeOpen(
     owner: Job,
     empty: T,
     start: () -> CompletableFuture<T>,

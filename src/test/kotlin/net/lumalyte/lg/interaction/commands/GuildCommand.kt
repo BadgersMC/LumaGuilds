@@ -208,6 +208,7 @@ class GuildCommand internal constructor(
 
     @Subcommand("unban")
     @CommandPermission("lumaguilds.guild.ban")
+    @CommandCompletion("@guildbans")
     fun onUnban(player: Player, @co.aikar.commands.annotation.Single target: String) = handlers.onUnban(player, target)
 
     @Subcommand("kick")

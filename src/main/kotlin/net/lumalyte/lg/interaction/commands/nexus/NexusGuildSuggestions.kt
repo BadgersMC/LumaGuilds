@@ -2,14 +2,16 @@ package net.lumalyte.lg.interaction.commands.nexus
 
 import com.mojang.brigadier.suggestion.SuggestionProvider
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
-import java.util.concurrent.CompletableFuture
 import io.papermc.paper.command.brigadier.CommandSourceStack
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.future.future
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.runInterruptible
 import net.lumalyte.lg.interaction.commands.GuildCommandCompletions
 import net.lumalyte.lg.interaction.help.HelpTopics
 import org.bukkit.entity.Player
-
-/** Submit an already-detached lookup to the plugin's cancellation-owned IO scope. */
-internal typealias SubmitInviteLookup = (() -> List<String>) -> CompletableFuture<List<String>>
+import java.util.concurrent.Executor
 
 /** Nexus `@Suggests` keys for the `/guild` family; guild-prefixed so the central provider map cannot collide. */
 internal object NexusGuildSuggestionKeys {
@@ -22,6 +24,7 @@ internal object NexusGuildSuggestionKeys {
     const val ALL_PLAYERS = "guild.allplayers"
     const val PLAYERS = "guild.players"
     const val GUILD_MEMBERS = "guild.guildmembers"
+    const val GUILD_BANS = "guild.guildbans"
     const val GUILDS = "guild.guilds"
     const val PENDING_INVITES = "guild.pendinginvites"
     const val GUILDS_OR_PLAYERS = "guild.guildsorplayers"
@@ -41,8 +44,11 @@ internal object NexusGuildSuggestionKeys {
  */
 internal fun nexusGuildSuggestionProviders(
     completions: GuildCommandCompletions,
-    submitInviteLookup: SubmitInviteLookup,
+    serverThread: Executor,
+    scope: CoroutineScope,
+    ioDispatcher: CoroutineDispatcher,
 ): Map<String, SuggestionProvider<CommandSourceStack>> {
+    fun <T> submit(read: () -> T) = scope.future(ioDispatcher) { runInterruptible { read() } }
     fun any(values: (CommandSourceStack) -> List<String>) = SuggestionProvider<CommandSourceStack> { ctx, builder ->
         val typed = builder.remaining.lowercase()
         values(ctx.source).filter { it.lowercase().startsWith(typed) }.forEach(builder::suggest)
@@ -62,13 +68,25 @@ internal fun nexusGuildSuggestionProviders(
             ALL_PLAYERS to any { completions.allPlayers() },
             PLAYERS to any { completions.visiblePlayers(it.sender) },
             GUILD_MEMBERS to player(completions::guildMembers),
+            GUILD_BANS to SuggestionProvider { ctx, builder ->
+                val player = ctx.source.sender as? Player ?: return@SuggestionProvider builder.buildFuture()
+                val lookup = completions.snapshotBans(player) ?: return@SuggestionProvider builder.buildFuture()
+                val prefix = builder.remaining.lowercase()
+                val result = SuggestionsBuilder(builder.input, builder.start)
+                submit(lookup.read).thenApplyAsync({ ids ->
+                    if (scope.isActive) lookup.resolve(ids) else emptyList()
+                }, serverThread).handle { names, failure ->
+                    if (failure == null) names.filter { it.lowercase().startsWith(prefix) }.forEach(result::suggest)
+                    result.build()
+                }
+            },
             GUILDS to any { completions.guilds() },
             PENDING_INVITES to SuggestionProvider { ctx, builder ->
                 val id = (ctx.source.sender as? Player)?.uniqueId ?: return@SuggestionProvider builder.buildFuture()
                 val lookup = completions.snapshotPendingInvites(id)
                 val prefix = builder.remaining.lowercase()
                 val result = SuggestionsBuilder(builder.input, builder.start)
-                submitInviteLookup(lookup).handle { names, failure ->
+                submit(lookup).handle { names, failure ->
                     if (failure == null) names.filter { it.lowercase().startsWith(prefix) }.forEach(result::suggest)
                     result.build()
                 }

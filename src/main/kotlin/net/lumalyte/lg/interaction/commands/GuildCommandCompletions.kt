@@ -1,9 +1,11 @@
 package net.lumalyte.lg.interaction.commands
 
+import net.lumalyte.lg.application.services.GuildBanService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.RelationService
 import net.lumalyte.lg.application.services.accessibleHomeNames
+import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.entities.RelationType
 import net.lumalyte.lg.infrastructure.services.GuildInvitationManager
 import net.lumalyte.lg.infrastructure.services.NexoEmojiService
@@ -14,21 +16,26 @@ import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import java.util.UUID
 
-/**
- * Framework-free `/guild` completion sources shared by the transitional ACF completion ids
- * (`@allplayers`, `@guildmembers`, ...) and the inactive Nexus suggestion providers.
- * Collaborators resolve lazily on first completion, as the ACF lambdas did.
- */
+/** Only the read closure is submitted to IO; resolve uses Bukkit and must run on the server thread. */
+internal class GuildBanLookup(
+    val read: () -> List<UUID>,
+    val resolve: (List<UUID>) -> List<String>,
+)
+
+/** Server-thread completion sources. Only detached repository reads leave the server thread. */
 internal class GuildCommandCompletions(
     guildService: Lazy<GuildService>,
     memberService: Lazy<MemberService>,
     relationService: Lazy<RelationService>,
     nexoEmojiService: Lazy<NexoEmojiService>,
+    guildBanService: Lazy<GuildBanService>,
+    private val offlineName: (UUID) -> String? = { Bukkit.getOfflinePlayer(it).name },
 ) {
     private val guildService by guildService
     private val memberService by memberService
     private val relationService by relationService
     private val nexoEmojiService by nexoEmojiService
+    private val guildBanService by guildBanService
 
     /** `@allplayers`: every online player name. */
     fun allPlayers(): List<String> = Bukkit.getOnlinePlayers().map { it.name }
@@ -42,7 +49,28 @@ internal class GuildCommandCompletions(
         val guild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull() ?: return emptyList()
         return memberService.getGuildMembers(guild.id)
             .filter { it.playerId != player.uniqueId }
-            .mapNotNull { Bukkit.getOfflinePlayer(it.playerId).name }
+            .mapNotNull { offlineName(it.playerId) }
+    }
+
+    /** REQ-194: match the unban handler's guild selection and the service's moderation check. */
+    fun snapshotBans(player: Player): GuildBanLookup? {
+        val guildId = managedGuild(player) ?: return null
+        val bans = guildBanService
+        return GuildBanLookup(
+            read = { bans.bans(guildId).map { it.playerId } },
+            resolve = { ids ->
+                // The player may have changed guilds or lost access while the query ran.
+                if (managedGuild(player) != guildId) emptyList()
+                else ids.mapNotNull(offlineName).distinct().ifEmpty { listOf("<player>") }
+            },
+        )
+    }
+
+    private fun managedGuild(player: Player): UUID? {
+        if (!player.isOnline || !player.hasPermission("lumaguilds.guild.ban")) return null
+        val id = player.uniqueId
+        val guildId = guildService.getPlayerGuilds(id).firstOrNull()?.id ?: return null
+        return guildId.takeIf { memberService.hasPermission(id, it, RankPermission.MANAGE_MEMBERS) }
     }
 
     /** `@guilds`. */
@@ -71,14 +99,15 @@ internal class GuildCommandCompletions(
     fun allyGuilds(player: Player): List<String> {
         val sourceGuild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull() ?: return emptyList()
         val results = mutableListOf<String>()
-        if (sourceGuild.allyHome != null && guildService.canUseOwnAllyHome(player.uniqueId, sourceGuild.id)) {
+        val actor = player.uniqueId
+        val ownFirst = sourceGuild.allyHome != null && guildService.canUseOwnAllyHome(actor, sourceGuild.id, 1)
+        if (ownFirst || guildService.canUseOwnAllyHome(actor, sourceGuild.id, 2)) {
             results.add(sourceGuild.name)
         }
         relationService.getGuildRelationsByType(sourceGuild.id, RelationType.ALLY).mapNotNullTo(results) { rel ->
             val other = guildService.getGuild(rel.getOtherGuild(sourceGuild.id)) ?: return@mapNotNullTo null
-            if (other.allyHome == null) return@mapNotNullTo null
-            if (!guildService.canUseAllyHome(player.uniqueId, sourceGuild.id, other.id)) return@mapNotNullTo null
-            other.name
+            val first = other.allyHome != null && guildService.canUseAllyHome(actor, sourceGuild.id, other.id, 1)
+            other.name.takeIf { first || guildService.canUseAllyHome(actor, sourceGuild.id, other.id, 2) }
         }
         return results.distinct().sorted()
     }

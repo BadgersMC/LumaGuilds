@@ -108,6 +108,7 @@ internal class GuildNexusFoundation private constructor(
                         memberService = lazy { context.getBean() },
                         relationService = lazy { context.getBean() },
                         nexoEmojiService = lazy { context.getBean() },
+                        guildBanService = lazy { context.getBean() },
                     )
                 }
                 context.registerCommandBindings(claimsEnabled)
