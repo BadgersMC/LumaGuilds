@@ -1,8 +1,27 @@
-# LumaGuilds migration to Nexus (Paper 26.2 only)
+# Guilds migration to Nexus (Paper 26.2 only)
 
-Baseline: LumaGuilds `33d6300c` (merged 26.2 quest craft event).
-The local cutover uses Nexus `eb55c12a4547f07a9553ecd522989e046c093dda`. Restore its Git bundle from the handoff and use a clean checkout. With the two repositories alongside each other, run `./gradlew -PnexusSourceDir=../nexus test verifyRuntimePackaging verifyAcceptanceProbePackaging` on JDK 25. The same pin covers core, Paper and i18n. GitHub CI needs a published dependency before it can build this revision without the local source.
-This branch is a migration workspace, **not a deployable release**.
+## Current build and activation status
+
+This branch is a migration workspace, **not a deployable release**. The earlier phase notes
+below describe intermediate commits, not current startup behavior.
+
+- Run Gradle on JDK 25 with a JDK 21 toolchain available for Nexus core. Use `./gradlew test verifyRuntimePackaging verifyAcceptanceProbePackaging`
+  (Windows: `gradlew.bat`). The normal build uses `vendor/nexus` at
+  `28f20ca153698372a56171a3c99426ac86345cd5`. `settings.gradle.kts` checks the recorded
+  revision against `nexusCommit` and substitutes core, Paper and i18n. Resources are bundled
+  through the included build. No sibling checkout or published Nexus artifact is required.
+- For a local source comparison, append `-PnexusSourceDir=../nexus` pointing at a clean
+  checkout of that exact commit. The override checks Git HEAD, not uncommitted changes.
+- `LumaGuilds.onEnable` constructs one `GuildRuntimeLifecycle` with the Nexus command registrar.
+  Koin and ACF are test fixtures only. The command parity check runs **before** opening storage.
+  The `guild`, `party` and `pc` roots are deliberately unproven in `GuildCommandCutover.kt`, so
+  the normal plugin refuses activation in both claims modes; there is no partial or legacy fallback.
+- A green build alone cannot lift this gate. Before changing parity evidence, rehearse the
+  candidate in isolation on Paper 26.2, with claims on and off. Exercise actual `/guild` and
+  `/g` dispatch, invited and banned names, both allied-home slots, party and one-shot chat,
+  aliases, permissions and disable/re-enable. Record Bukkit service consumers, Java/Bedrock
+  and database checks separately. Never use production data for this rehearsal.
+  The release-only `verifyProductionCommandCutover` task tests both profiles; ordinary tests exclude it.
 
 ## Target architecture
 
@@ -22,9 +41,9 @@ This branch is a migration workspace, **not a deployable release**.
 6. Start schedulers after service registration and dependencies are healthy.
 7. On disable: stop schedules/listeners and integrations, close the Nexus context, then close storage/DB exactly once.
 
-## Migration sequence
+## Migration sequence (historical plan)
 
-1. **Foundation (this PR)**: pin same Nexus commit for core, Paper and i18n; add an inert Nexus foundation and an initial converted `guild help` command; test registration/annotations without activating two DI containers.
+1. **Foundation**: pin same Nexus commit for core, Paper and i18n; add an inert Nexus foundation and an initial converted `guild help` command; test registration/annotations without activating two DI containers.
 2. **DI graph**: replace all Koin module groups in `di/Modules.kt` with explicit Nexus registrations. Keep claims bindings conditional and preserve precise singleton ownership. Migrate KoinComponent constructor call sites into constructor injection.
 3. **Commands**: convert remaining `GuildCommand.kt` and other ACF handlers to the Nexus API. Preserve permissions, alias, completion providers, default routes, optional arguments and player-only rules. Verify nested literals and shared roots in Paper 26.2.
 4. **Bootstrap/lifecycle**: split `LumaGuilds.kt` responsibilities into coordinated storage, integrations, event, command and scheduler registration. Activate Nexus once. No dual live contexts.
@@ -62,7 +81,7 @@ Command/event annotations and checked localization keys were unchanged across al
 Combined and full regression evidence is recorded in the implementation plan. Fresh hosted CI,
 Paper command parity, and real Java/Bedrock acceptance remain separate release gates.
 
-## Progress on the migration branch
+## Historical phase notes (before runtime cutover)
 
 - `GuildNexusFoundation` registers plugin/config/storage, lazy i18n and **both utility services** (async tasks and teleportation) in an isolated NexusContext.
 - `NexusCoreServicesBindings` registers platform detection, Bedrock localization, form caching/validation, GUI construction, and optional Vault Chat metadata without creating nullable Nexus beans.
