@@ -110,6 +110,23 @@ class CommandLocalizationTest {
         }
     }
 
+    @Test fun `progression shortcut opens source details for own guild`() {
+        val guild = Guild(id = UUID.randomUUID(), name = "Test", createdAt = Instant.now())
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        val factory = mockk<net.lumalyte.lg.interaction.menus.MenuFactory>()
+        val screen = mockk<net.lumalyte.lg.interaction.menus.Menu>(relaxed = true)
+        every { factory.createGuildProgressionMenu(any(), player, guild, true) } returns screen
+        org.koin.core.context.loadKoinModules(module { single { factory } })
+        GuildCommand().onProgression(player)
+        io.mockk.verify(exactly = 1) { screen.open() }
+    }
+
+    @Test fun `progression shortcut denies guildless players`() {
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns emptySet()
+        GuildCommand().onProgression(player)
+        assertEquals(listOf(localized("command.migrated.guild.rename.you_are_not_in_a_guild")), player.renderedMessages())
+    }
+
     @AfterEach
     fun tearDown() {
         stopKoin()
