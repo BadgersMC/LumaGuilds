@@ -630,6 +630,26 @@ class GuildCommand : BaseCommand(), KoinComponent {
             saved.position.z == target.blockZ
     }
 
+    @Subcommand("renamehome")
+    @CommandPermission("lumaguilds.guild.sethome")
+    @CommandCompletion("@guildhomes @nothing")
+    fun onRenameHome(player: Player, oldName: String, newName: String) {
+        val guild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull()
+        player.sendMessage(when {
+            guild == null -> lang.msg("command.migrated.guild.rename.you_are_not_in_a_guild")
+            !guildService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_HOME) ->
+                lang.msg("command.migrated.guild.renamehome.denied")
+            guild.homes.getHome(oldName) == null ->
+                lang.msg("command.migrated.guild.removehome.home_does_not_exist", "home_name" to oldName)
+            !guild.homes.canRename(oldName, newName) -> lang.msg("command.migrated.guild.renamehome.invalid")
+            guildService.isHomeLocked(guild.id, oldName) ->
+                lang.msg("command.migrated.guild.home.locked_v2", "home" to oldName)
+            guildService.renameHome(guild.id, oldName, newName, player.uniqueId) ->
+                lang.msg("command.migrated.guild.renamehome.success", "old" to oldName, "new" to newName)
+            else -> lang.msg("command.migrated.guild.renamehome.failed")
+        })
+    }
+
     @Subcommand("removehome")
     @CommandPermission("lumaguilds.guild.sethome")
     @CommandCompletion("@guildhomes")
