@@ -212,6 +212,14 @@ class NexoEmojiService internal constructor(
         }
     }
 
+    /** Resolve only the configured logo of this guild, including its Nexo shortcuts. */
+    internal fun guildLogoFontTag(guildName: String, shortcut: String): String? {
+        val own = emojiRules().guildOnly[GuildEmojiRules.key(guildName)] ?: return null
+        val glyph = resolveEmoji(shortcut) ?: return null
+        if ((glyph.id ?: extractEmojiName(shortcut)) != own) return null
+        return fontTag(glyph)
+    }
+
     private fun validatedEmojiName(emoji: String?): String? {
         val glyph = resolveEmoji(emoji)
         val name = glyph?.let { it.id ?: emoji?.let(::extractEmojiName) }
@@ -255,7 +263,10 @@ class NexoEmojiService internal constructor(
      * Unknown, malformed, non-emoji and unavailable glyphs return an empty string.
      */
     fun emojiToFontTag(emoji: String?): String {
-        val glyph = resolveEmoji(emoji) ?: return ""
+        return resolveEmoji(emoji)?.let(::fontTag).orEmpty()
+    }
+
+    private fun fontTag(glyph: ResolvedNexoGlyph): String {
         val font = glyph.font?.takeUnless { it.isBlank() || it == "minecraft" } ?: DEFAULT_GLYPH_FONT
         return "<font:$font>${glyph.character}</font>"
     }
