@@ -608,6 +608,55 @@ class GuildRepositorySQLite(
     }
     
     override fun getById(id: UUID): Guild? = guilds[id]
+
+    override fun renameHome(guildId: UUID, oldName: String, newName: String): Boolean {
+        val guild = guilds[guildId] ?: return false
+        if (!guild.homes.canRename(oldName, newName)) return false
+        val renamed = GuildHomes(guild.homes.homes.mapKeys { (key, _) -> if (key == oldName) newName else key })
+        // Do not use update(guild): its generic save replaces every home row.
+        try {
+            storage.connection.connection.use { db ->
+                val auto = db.autoCommit
+                db.autoCommit = false
+                try {
+                    fun move(table: String, column: String): Int {
+                        // Reject orphan destination grants too. Only fixed schema identifiers enter the SQL.
+                        db.prepareStatement("SELECT $column FROM $table WHERE guild_id = ? AND LOWER($column) = LOWER(?)").use {
+                            it.setString(1, guildId.toString())
+                            it.setString(2, newName)
+                            it.executeQuery().use { rows ->
+                                while (rows.next()) if (rows.getString(1) != oldName) return -1
+                            }
+                        }
+                        return db.prepareStatement("UPDATE $table SET $column = ? WHERE guild_id = ? AND $column = ?").use {
+                            it.setString(1, newName)
+                            it.setString(2, guildId.toString())
+                            it.setString(3, oldName)
+                            it.executeUpdate()
+                        }
+                    }
+                    if (move("guild_homes", "name") != 1 ||
+                        move("guild_home_activations", "home_name") !in 0..1 ||
+                        move("guild_home_access_grants", "home_name") !in 0..1 ||
+                        move("guild_outpost_acquisitions", "assigned_home_name") !in 0..1) {
+                        db.rollback()
+                        return false
+                    }
+                    db.commit()
+                    guilds[guildId] = guild.copy(homes = renamed)
+                } catch (error: Exception) {
+                    db.rollback()
+                    throw error
+                } finally {
+                    db.autoCommit = auto
+                }
+            }
+            return true
+        } catch (error: SQLException) {
+            logger.error("Failed to rename a home in guild $guildId", error)
+            return false
+        }
+    }
     
     override fun getByName(name: String): Guild? = guilds.values.find { it.name.equals(name, ignoreCase = true) }
     

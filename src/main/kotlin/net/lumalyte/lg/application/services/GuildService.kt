@@ -371,6 +371,9 @@ interface GuildService {
      */
     fun canUseHome(playerId: UUID, guildId: UUID, homeName: String): Boolean
 
+    /** Rename a managed location without purchasing or moving it. */
+    fun renameHome(guildId: UUID, oldName: String, newName: String, actorId: UUID): Boolean = false
+
     /**
      * Lock state is independent of saved coordinates and separately paid activation.
      * Pre-reconciliation homes stay accessible until a verified per-guild READY transition.

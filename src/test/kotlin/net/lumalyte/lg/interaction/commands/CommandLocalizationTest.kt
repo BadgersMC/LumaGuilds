@@ -325,6 +325,21 @@ class CommandLocalizationTest {
         )
     }
 
+    @Test fun `home rename respects locks and reports a free change`() {
+        val home = GuildHome(UUID.randomUUID(), Position3D(10, 72, 80))
+        val guild = guild("Starlight").copy(homes = GuildHomes(mapOf("farm" to home)))
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        every { guildService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_HOME) } returns true
+        every { guildService.isHomeLocked(guild.id, "farm") } returns true
+        val command = GuildCommand()
+        command.onRenameHome(player, "farm", "wheat")
+        io.mockk.verify(exactly = 0) { guildService.renameHome(any(), any(), any(), any()) }
+        every { guildService.isHomeLocked(guild.id, "farm") } returns false
+        every { guildService.renameHome(guild.id, "farm", "wheat", player.uniqueId) } returns true
+        command.onRenameHome(player, "farm", "wheat")
+        assertEquals("Renamed farm to wheat at no cost.", player.renderedMessages().last())
+    }
+
     @Test
     fun `guild homes keeps main marker as a localized component`() {
         val guild = guild("Starlight")

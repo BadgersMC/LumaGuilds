@@ -55,6 +55,64 @@ class GuildHomeAccessGrantRepositorySQLTest : RewardSqlTestFixture() {
         return Subject(storage, GuildRepositorySQLite(storage), GuildHomeAccessGrantRepositorySQL(storage))
     }
 
+    @Test fun `rename moves a paid outpost and activation without another payment or location change`() {
+        val (storage, repo, access) = open()
+        val activation = GuildHomeActivationRepositorySQL(storage)
+        createAcquisitionTable(storage)
+        assertTrue(access.reconcileVerified(guildId, classifications(), "verified", reviewer))
+        val tx = UUID.randomUUID()
+        storage.connection.executeUpdate(
+            "INSERT INTO guild_outpost_acquisitions (transaction_id,guild_id,prestige_rank,reward_id,paid_amount,acquired_at) " +
+                "VALUES (?,?,1,'home-1',100,12345)", tx.toString(), guildId.toString())
+        assertTrue(access.assignPaidOutpost(guildId, tx, "outpost-1"))
+        assertTrue(activation.activate(guildId, "outpost-1", tx))
+        val ranks = setOf(UUID.randomUUID())
+        val guild = repo.getById(guildId)!!
+        val restricted = guild.homes.getHome("outpost-1")!!.copy(allowedRankIds = ranks)
+        assertTrue(repo.update(guild.copy(homes = guild.homes.withHome("outpost-1", restricted))))
+        val before = repo.getById(guildId)!!.homes.getHome("outpost-1")
+        assertEquals(ranks, before?.allowedRankIds)
+        assertFalse(repo.renameHome(guildId, "outpost-1", "LEGACY-2"))
+        assertTrue(repo.renameHome(guildId, "outpost-1", "mine"))
+        assertNull(repo.getById(guildId)!!.homes.getHome("outpost-1"))
+        assertEquals(before, repo.getById(guildId)!!.homes.getHome("mine"))
+        assertEquals(before, GuildRepositorySQLite(storage).getById(guildId)!!.homes.getHome("mine"))
+        assertTrue(activation.isActive(guildId, "mine"))
+        assertFalse(activation.isActive(guildId, "outpost-1"))
+        assertEquals(GuildHomeAccessState.ACTIVE_OUTPOST, access.state(guildId, "mine"))
+        assertEquals("mine", storage.connection.getFirstRow(
+            "SELECT assigned_home_name FROM guild_outpost_acquisitions WHERE transaction_id = ?", tx.toString()
+        )?.getString("assigned_home_name"))
+        assertEquals(0, storage.connection.getResults("SELECT * FROM guild_gold_operations WHERE guild_id = ?", guildId.toString()).size)
+    }
+
+    @Test fun `failed rename rolls back location and ledger and leaves the cache unchanged`() {
+        val (storage, repo, access) = open()
+        if (storage.dialect == SqlDialect.MARIADB) return
+        val activation = GuildHomeActivationRepositorySQL(storage)
+        createAcquisitionTable(storage)
+        assertTrue(access.reconcileVerified(guildId, classifications(), "verified", reviewer))
+        assertTrue(activation.activate(guildId, "legacy-1", null))
+        val before = homeRows(storage)
+        storage.connection.executeUpdate("""CREATE TRIGGER refuse_rename BEFORE UPDATE OF home_name
+            ON guild_home_access_grants BEGIN SELECT RAISE(ABORT, 'test rollback'); END""")
+        assertFalse(repo.renameHome(guildId, "legacy-1", "mine"))
+        assertEquals(before, homeRows(storage))
+        assertTrue(activation.isActive(guildId, "legacy-1"))
+        assertNotNull(repo.getById(guildId)!!.homes.getHome("legacy-1"))
+        assertNull(repo.getById(guildId)!!.homes.getHome("mine"))
+    }
+
+    @Test fun `rename rejects a stale destination activation and preserves an inactive home`() {
+        val (storage, repo, _) = open()
+        val activation = GuildHomeActivationRepositorySQL(storage)
+        createAcquisitionTable(storage)
+        assertTrue(activation.activate(guildId, "used", null))
+        assertFalse(repo.renameHome(guildId, "legacy-1", "used"))
+        assertTrue(repo.renameHome(guildId, "legacy-1", "new"))
+        assertFalse(activation.isActive(guildId, "new"))
+    }
+
     private fun classifications(): Map<String, VerifiedGuildHomeGrant> = buildMap {
         legacyNames.forEachIndexed { index, name ->
             put(name, VerifiedGuildHomeGrant(GuildHomeAccessState.ACTIVE_BASE, "BASE:${index + 1}"))

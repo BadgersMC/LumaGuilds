@@ -60,6 +60,20 @@ class GuildHomeWritePermissionTest {
         )
     }
 
+    @Test fun `rename requires manage home and a safe available name`() {
+        every { guildRepository.renameHome(guildId, "existing", "new_base") } returns true
+        actorPermissions = setOf(RankPermission.MANAGE_MEMBERS)
+        assertFalse(service.renameHome(guildId, "existing", "new_base", actorId))
+        actorPermissions = setOf(RankPermission.MANAGE_HOME)
+        for (name in listOf("existing", "confirm", "UNLOCK", "activate", "unsafe", "a b", "<red>", "x".repeat(65))) {
+            assertFalse(service.renameHome(guildId, "existing", name, actorId))
+        }
+        assertFalse(service.renameHome(guildId, "missing", "free", actorId))
+        verify(exactly = 0) { guildRepository.renameHome(any(), any(), any()) }
+        kotlin.test.assertTrue(service.renameHome(guildId, "existing", "new_base", actorId))
+        verify(exactly = 1) { guildRepository.renameHome(guildId, "existing", "new_base") }
+    }
+
     @AfterEach
     fun cleanup() = stopKoin()
 

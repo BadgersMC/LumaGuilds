@@ -122,6 +122,12 @@ data class GuildHomes(
      */
     fun getHome(name: String): GuildHome? = homes[name]
 
+    fun canRename(oldName: String, newName: String): Boolean =
+        oldName in homes && oldName != newName &&
+            newName.matches(Regex("[A-Za-z0-9_-]{1,64}")) &&
+            newName.lowercase() !in setOf("activate", "unlock", "confirm", "unsafe") &&
+            homeNames.none { it != oldName && it.equals(newName, ignoreCase = true) }
+
     /**
      * Adds or updates a home.
      */
