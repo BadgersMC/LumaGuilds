@@ -2,7 +2,9 @@ package net.lumalyte.lg.infrastructure.placeholders
 
 import io.mockk.every
 import io.mockk.mockk
+import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildService
+import net.lumalyte.lg.domain.values.GuildEmojiRules
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.infrastructure.services.NexoEmojiService
@@ -37,7 +39,33 @@ internal class GuildEmojiPlaceholderSafetyTest {
         assertEquals("Vegas", expansion.onPlaceholderRequest(player, "guild_name"))
     }
 
-    private fun configuredPlayer(): Player {
+    @Test
+    fun rendersGuildLogoAliasesOnTabAndNametags() {
+        val player = configuredPlayer("Asgard", ":asgard:")
+        val expansion = LumaGuildsExpansion()
+        assertEquals(":asgard:", expansion.onPlaceholderRequest(player, "guild_tag_raw"))
+        assertEquals("<font:nexo:default>\uE7F1</font>", expansion.onPlaceholderRequest(player, "guild_tag_minimessage"))
+    }
+
+    @Test
+    fun keepsOtherGuildLogosLiteral() {
+        val player = configuredPlayer("Vegas", ":asgard:")
+        assertEquals(":asgard:", LumaGuildsExpansion().onPlaceholderRequest(player, "guild_tag_minimessage"))
+    }
+
+    @Test
+    fun keepsColorsAndCountsTheLogoAsOneGradientCharacter() {
+        for (tag in listOf("&6:asgard_logo:Gold", "<gradient:red:blue>A:asgard:B</gradient>")) {
+            val player = configuredPlayer("Asgard", tag)
+            val result = LumaGuildsExpansion().onPlaceholderRequest(player, "guild_tag_minimessage")!!
+            val expected = net.lumalyte.lg.utils.ColorCodeUtils.toMiniMessage(
+                tag.replace(":asgard_logo:", "\uE7F1").replace(":asgard:", "\uE7F1"),
+            )
+            assertEquals(expected.replace("\uE7F1", "<font:nexo:default>\uE7F1</font>"), result)
+        }
+    }
+
+    private fun configuredPlayer(name: String = "Vegas", tag: String? = null): Player {
         stopKoin()
         val guildId = UUID.randomUUID()
         val playerId = UUID.randomUUID()
@@ -46,10 +74,15 @@ internal class GuildEmojiPlaceholderSafetyTest {
         val memberService = mockk<MemberService>()
         every { memberService.getPlayerGuilds(playerId) } returns setOf(guildId)
         val guildService = mockk<GuildService>()
-        val guild = Guild(guildId, "Vegas", emoji = ":guild_bg_enthusia_6_row:", createdAt = Instant.EPOCH)
+        val guild = Guild(guildId, name, tag = tag, emoji = ":guild_bg_enthusia_6_row:", createdAt = Instant.EPOCH)
         every { guildService.getGuild(guildId) } returns guild
         val menuGlyph = ResolvedNexoGlyph("ꐘ", "nexo:default", false)
-        val emojiService = NexoEmojiService(mockk(), NexoGlyphResolver { menuGlyph })
+        val config = mockk<ConfigService>()
+        every { config.loadConfig().guild.emojiChoices } returns GuildEmojiRules(guildOnly = mapOf("asgard" to "asgard_logo"))
+        val emojiService = NexoEmojiService(config, NexoGlyphResolver {
+            if (it == "asgard" || it == "asgard_logo") ResolvedNexoGlyph("\uE7F1", "nexo:default", true, "asgard_logo")
+            else menuGlyph
+        })
         configureServices(guildService, memberService, emojiService)
         return player
     }
