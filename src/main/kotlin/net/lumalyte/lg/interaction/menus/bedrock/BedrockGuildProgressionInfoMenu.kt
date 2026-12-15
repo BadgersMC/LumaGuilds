@@ -65,13 +65,20 @@ class BedrockGuildProgressionInfoMenu(
 
     override fun getForm(): Form {
         if (sourceDetails) {
+            // The shortcut owns a standalone form. A late response must not close a newer menu.
+            val token = menuNavigator.currentNavigationToken()
+            fun finish() {
+                Bukkit.getScheduler().runTask(serverPlugin, Runnable {
+                    if (menuNavigator.isNavigationCurrent(token)) onFormResponseReceived()
+                })
+            }
             val content = if (members.getMember(player.uniqueId, guild.id) != null) createSourceUsageSection()
                 else lang.bedrock("menu.guild_progression.feedback.no_access")
             return CustomForm.builder()
                 .title(lang.bedrock("guild_dialogs.progression.sources"))
                 .label(content)
-                .validResultHandler { bedrockNavigator.goBack() }
-                .closedOrInvalidResultHandler { _, _ -> bedrockNavigator.goBack() }
+                .validResultHandler { finish() }
+                .closedOrInvalidResultHandler { _, _ -> finish() }
                 .build()
         }
         if (isScopedInspector()) return readOnlyProgression()
