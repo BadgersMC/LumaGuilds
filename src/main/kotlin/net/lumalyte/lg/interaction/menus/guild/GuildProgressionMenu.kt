@@ -58,6 +58,7 @@ class GuildProgressionMenu(
     private val menuItemBuilder: MenuItemBuilder,
     private val configService: ConfigService,
     private val adminOverrideService: AdminOverrideService? = null,
+    private var sourceDetails: Boolean = false,
 ) : Menu, KoinComponent {
 
     private val lang: LangService by inject()
@@ -67,7 +68,6 @@ class GuildProgressionMenu(
     private var currentPage = 0
     private var rewardState: GuildRewardRead = GuildRewardRead.Disabled
     private val itemsPerPage = 24
-    private var sourceDetails = false
     private val nativeDialog = GuildMenuDialog()
     private var rewardPage = 0
 

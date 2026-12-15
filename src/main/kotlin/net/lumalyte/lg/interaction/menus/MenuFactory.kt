@@ -794,12 +794,13 @@ class MenuFactory(
     fun createGuildProgressionMenu(
         menuNavigator: MenuNavigator,
         player: Player,
-        guild: net.lumalyte.lg.domain.entities.Guild
+        guild: net.lumalyte.lg.domain.entities.Guild,
+        sourceDetails: Boolean = false,
     ): Menu {
         val adminOverride = org.koin.core.context.GlobalContext.getOrNull()
             ?.getOrNull<net.lumalyte.lg.application.services.AdminOverrideService>()
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildProgressionInfoMenu(menuNavigator, player, guild, logger, adminOverride)
+            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildProgressionInfoMenu(menuNavigator, player, guild, logger, adminOverride, sourceDetails)
         } else {
             val guildService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildService>()
             val memberService = org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.MemberService>()
@@ -808,7 +809,7 @@ class MenuFactory(
             net.lumalyte.lg.interaction.menus.guild.GuildProgressionMenu(
                 menuNavigator, player, guild,
                 guildService, memberService, progressionService,
-                this, menuItemBuilder, configService, adminOverride
+                this, menuItemBuilder, configService, adminOverride, sourceDetails
             )
         }
     }
