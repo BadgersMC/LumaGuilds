@@ -360,6 +360,19 @@ internal class GuildAchievementRuntime(
         return stage(GuildXpIntent(guildId, node.id, node.guildXp))?.let(::settle) ?: SystemAward.FAILED
     }
 
+    /** Each completed public Guild round has its own event ID, including each Blitz round. */
+    internal fun awardKothWin(guild: UUID, event: UUID, amount: Int) {
+        val node = "koth_win_" + event.toString().replace("-", "")
+        val intent = GuildXpIntent(guild, node, amount)
+        if (intent.id in paidGuildXp) return
+        val pending = stage(intent)
+        if (pending == null) {
+            plugin.logger.severe("Could not queue $amount guild XP for KOTH event=$event guild=$guild payout=${intent.id}. Reconcile this win.")
+            return
+        }
+        settle(pending)
+    }
+
     private fun stage(intent: GuildXpIntent, opening: UUID? = null): GuildXpIntent? = try {
         if (opening != null && intent.node == WinterFellOpeningXp.NODE && intent.amount == 2500)
             outbox.stageOpening(intent, opening)
