@@ -1153,3 +1153,7 @@ strikes:
     # punishment time, attribute to the player's current guild instead
     # (maximizes coverage of the "most troublesome guild" ranking).
     fallback_to_current_guild: true
+
+koth:
+  # Permanent XP per public Guild win, including each Blitz round. 0 disables win XP.
+  guild-win-xp: 50000

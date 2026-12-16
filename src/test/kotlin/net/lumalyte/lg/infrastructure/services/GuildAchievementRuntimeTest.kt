@@ -205,6 +205,51 @@ internal class GuildAchievementRuntimeTest : net.lumalyte.lg.infrastructure.pers
         assertEquals(Int.MAX_VALUE, GuildAchievementRuntime.playHours(listOf(Long.MAX_VALUE / 2, Long.MAX_VALUE / 2)))
     }
 
+    class Winner(val id: UUID, val mode: String = "GUILD")
+    data class Snapshot(val eventId: UUID, val winner: Winner?, val privateTest: Boolean = false, val arenaId: String = "koth2")
+    class CaptureEvent(val snapshot: Snapshot, val lifecycle: String = "COMPLETED") : org.bukkit.event.Event() {
+        override fun getHandlers() = org.bukkit.event.HandlerList()
+    }
+
+    @Test fun `public guild victories pay once per round with durable retries even without members online`() {
+        val server = MockBukkit.mock()
+        val guild = UUID.randomUUID()
+        val paid = mutableListOf<Paid>()
+        var accept = false
+        val queue = sqlOutbox()
+        val runtime = xpRuntime(server, guild, emptyList(), null, paid, { accept }, queue)
+        val plugin = MockBukkit.createMockPlugin("TestKothCompanion")
+        val hook = GuildAchievementCompanions(plugin, runtime)
+        val callback = hook.javaClass.getDeclaredMethod("completedKoth", org.bukkit.event.Event::class.java)
+        callback.isAccessible = true
+        val first = Snapshot(UUID.randomUUID(), Winner(guild))
+        callback.invoke(hook, CaptureEvent(first, "CANCELLED"))
+        callback.invoke(hook, CaptureEvent(first.copy(privateTest = true)))
+        callback.invoke(hook, CaptureEvent(first.copy(winner = null)))
+        callback.invoke(hook, CaptureEvent(first.copy(winner = Winner(guild, "SOLO"))))
+        assertTrue(paid.isEmpty())
+        callback.invoke(hook, CaptureEvent(first))
+        assertEquals(1, queue.page("", 8).size)
+        accept = true
+        xpRuntime(server, guild, emptyList(), null, paid, pending = queue).retryGuildXp()
+        assertEquals(paid.first(), paid.last())
+        assertTrue(queue.page("", 8).isEmpty())
+        callback.invoke(hook, CaptureEvent(first))
+        repeat(3) { callback.invoke(hook, CaptureEvent(first.copy(eventId = UUID.randomUUID()))) }
+        assertEquals(5, paid.size)
+        assertEquals(4, paid.map { it.tx }.distinct().size)
+        assertTrue(paid.all { it.guild == guild && it.amount == 50_000 })
+        val key = "koth.guild-win-xp"
+        for (invalid in listOf(0, -1, 1_000_001, "invalid", 2.5)) {
+            plugin.config.set(key, invalid)
+            callback.invoke(hook, CaptureEvent(first.copy(eventId = UUID.randomUUID())))
+        }
+        assertEquals(5, paid.size)
+        plugin.config.set(key, 12345)
+        callback.invoke(hook, CaptureEvent(first.copy(eventId = UUID.randomUUID())))
+        assertEquals(12345, paid.single { it.amount != 50_000 }.amount)
+    }
+
     private data class Paid(val guild: UUID, val amount: Int, val tx: UUID)
 
     private fun xpRuntime(server: org.mockbukkit.mockbukkit.ServerMock, guild: UUID, players: List<org.bukkit.entity.Player>,
