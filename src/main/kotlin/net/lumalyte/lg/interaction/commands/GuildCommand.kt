@@ -1036,6 +1036,7 @@ class GuildCommand : BaseCommand(), KoinComponent {
     }
 
     @Subcommand("roster")
+    @CommandCompletion("1|2")
     fun onRoster(player: Player, @Optional page: String?) {
         val guild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull()
         if (guild == null || memberService.getMember(player.uniqueId, guild.id) == null) {
@@ -1052,6 +1053,7 @@ class GuildCommand : BaseCommand(), KoinComponent {
     }
 
     @Subcommand("rosternote")
+    @CommandCompletion("<membership-id> @nothing")
     fun onRosterNote(player: Player, stint: String, text: String) {
         val guild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull()
         if (guild == null || memberService.getMember(player.uniqueId, guild.id) == null ||

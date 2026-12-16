@@ -67,7 +67,7 @@ class MembershipHistoryRepositorySQLite(
     }
 
     override fun note(guildId: UUID, stint: UUID, actor: UUID, text: String): Boolean {
-        if (text.isBlank() || text.length > 180 || text.any { it.isISOControl() || it == '§' }) return false
+        if (text.isBlank() || text.length > 180 || text.any { it.isISOControl() || it == '\u00A7' }) return false
         ensureInitialized()
         noteTable
         return storage.connection.executeUpdate(

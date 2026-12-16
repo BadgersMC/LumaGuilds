@@ -33,7 +33,7 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : AuditedMe
             stint_id VARCHAR(36) PRIMARY KEY, actor_id VARCHAR(36) NOT NULL)""")
         preload()
         // Recover current members missing a stint without paying recruit XP retroactively.
-        if (members.isNotEmpty()) transaction { db ->
+        val missing = if (members.isEmpty()) emptyList() else storage.connection.connection.use { db ->
             db.prepareStatement("""SELECT m.player_id, m.guild_id FROM members m WHERE NOT EXISTS (
                 SELECT 1 FROM membership_history h WHERE h.guild_id=m.guild_id AND h.player_id=m.player_id
                 AND h.departed_at IS NULL)""").use { query ->
@@ -42,7 +42,10 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : AuditedMe
                         while (rows.next()) members[UUID.fromString(rows.getString(1)) to UUID.fromString(rows.getString(2))]?.let { add(it) }
                     }
                 }
-            }.forEach { db.openHistory(it, true) }
+            }
+        }
+        if (missing.isNotEmpty()) transaction { db ->
+            missing.forEach { db.openHistory(it, true) }
         }
     }
 
