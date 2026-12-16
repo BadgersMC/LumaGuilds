@@ -19,6 +19,13 @@ interface BankService {
     /** Settles a scheduled period using its durable identity, not a new ID on every scheduler retry. */
     fun creditInterest(guildId: UUID, periodEndEpochMs: Long, rate: Double): net.lumalyte.lg.domain.gold.GuildGoldResult =
         net.lumalyte.lg.domain.gold.GuildGoldResult.Rejected(net.lumalyte.lg.domain.gold.GuildGoldRejection.EXTERNAL_UNAVAILABLE)
+    fun walletBalance(playerId: UUID): Long? = null
+    fun getMaxWalletDeposit(guildId: UUID, playerId: UUID): Long = 0
+    fun quoteWalletDeposit(guildId: UUID, amount: Int): Int? = null
+    fun depositWallet(guildId: UUID, playerId: UUID, amount: Int, expectedCost: Int, viaVault: Boolean):
+        net.lumalyte.lg.domain.gold.GuildGoldResult = net.lumalyte.lg.domain.gold.GuildGoldResult.Rejected(
+            net.lumalyte.lg.domain.gold.GuildGoldRejection.EXTERNAL_UNAVAILABLE)
+
     fun getMaxPhysicalDeposit(guildId: UUID, playerId: UUID): Long = 0
 
     /** Physical payout with the same journal, limits, and uncertainty handling as personal transfers. */
