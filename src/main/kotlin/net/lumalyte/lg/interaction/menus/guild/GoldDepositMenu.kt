@@ -87,6 +87,13 @@ class GoldDepositMenu(
             }
         }
         inventory.setItem(13, instructionItem)
+        inventory.setItem(11, ItemStack.of(Material.ENDER_CHEST).apply {
+            editMeta { meta ->
+                meta.displayName(Component.text("Deposit virtual Raw Gold", NamedTextColor.GOLD))
+                meta.lore(listOf(Component.text("Wallet • " + (bankService.walletBalance(player.uniqueId) ?: "Unavailable")),
+                    Component.text("Choose an amount without withdrawing items.")))
+            }
+        })
 
         // Add deposit all button
         val depositAllItem = ItemStack.of(Material.GOLD_BLOCK).apply {
@@ -157,6 +164,18 @@ class GoldDepositMenu(
 
         // Check if clicking in the top inventory (deposit menu)
         if (event.clickedInventory == inventory) {
+            if (event.slot == 11) {
+                event.isCancelled = true
+                if (!event.isLeftClick || event.isShiftClick) return
+                if (inventory.contents.withIndex().any { (slot, item) ->
+                        slot !in setOf(11, 13, 22) && item != null && !item.type.isAir
+                    }) {
+                    player.sendMessage(Component.text("Remove physical items before switching to virtual gold.", NamedTextColor.RED))
+                    return
+                }
+                WalletDepositMenu(bankService, player, guildId, guildName, true).open()
+                return
+            }
             val clickedItem = event.currentItem
 
             // Handle deposit all button click
@@ -197,7 +216,7 @@ class GoldDepositMenu(
 
         val physical: net.lumalyte.lg.infrastructure.services.BukkitPhysicalGoldAdapter by inject()
         try {
-            physical.withDepositInventory(player.uniqueId, inventory, setOf(13, 22)) {
+            physical.withDepositInventory(player.uniqueId, inventory, setOf(11, 13, 22)) {
                 val amount = if (confirm) bankService.getMaxPhysicalDeposit(guildId, player.uniqueId) else 0
                 if (amount > 0) {
                     val result = bankService.depositPhysical(PhysicalGoldRequest(

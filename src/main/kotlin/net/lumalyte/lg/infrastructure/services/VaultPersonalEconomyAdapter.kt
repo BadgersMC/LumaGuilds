@@ -9,9 +9,13 @@ import java.util.UUID
 
 class VaultPersonalEconomyAdapter(
     private val economyProvider: () -> Economy?,
-    private val playerLookup: (UUID) -> OfflinePlayer
+    private val playerLookup: (UUID) -> OfflinePlayer,
+    private val readWallet: (UUID) -> Long? = ::enthusiaWalletBalance
 ) : PersonalEconomyPort {
     override fun isAvailable(): Boolean = economyProvider() != null
+
+    override fun walletBalance(playerId: UUID): Long? =
+        runCatching { readWallet(playerId)?.takeIf { it >= 0 } }.getOrNull()
 
     override fun balance(playerId: UUID): Long? {
         return runCatching {
@@ -81,4 +85,17 @@ class VaultPersonalEconomyAdapter(
     private companion object {
         const val MAX_SAFE_DOUBLE_INTEGER = 9_007_199_254_740_992L
     }
+}
+
+// Vault exposes bank + carried items. EnthusiaCurrency spends the bank first, so
+// require the bank alone to cover the charge on the same server tick as debit.
+// Keep this optional integration isolated from ordinary Vault payments.
+private fun enthusiaWalletBalance(id: UUID): Long? {
+    if (!org.bukkit.Bukkit.isPrimaryThread()) return null
+    val plugin = org.bukkit.Bukkit.getPluginManager().getPlugin("EnthusiaCurrency") ?: return null
+    if (!plugin.isEnabled) return null
+    val provider = org.bukkit.Bukkit.getServicesManager().getRegistration(Economy::class.java)?.provider
+    if (provider?.name != "EnthusiaCurrency") return null
+    val service = plugin.javaClass.getMethod("getCurrencyService").invoke(plugin) ?: return null
+    return service.javaClass.getMethod("getBankBalance", UUID::class.java).invoke(service, id) as? Long
 }

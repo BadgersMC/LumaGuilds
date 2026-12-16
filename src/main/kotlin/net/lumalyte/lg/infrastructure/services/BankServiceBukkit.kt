@@ -1,5 +1,7 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.domain.gold.GuildGoldResult
+import net.lumalyte.lg.domain.gold.GuildGoldRejection
 import net.lumalyte.lg.application.persistence.BankRepository
 import net.lumalyte.lg.application.persistence.ProgressionRepository
 import net.lumalyte.lg.application.services.BankService
@@ -218,21 +220,38 @@ class BankServiceBukkit(
         }
     }
 
-    override fun deposit(guildId: UUID, playerId: UUID, amount: Int, description: String?): BankTransaction? {
-        if (amount <= 0 || guildRepository.getById(guildId)?.bankFrozen == true) return null
+    override fun walletBalance(playerId: UUID): Long? = goldService.walletBalance(playerId)
+
+    override fun getMaxWalletDeposit(guildId: UUID, playerId: UUID): Long =
+        goldService.maximumWalletDeposit(guildId, playerId)
+
+    override fun quoteWalletDeposit(guildId: UUID, amount: Int): Int? = quoteJoinFee(guildId, amount)
+
+    override fun depositWallet(guildId: UUID, playerId: UUID, amount: Int, expectedCost: Int, viaVault: Boolean) =
+        transferWallet(guildId, playerId, amount, "Virtual Raw Gold deposit", expectedCost, viaVault).first
+
+    override fun deposit(guildId: UUID, playerId: UUID, amount: Int, description: String?): BankTransaction? =
+        transferWallet(guildId, playerId, amount, description, null, false).second
+
+    private fun transferWallet(guildId: UUID, playerId: UUID, amount: Int, description: String?,
+                               expectedCost: Int?, viaVault: Boolean): Pair<GuildGoldResult, BankTransaction?> {
+        if (amount <= 0) return GuildGoldResult.Rejected(GuildGoldRejection.INVALID_AMOUNT) to null
         val transactionId = UUID.randomUUID()
         return try {
-            if (legacyPendingPayout(guildId) != null) return null
+            if (guildRepository.getById(guildId)?.bankFrozen == true)
+                return GuildGoldResult.Rejected(GuildGoldRejection.FROZEN) to null
+            legacyPendingPayout(guildId)?.let { return GuildGoldResult.Failed(it, false) to null }
             val result = goldService.depositPersonal(net.lumalyte.lg.application.services.PersonalGoldRequest(
-                transactionId, guildId, playerId, amount.toLong(), description ?: "Guild bank deposit"))
-            if (result !is net.lumalyte.lg.domain.gold.GuildGoldResult.Applied) return null
+                transactionId, guildId, playerId, amount.toLong(), description ?: "Guild bank deposit"),
+                viaVault, expectedCost?.toLong())
+            if (result !is GuildGoldResult.Applied) return result to null
             val transaction = canonicalTransaction(result, guildId, playerId, amount, description, TransactionType.DEPOSIT)
             recordCanonicalHistory(transaction)
             postDepositApplied(transactionId, guildId, playerId, amount)
-            transaction
+            result to transaction
         } catch (error: Exception) {
             logger.error("Canonical deposit $transactionId requires inspection", error)
-            null
+            GuildGoldResult.Failed(transactionId, false) to null
         }
     }
 
