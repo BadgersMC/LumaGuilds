@@ -1035,6 +1035,38 @@ class GuildCommand : BaseCommand(), KoinComponent {
         }
     }
 
+    @Subcommand("roster")
+    @CommandCompletion("1|2")
+    fun onRoster(player: Player, @Optional page: String?) {
+        val guild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull()
+        if (guild == null || memberService.getMember(player.uniqueId, guild.id) == null) {
+            player.sendMessage("Join a guild to view its roster.")
+            return
+        }
+        val number = if (page == null) 1 else page.toIntOrNull()
+        if (number == null || number < 1) {
+            player.sendMessage("Use /g roster [page]")
+            return
+        }
+        val navigator = MenuNavigator(player)
+        navigator.openMenu(menuFactory.createLifetimeRoster(navigator, player, guild, number - 1))
+    }
+
+    @Subcommand("rosternote")
+    @CommandCompletion("<membership-id> @nothing")
+    fun onRosterNote(player: Player, stint: String, text: String) {
+        val guild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull()
+        if (guild == null || memberService.getMember(player.uniqueId, guild.id) == null ||
+            !memberService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_MEMBERS)) {
+            player.sendMessage("Only guild member managers can add roster notes.")
+            return
+        }
+        val id = runCatching { UUID.fromString(stint) }.getOrNull()
+        if (id != null && historyRepository.note(guild.id, id, player.uniqueId, text.trim())) {
+            player.sendMessage("Saved a management note on this departure.")
+        } else player.sendMessage("Select a kick or ban from /g roster and enter 1–180 plain text characters.")
+    }
+
     @Subcommand("history")
     @CommandPermission("lumaguilds.guild.history")
     @CommandCompletion("@players")
@@ -1083,6 +1115,7 @@ class GuildCommand : BaseCommand(), KoinComponent {
             val suffix: Component? = when {
                 entry.isOpen -> lang.msg("command.migrated.guild.history.current")
                 entry.departureReason == DepartureReason.LEFT -> lang.msg("command.migrated.guild.history.left")
+                entry.departureReason == DepartureReason.BANNED -> Component.text("Banned", NamedTextColor.RED)
                 entry.departureReason == DepartureReason.KICKED -> lang.msg("command.migrated.guild.history.kicked")
                 entry.departureReason == DepartureReason.DISBANDED -> lang.msg("command.migrated.guild.history.guild_disbanded")
                 else -> null

@@ -40,7 +40,7 @@ class GuildDisbandAtomicityTest : RewardSqlTestFixture() {
         assertTrue(ranks.add(rank))
         val member = Member(creator, guild.id, rank.id, Instant.now())
         assertTrue(members.add(member))
-        assertTrue(history.openStint(creator, guild.id))
+        assertTrue(history.getByPlayer(creator).single().isOpen)
         val ordered = listOf(guild.id, other.id).sortedBy { it.toString() }
         val relation = Relation(UUID.randomUUID(), ordered[0], ordered[1], RelationType.ALLY, createdAt = Instant.now())
         assertTrue(relations.add(relation))
