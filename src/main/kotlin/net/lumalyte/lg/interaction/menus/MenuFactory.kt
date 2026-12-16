@@ -308,6 +308,10 @@ class MenuFactory(
     /**
      * Creates a guild member list menu appropriate for the player's platform
      */
+    fun createLifetimeRoster(navigator: MenuNavigator, player: Player,
+                             guild: net.lumalyte.lg.domain.entities.Guild, page: Int = 0): Menu =
+        LifetimeRosterMenu(navigator, player, guild, page, shouldUseBedrockMenus(player))
+
     fun createGuildMemberListMenu(
         menuNavigator: MenuNavigator,
         player: Player,

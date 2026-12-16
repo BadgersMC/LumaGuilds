@@ -145,3 +145,8 @@ interface MemberRepository {
     fun recoverOwnership(preview: OwnerRecoveryPreview): OwnerRecoveryResult =
         OwnerRecoveryResult.Rejected(OwnerRecoveryRejection.UNSUPPORTED_REPOSITORY)
 }
+
+/** Members and history are committed together by SQL storage. */
+interface AuditedMembers : MemberRepository {
+    fun removeWithReason(playerId: UUID, guildId: UUID, reason: net.lumalyte.lg.domain.entities.DepartureReason, actor: UUID? = null): Boolean
+}
