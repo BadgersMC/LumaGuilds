@@ -2,7 +2,9 @@ package net.lumalyte.lg.infrastructure.persistence.guilds
 
 import co.aikar.idb.Database
 import net.lumalyte.lg.application.errors.DatabaseOperationException
-import net.lumalyte.lg.application.persistence.MemberRepository
+import net.lumalyte.lg.application.persistence.AuditedMembers
+import net.lumalyte.lg.domain.entities.DepartureReason
+import java.sql.Connection
 import net.lumalyte.lg.application.results.OwnerRecoveryPreview
 import net.lumalyte.lg.application.results.OwnerRecoveryPreviewResult
 import net.lumalyte.lg.application.results.OwnerRecoveryResult
@@ -16,7 +18,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-class MemberRepositorySQLite(private val storage: Storage<Database>) : MemberRepository {
+class MemberRepositorySQLite(private val storage: Storage<Database>) : AuditedMembers {
     private val logger = LoggerFactory.getLogger(MemberRepositorySQLite::class.java)
 
     private fun persistedJoinedAt(instant: Instant): Any =
@@ -26,7 +28,68 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : MemberRep
     
     init {
         createMemberTable()
+        MembershipHistoryRepositorySQLite(storage).ensureInitialized()
+        storage.connection.executeUpdate("""CREATE TABLE IF NOT EXISTS guild_roster_removals (
+            stint_id VARCHAR(36) PRIMARY KEY, actor_id VARCHAR(36) NOT NULL)""")
         preload()
+        // Recover current members missing a stint without paying recruit XP retroactively.
+        val missing = if (members.isEmpty()) emptyList() else storage.connection.connection.use { db ->
+            db.prepareStatement("""SELECT m.player_id, m.guild_id FROM members m WHERE NOT EXISTS (
+                SELECT 1 FROM membership_history h WHERE h.guild_id=m.guild_id AND h.player_id=m.player_id
+                AND h.departed_at IS NULL)""").use { query ->
+                query.executeQuery().use { rows ->
+                    buildList {
+                        while (rows.next()) members[UUID.fromString(rows.getString(1)) to UUID.fromString(rows.getString(2))]?.let { add(it) }
+                    }
+                }
+            }
+        }
+        if (missing.isNotEmpty()) transaction { db ->
+            missing.forEach { db.openHistory(it, true) }
+        }
+    }
+
+    private fun <T> transaction(action: (Connection) -> T): T = storage.connection.connection.use { db ->
+        db.autoCommit = false
+        try {
+            action(db).also { db.commit() }
+        } catch (error: Throwable) {
+            db.rollback()
+            throw error
+        }
+    }
+
+    private fun Connection.openHistory(member: Member, recovered: Boolean) {
+        prepareStatement("""INSERT INTO membership_history
+            (id, player_id, guild_id, joined_at, recruit_xp_awarded_at) VALUES (?, ?, ?, ?, ?)""").use {
+            it.setString(1, UUID.randomUUID().toString())
+            it.setString(2, member.playerId.toString())
+            it.setString(3, member.guildId.toString())
+            it.setString(4, member.joinedAt.toString())
+            it.setString(5, if (recovered) Instant.now().toString() else null)
+            it.executeUpdate()
+        }
+    }
+
+    private fun Connection.closeHistory(guildId: UUID, playerId: UUID?, reason: DepartureReason, actor: UUID? = null) {
+        if (actor != null && playerId != null && reason in setOf(DepartureReason.KICKED, DepartureReason.BANNED)) {
+            prepareStatement("""INSERT INTO guild_roster_removals (stint_id, actor_id)
+                SELECT id, ? FROM membership_history WHERE guild_id=? AND player_id=? AND departed_at IS NULL""").use {
+                it.setString(1, actor.toString())
+                it.setString(2, guildId.toString())
+                it.setString(3, playerId.toString())
+                it.executeUpdate()
+            }
+        }
+        val filter = if (playerId == null) "" else " AND player_id = ?"
+        prepareStatement("""UPDATE membership_history SET departed_at = ?, departure_reason = ?
+            WHERE guild_id = ? AND departed_at IS NULL$filter""").use {
+            it.setString(1, Instant.now().toString())
+            it.setString(2, reason.name)
+            it.setString(3, guildId.toString())
+            if (playerId != null) it.setString(4, playerId.toString())
+            if (it.executeUpdate() == 0 && playerId != null) throw SQLException("Missing open membership history")
+        }
     }
     
     private fun createMemberTable() {
@@ -104,12 +167,15 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : MemberRep
         """.trimIndent()
         
         return try {
-            val rowsAffected = storage.connection.executeUpdate(sql,
-                member.playerId.toString(),
-                member.guildId.toString(),
-                member.rankId.toString(),
-                persistedJoinedAt(member.joinedAt)
-            )
+            val rowsAffected = transaction { db ->
+                db.prepareStatement(sql).use {
+                    it.setString(1, member.playerId.toString())
+                    it.setString(2, member.guildId.toString())
+                    it.setString(3, member.rankId.toString())
+                    it.setObject(4, persistedJoinedAt(member.joinedAt))
+                    it.executeUpdate()
+                }.also { if (it > 0) db.openHistory(member, false) }
+            }
             if (rowsAffected > 0) {
                 members[Pair(member.playerId, member.guildId)] = member
             }
@@ -186,7 +252,11 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : MemberRep
     }
     
     @Synchronized
-    override fun remove(playerId: UUID, guildId: UUID): Boolean {
+    override fun remove(playerId: UUID, guildId: UUID): Boolean =
+        removeWithReason(playerId, guildId, DepartureReason.KICKED)
+
+    @Synchronized
+    override fun removeWithReason(playerId: UUID, guildId: UUID, reason: DepartureReason, actor: UUID?): Boolean {
         // Check the stored rank in the deleting statement: a concurrent recovery/transfer
         // must not turn an already-approved non-Owner removal into an Owner deletion.
         val sql = """
@@ -198,7 +268,13 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : MemberRep
         """.trimIndent()
         
         return try {
-            val rowsAffected = storage.connection.executeUpdate(sql, playerId.toString(), guildId.toString())
+            val rowsAffected = transaction { db ->
+                db.prepareStatement(sql).use {
+                    it.setString(1, playerId.toString())
+                    it.setString(2, guildId.toString())
+                    it.executeUpdate()
+                }.also { if (it > 0) db.closeHistory(guildId, playerId, reason, actor) }
+            }
             if (rowsAffected > 0) {
                 members.remove(Pair(playerId, guildId))
             }
@@ -213,7 +289,12 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : MemberRep
         val sql = "DELETE FROM members WHERE guild_id = ?"
         
         return try {
-            val rowsAffected = storage.connection.executeUpdate(sql, guildId.toString())
+            val rowsAffected = transaction { db ->
+                db.prepareStatement(sql).use {
+                    it.setString(1, guildId.toString())
+                    it.executeUpdate()
+                }.also { if (it > 0) db.closeHistory(guildId, null, DepartureReason.DISBANDED) }
+            }
             if (rowsAffected > 0) {
                 members.entries.removeIf { it.value.guildId == guildId }
             }

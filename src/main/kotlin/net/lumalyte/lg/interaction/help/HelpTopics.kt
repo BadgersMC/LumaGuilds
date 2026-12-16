@@ -7,13 +7,13 @@ object HelpTopics {
 
     val all: List<HelpTopic> = listOf(
         topic("guilds", "create", "join", "leave", "disband", "transfer", "info", "list"),
-        topic("homes", "sethome", "home", "homes", "removehome", "setallyhome", "removeallyhome"),
+        topic("homes", "sethome", "home", "homes", "renamehome", "removehome", "setallyhome", "removeallyhome"),
         topic("ranks", "ranks", "menu"),
         topic("chat", "chat", "guild-chat", "allychat", "ally-chat", "modchat", "mod-chat", "announce"),
         topic("alliances", "ally", "enemy", "truce", "neutral"),
         topic("war", "war"),
         topic("quests", "quests", "quest"),
-        topic("progression", "info", "leaderboard"),
+        topic("progression", "progression", "info", "leaderboard"),
         topic("vault", "vault", "getvault"),
         topic("identity", "tag", "description", "rename", "emoji"),
         topic("lfg", "invite", "invites", "decline", "lfg", "kick"),

@@ -1,6 +1,7 @@
 package net.lumalyte.lg.infrastructure.services
 
 import net.lumalyte.lg.application.persistence.GuildRepository
+import net.lumalyte.lg.application.persistence.AuditedMembers
 import net.lumalyte.lg.application.persistence.MemberRepository
 import net.lumalyte.lg.application.persistence.MembershipHistoryRepository
 import net.lumalyte.lg.application.persistence.RankRepository
@@ -129,7 +130,7 @@ class MemberServiceBukkit(
             Bukkit.getPluginManager().callEvent(GuildMemberJoinEvent(guildId, playerId))
 
             // Record membership history
-            historyRepository.openStint(playerId, guildId)
+            if (memberRepository !is AuditedMembers) historyRepository.openStint(playerId, guildId)
 
             // Update Apollo team and waypoints (if available)
             try {
@@ -192,12 +193,18 @@ class MemberServiceBukkit(
             }
         }
 
-        val result = memberRepository.remove(playerId, guildId)
+        // GuildBanService persists the ban before removing the member.
+        val reason = when {
+            actorId == playerId -> DepartureReason.LEFT
+            guildBans?.isBanned(guildId, playerId) == true -> DepartureReason.BANNED
+            else -> DepartureReason.KICKED
+        }
+        val result = if (memberRepository is AuditedMembers)
+            memberRepository.removeWithReason(playerId, guildId, reason, actorId)
+        else memberRepository.remove(playerId, guildId)
         if (result) {
             invalidateClaimPermissionCache(playerId)
-            // Record membership history (LEFT = voluntary, KICKED = by another player)
-            val reason = if (actorId == playerId) DepartureReason.LEFT else DepartureReason.KICKED
-            historyRepository.closeStint(playerId, guildId, reason)
+            if (memberRepository !is AuditedMembers) historyRepository.closeStint(playerId, guildId, reason)
 
             // Update Apollo team and waypoints (if available)
             try {

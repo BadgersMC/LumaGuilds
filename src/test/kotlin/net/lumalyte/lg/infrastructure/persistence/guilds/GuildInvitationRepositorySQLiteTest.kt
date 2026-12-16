@@ -46,6 +46,31 @@ class GuildInvitationRepositorySQLiteTest {
     }
 
     @Test
+    fun `reinviting through a second officer updates one durable invitation without extra statistics`() {
+        val first = invite(UUID.randomUUID(), UUID.randomUUID(), "First").copy(timestamp = Instant.now().minusSeconds(600))
+        val resend = first.copy(inviterPlayerId = UUID.randomUUID(), inviterName = "Second", guildName = "Renamed", timestamp = Instant.now())
+        assertTrue(repository.add(first))
+        assertTrue(repository.add(resend))
+        val reloaded = GuildInvitationRepositorySQLite(storage)
+        assertEquals(listOf(resend), reloaded.getByPlayer(first.invitedPlayerId))
+        assertEquals(1, reloaded.getSentInvitationCount(guildId))
+        assertEquals(first.inviterPlayerId, reloaded.getInvitationLeaderboard(guildId, 10).single().inviterPlayerId)
+    }
+
+    @Test
+    fun `expired rows cannot be joined and a new invite earns one new history entry`() {
+        val old = invite(UUID.randomUUID(), UUID.randomUUID(), "First").copy(timestamp = Instant.now().minusSeconds(86401))
+        assertTrue(repository.add(old))
+        val reloaded = GuildInvitationRepositorySQLite(storage)
+        assertFalse(reloaded.hasInvitation(old.invitedPlayerId, guildId))
+        assertEquals(0, reloaded.getInvitationCount(old.invitedPlayerId))
+        assertEquals(emptyList<GuildInvitation>(), reloaded.getByPlayer(old.invitedPlayerId))
+        assertEquals(null, reloaded.getByPlayerAndGuild(old.invitedPlayerId, guildId))
+        assertTrue(reloaded.add(old.copy(timestamp = Instant.now())))
+        assertEquals(2, reloaded.getSentInvitationCount(guildId))
+    }
+
+    @Test
     fun `successful invitations append durable history while duplicate pending attempts do not`() {
         val alpha = UUID.fromString("00000000-0000-0000-0000-000000000001")
         val beta = UUID.fromString("00000000-0000-0000-0000-000000000002")
@@ -53,7 +78,7 @@ class GuildInvitationRepositorySQLiteTest {
         val targetB = UUID.fromString("00000000-0000-0000-0000-000000000012")
 
         assertTrue(repository.add(invite(alpha, targetA, "Alpha")))
-        assertFalse(repository.add(invite(alpha, targetA, "Alpha")))
+        assertTrue(repository.add(invite(alpha, targetA, "Alpha")))
         assertEquals(1, repository.getSentInvitationCount(guildId))
 
         assertTrue(repository.remove(targetA, guildId))
@@ -79,6 +104,30 @@ class GuildInvitationRepositorySQLiteTest {
         val page = repository.getInvitationLeaderboardPage(guildId, offset = 1, limit = 2)
         assertEquals(inviters.subList(1, 3), page.map { it.inviterPlayerId })
         assertEquals(listOf(1, 1), page.map { it.inviteCount })
+    }
+
+    @Test
+    fun `sweep preserves an active invitation in the cutoff second and all statistics`() {
+        val cutoff = Instant.now().minusSeconds(3600).epochSecond
+        val expired = invite(UUID.randomUUID(), UUID.randomUUID(), "First").copy(timestamp = Instant.ofEpochSecond(cutoff - 1))
+        val active = expired.copy(invitedPlayerId = UUID.randomUUID(), timestamp = Instant.ofEpochSecond(cutoff, 500000000))
+        assertTrue(repository.add(expired))
+        assertTrue(repository.add(active))
+        assertEquals(1, repository.removeOlderThan(cutoff))
+        val reloaded = GuildInvitationRepositorySQLite(storage)
+        assertFalse(reloaded.hasInvitation(expired.invitedPlayerId, guildId))
+        assertTrue(reloaded.hasInvitation(active.invitedPlayerId, guildId))
+        assertEquals(2, reloaded.getSentInvitationCount(guildId))
+    }
+
+    @Test
+    fun `failed refresh keeps original invite in cache and on disk`() {
+        val first = invite(UUID.randomUUID(), UUID.randomUUID(), "First").copy(timestamp = Instant.now())
+        assertTrue(repository.add(first))
+        storage.connection.executeUpdate("CREATE TRIGGER refuse_refresh BEFORE UPDATE ON guild_invitations BEGIN SELECT RAISE(ABORT, 'test'); END")
+        assertFalse(repository.add(first.copy(inviterName = "Second")))
+        assertEquals(first, repository.getByPlayerAndGuild(first.invitedPlayerId, guildId))
+        assertEquals(first, GuildInvitationRepositorySQLite(storage).getByPlayerAndGuild(first.invitedPlayerId, guildId))
     }
 
     @Test

@@ -409,6 +409,13 @@ class GuildServiceBukkit(
         return guildRepository.getById(guildId)?.description
     }
     
+    override fun renameHome(guildId: UUID, oldName: String, newName: String, actorId: UUID): Boolean {
+        if (!hasPermission(actorId, guildId, RankPermission.MANAGE_HOME)) return false
+        val guild = guildRepository.getById(guildId) ?: return false
+        if (!guild.homes.canRename(oldName, newName) || isHomeLocked(guildId, oldName)) return false
+        return guildRepository.renameHome(guildId, oldName, newName)
+    }
+
     override fun setHome(guildId: UUID, homeName: String, home: GuildHome, actorId: UUID): Boolean {
         try {
             val guild = guildRepository.getById(guildId) ?: return false

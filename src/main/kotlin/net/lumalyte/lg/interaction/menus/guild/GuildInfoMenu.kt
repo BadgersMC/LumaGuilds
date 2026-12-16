@@ -136,6 +136,10 @@ class GuildInfoMenu(
             1, 5,
         )
         pane.addItem(sortItem(), 2, 5)
+        if (isMember) pane.addItem(GuiItem(ItemStack.of(Material.WRITABLE_BOOK)
+            .name(net.kyori.adventure.text.Component.text("Lifetime roster", net.kyori.adventure.text.format.NamedTextColor.GOLD))) {
+            menuNavigator.openMenu(menuFactory.createLifetimeRoster(menuNavigator, player, guild))
+        }, 3, 5)
         pane.addItem(navItem("lg_back", lang.gui("guild_page.nav.back")) { menuNavigator.goBack() }, 4, 5)
         if (canManage) {
             pane.addItem(

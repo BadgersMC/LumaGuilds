@@ -746,7 +746,19 @@ class LumaGuildsExpansion : PlaceholderExpansion(), KoinComponent {
         val raw = guild.tag ?: return miniMessage.serialize(
             Component.text(guild.name).color(NamedTextColor.GOLD),
         )
-        return ColorCodeUtils.toMiniMessage(raw)
+        // Resolve before gradient expansion so the logo takes one position. Insert the
+        // font afterwards so legacy tags still go through the legacy color parser.
+        if (LOGO_MARKER in raw || !SHORTCUT.containsMatchIn(raw)) return ColorCodeUtils.toMiniMessage(raw)
+        var logo: String? = null
+        val prepared = TAG_OR_SHORTCUT.replace(raw) { match ->
+            if (match.value.startsWith('<')) return@replace match.value
+            val fontTag = nexoEmojiService.guildLogoFontTag(guild.name, match.value)
+                ?: return@replace match.value
+            logo = fontTag
+            LOGO_MARKER
+        }
+        val formatted = ColorCodeUtils.toMiniMessage(prepared)
+        return logo?.let { formatted.replace(LOGO_MARKER, it) } ?: formatted
     }
 
     private fun currentWeekStart(): Instant =
@@ -756,6 +768,9 @@ class LumaGuildsExpansion : PlaceholderExpansion(), KoinComponent {
             .toInstant()
 
     companion object {
+        private const val LOGO_MARKER = "\uFFFC"
+        private val SHORTCUT = Regex(":[a-zA-Z0-9_-]+:")
+        private val TAG_OR_SHORTCUT = Regex("<[^>]*>|${SHORTCUT.pattern}")
         private const val TOP_CACHE_LIMIT = 25
         private val TOP_CATEGORIES = setOf("level", "balance", "activity", "members", "age", "prestige")
         private val WEEKLY_QUEST_PATTERN = Regex("guild_weekly_quest_(\\d+)_(.+)")

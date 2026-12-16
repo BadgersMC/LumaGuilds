@@ -110,6 +110,23 @@ class CommandLocalizationTest {
         }
     }
 
+    @Test fun `progression shortcut opens source details for own guild`() {
+        val guild = Guild(id = UUID.randomUUID(), name = "Test", createdAt = Instant.now())
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        val factory = mockk<net.lumalyte.lg.interaction.menus.MenuFactory>()
+        val screen = mockk<net.lumalyte.lg.interaction.menus.Menu>(relaxed = true)
+        every { factory.createGuildProgressionMenu(any(), player, guild, true) } returns screen
+        org.koin.core.context.loadKoinModules(module { single { factory } })
+        GuildCommand().onProgression(player)
+        io.mockk.verify(exactly = 1) { screen.open() }
+    }
+
+    @Test fun `progression shortcut denies guildless players`() {
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns emptySet()
+        GuildCommand().onProgression(player)
+        assertEquals(listOf(localized("command.migrated.guild.rename.you_are_not_in_a_guild")), player.renderedMessages())
+    }
+
     @AfterEach
     fun tearDown() {
         stopKoin()
@@ -306,6 +323,21 @@ class CommandLocalizationTest {
             listOf("Guild tags cannot contain interactive 'click' tags. Use colors and formatting only."),
             player.renderedMessages(),
         )
+    }
+
+    @Test fun `home rename respects locks and reports a free change`() {
+        val home = GuildHome(UUID.randomUUID(), Position3D(10, 72, 80))
+        val guild = guild("Starlight").copy(homes = GuildHomes(mapOf("farm" to home)))
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        every { guildService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_HOME) } returns true
+        every { guildService.isHomeLocked(guild.id, "farm") } returns true
+        val command = GuildCommand()
+        command.onRenameHome(player, "farm", "wheat")
+        io.mockk.verify(exactly = 0) { guildService.renameHome(any(), any(), any(), any()) }
+        every { guildService.isHomeLocked(guild.id, "farm") } returns false
+        every { guildService.renameHome(guild.id, "farm", "wheat", player.uniqueId) } returns true
+        command.onRenameHome(player, "farm", "wheat")
+        assertEquals("Renamed farm to wheat at no cost.", player.renderedMessages().last())
     }
 
     @Test

@@ -31,7 +31,18 @@ internal class GuildInvitationManagerInviteBlockTest {
         every { blocks.refusesGuildInvite(invited, guild, inviter) } returns true
         GuildInvitationManager.initialize(repository, blocks)
         assertFalse(GuildInvitationManager.addInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
+        assertEquals(GuildInvitationManager.Result.UNAVAILABLE,
+            GuildInvitationManager.sendInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
         verify(exactly = 0) { repository.add(any()) }
+    }
+
+    @Test
+    fun storageFailureIsDistinctFromRefusal() {
+        every { blocks.refusesGuildInvite(invited, guild, inviter) } returns false
+        every { repository.add(any()) } returns false
+        GuildInvitationManager.initialize(repository, blocks)
+        assertEquals(GuildInvitationManager.Result.SAVE_FAILED,
+            GuildInvitationManager.sendInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
     }
 
     /** Verifies an invite that existed before the block cannot be used to join. */

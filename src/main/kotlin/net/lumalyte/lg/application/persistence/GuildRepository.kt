@@ -7,6 +7,9 @@ import java.util.UUID
  * A repository that handles the persistence of Guilds.
  */
 interface GuildRepository {
+    /** Move the saved location and its paid access records together. */
+    fun renameHome(guildId: UUID, oldName: String, newName: String): Boolean = false
+
     /** Read the committed recruitment access mirror into the cache. */
     fun refreshCachedAccess(guildId: UUID) {}
 

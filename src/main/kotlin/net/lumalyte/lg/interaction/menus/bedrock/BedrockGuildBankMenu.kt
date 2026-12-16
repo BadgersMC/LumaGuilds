@@ -65,10 +65,14 @@ class BedrockGuildBankMenu(
             }
         }
 
+        val walletOption = navigationOptions.size
+        navigationOptions.add("Deposit virtual Raw Gold")
         val builder = CustomForm.builder()
             .title(lang.bedrock("bedrock.bank.title", "guild" to guild.name))
             .apply { bankIcon?.let { icon(it) } }
-            .label(createBalanceInfoSection(playerBalance, guildBalance))
+            .label(createBalanceInfoSection(playerBalance, guildBalance) +
+                "\nVirtual Raw Gold • " + (bankService.walletBalance(player.uniqueId) ?: "Unavailable") +
+                "\nSelect Deposit virtual Raw Gold above the sliders to use your wallet.")
             .dropdown(
                 lang.bedrock("bedrock.bank.navigation.label"),
                 navigationOptions,
@@ -124,7 +128,8 @@ class BedrockGuildBankMenu(
                     playerBalance,
                     guildBalance,
                     autoDepositEnabled,
-                    canManageBankSettings
+                    canManageBankSettings,
+                    walletOption
                 )
             }
             .closedOrInvalidResultHandler { _, _ ->
@@ -150,12 +155,20 @@ class BedrockGuildBankMenu(
         playerBalance: Int,
         guildBalance: Int,
         currentAutoDepositEnabled: Boolean,
-        canManageBankSettings: Boolean
+        canManageBankSettings: Boolean,
+        walletOption: Int
     ) {
         try {
             onFormResponseReceived()
 
             val navigationSelection = response.next() as? Int ?: 0
+            if (navigationSelection == walletOption) {
+                org.bukkit.Bukkit.getScheduler().runTask(net.lumalyte.lg.common.PluginKeys.getPlugin(), Runnable {
+                    if (player.isOnline) net.lumalyte.lg.interaction.menus.guild.WalletDepositMenu(
+                        bankService, player, guild.id, guild.name, false).open()
+                })
+                return
+            }
             if (navigationSelection != 0) {
                 navigateToBankSection(navigationSelection)
                 return

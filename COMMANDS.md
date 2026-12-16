@@ -40,7 +40,7 @@ LumaGuilds is a comprehensive guild management plugin with party chat, claim man
 ### Member Management
 | Command | Permission | Description | Usage |
 |---------|------------|-------------|-------|
-| `/guild invite <player>` | `lumaguilds.guild.invite` | Invite player to guild | `/guild invite Notch` |
+| `/guild invite <player>` | `lumaguilds.guild.invite` | Invite a player for 24 hours. Resending refreshes the deadline without another leaderboard credit. | `/guild invite Notch` |
 | `/guild kick <player>` | `lumaguilds.guild.kick` | Kick player from guild | `/guild kick BadPlayer` |
 | `/guild block <player>` | `lumaguilds.guild.block` | Stop guild invites from a player and from any guild they are in, and hide their guild, ally and party chat from you (memberships are unchanged) | `/guild block Griefer` |
 | `/guild unblock <player>` | `lumaguilds.guild.block` | Remove that block | `/guild unblock Griefer` |
@@ -135,6 +135,9 @@ LumaGuilds is a comprehensive guild management plugin with party chat, claim man
 | `/lumaguilds override` | `bellclaims.admin` | Toggle admin override mode | `/lumaguilds override` |
 | `/lumaguilds owner recover <guild-uuid> <member-uuid>` | `lumaguilds.admin` and `lumaguilds.admin.owner.recover` | Preview ownership recovery for an ownerless guild | Use an existing guild member's UUID; supports offline members and console. |
 | `/lumaguilds owner recover <guild-uuid> <member-uuid> confirm <token>` | `lumaguilds.admin` and `lumaguilds.admin.owner.recover` | Confirm the reviewed recovery within 60 seconds | Use the exact command and single-use token returned by the preview. |
+| `lumaguilds bank preview <guild name> <amount> <reference>` | Server console | Check a proposed raw gold credit | Use the exact guild name and a positive whole amount. Checks bank freeze, capacity and policy. |
+| `lumaguilds bank credit <guild name> <amount> <reference>` | Server console | Credit the guild bank | Reuse the same reference for retries. References are globally unique, case-insensitive and 4–48 characters. Start with a letter or digit. Use letters, digits, underscores or hyphens. Check the ledger if the result is uncertain. |
+| `lumaguilds owner transfer <guild name> <current owner username> <successor username>` | Server console | Transfer an owned guild to an existing member | Enter the guild name without quotes, then both Minecraft usernames. Both players may be offline. The given current owner must still hold the owner rank. The former owner moves to the next-highest guild rank. |
 | `/lumaguilds help` | `lumaguilds.admin` | Show admin help | `/lumaguilds help` |
 
 **Admin Override Mode**: When enabled, grants the administrator owner-level

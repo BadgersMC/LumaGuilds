@@ -206,6 +206,10 @@ class LumaGuilds : JavaPlugin() {
         // REQ-194: no invites to players banned from the guild.
         val guildBans = get().get<net.lumalyte.lg.application.services.GuildBanService>()
         net.lumalyte.lg.infrastructure.services.GuildInvitationManager.guildBans = guildBans::isBanned
+        // Reads enforce the deadline immediately. Sweep old rows at startup and every 15 minutes.
+        server.scheduler.runTaskTimer(this, Runnable {
+            net.lumalyte.lg.infrastructure.services.GuildInvitationManager.cleanupOldInvites()
+        }, 20L, 15L * 60 * 20)
 
         // Initialize Gold Balance Button
         net.lumalyte.lg.application.utilities.GoldBalanceButton.initialize(this, get().get())
@@ -1028,7 +1032,12 @@ class LumaGuilds : JavaPlugin() {
             this,
         )
         val spawnBannerService = get().get<net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit>()
-        get().get<net.lumalyte.lg.infrastructure.services.GuildLeaderboardProjectionService>().start { changed ->
+        val mastery = get().get<net.lumalyte.lg.infrastructure.services.GuildAchievementRuntime>()
+        get().get<net.lumalyte.lg.infrastructure.services.GuildLeaderboardProjectionService>().start(onMasteryRanks = { ranks ->
+            if (server.onlinePlayers.isNotEmpty()) ranks.forEach { (guildId, rank) ->
+                mastery.shared(guildId, "GUILD_LEADERBOARD_RANK", rank.toString(), absolute = true)
+            }
+        }) { changed ->
             changed.forEach { key ->
                 spawnBannerService.refreshLeaderboard(key.type, key.period)
             }

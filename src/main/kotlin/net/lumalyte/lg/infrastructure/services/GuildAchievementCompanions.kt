@@ -63,6 +63,12 @@ internal class GuildAchievementCompanions(private val plugin: JavaPlugin, privat
             (0 until a.length()).map { a.getString(it) }.toSet()
         } ?: emptySet()
         if (eventId.toString() in seen) return
+        val xp = plugin.config.get("koth.guild-win-xp", 50_000)
+        when {
+            xp !is Int || xp !in 0..1_000_000 ->
+                plugin.logger.warning("Invalid koth.guild-win-xp (expected integer 0..1000000). Skipping win XP for $eventId.")
+            xp > 0 -> runtime.awardKothWin(guild, eventId, xp)
+        }
         val count = if (prior?.optString("guild") == guild.toString()) prior.optInt("count") + 1 else 1
         streaks.put(arena, JSONObject().put("guild", guild.toString()).put("count", count.coerceAtMost(3))
             .put("seen", org.json.JSONArray((seen + eventId.toString()).toList())))

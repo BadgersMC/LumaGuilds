@@ -744,7 +744,7 @@ bedrock:
       activation_paid: '<gold>? <gray>Paid <gold><cost> guild gold <gray>to activate this home.'
       activation_rejected: '<red>? Home activation payment was rejected: <reason>'
       activation_insufficient: '<red>❌ Your guild bank does not have enough gold to activate this home.'
-      funding_tip: '<gray>Deposit <gold>Raw Gold <gray>into your guild bank with <gold>/g bank<gray>, then try again.'
+      funding_tip: '<gray>Open <gold>/g bank<gray> and choose <gold>Deposit virtual Raw Gold<gray> or deposit inventory gold, then try again.'
       activation_config_error: '<red>? Home activation cost is not configured. Contact an administrator.'
       activation_review: '<yellow>? Home payment outcome needs administrator review. Transaction: <transaction>'
       activation_review_no_transaction: '<yellow>? Home activation failed and automatic gold compensation did not complete. Contact an administrator.'
@@ -810,6 +810,7 @@ bedrock:
       already_member: '<yellow><player> is already a member of this guild.'
       sent: '<green>✅ Invitation sent to <player>!'
       failed: '<red>❌ Failed to save the guild invitation. Please try again.'
+      unavailable: '<yellow>This player cannot receive a guild invitation right now.'
     notification:
       title: '<gold><bold>GUILD INVITATION'
       invited: '<gray><player> invited you to join <gold><guild><gray>!'
@@ -1721,7 +1722,7 @@ command:
         homes:
           menu: '<click:run_command:''/g help homes''><hover:show_text:''<gold>Open Homes help''><dark_gray>  [<yellow>Homes<dark_gray>] <gray>Set, name, visit, and restrict access to guild homes.</hover></click>'
           page: |-
-            <gold><bold>─── Help · Homes ───<newline><gray>Set, name, visit, and restrict access to guild homes.<newline><yellow>Commands:<newline><click:suggest_command:'/g sethome '><hover:show_text:'<gold>Set a home at your current location.<newline><gray>Click to prefill in chat'><white>  /g sethome [name]</hover></click><newline><click:suggest_command:'/g home '><hover:show_text:'<gold>Teleport to a guild home.<newline><gray>Click to prefill in chat'><white>  /g home [name]</hover></click><newline><click:suggest_command:'/g homes'><hover:show_text:'<gold>List your guild homes.<newline><gray>Click to prefill in chat'><white>  /g homes</hover></click><newline><click:suggest_command:'/g removehome '><hover:show_text:'<gold>Remove a named home.<newline><gray>Click to prefill in chat'><white>  /g removehome \<name></hover></click><newline><click:suggest_command:'/g setallyhome'><hover:show_text:'<gold>Set your guild ally-home.<newline><gray>Click to prefill in chat'><white>  /g setallyhome</hover></click><newline><click:suggest_command:'/g removeallyhome'><hover:show_text:'<gold>Remove your guild ally-home.<newline><gray>Click to prefill in chat'><white>  /g removeallyhome</hover></click><newline><newline><gray>Read more: <click:open_url:'https://badgersmc.github.io/LumaGuilds/players/homes/'><hover:show_text:'<gold>Open in browser'><aqua><underlined>https://badgersmc.github.io/LumaGuilds/players/homes/</hover></click><newline><click:run_command:'/g help'><hover:show_text:'<gold>Open the topic menu'><yellow>[Back to topics]</hover></click>
+            <gold><bold>─── Help · Homes ───<newline><gray>Set, name, visit, and restrict access to guild homes.<newline><yellow>Commands:<newline><click:suggest_command:'/g sethome '><hover:show_text:'<gold>Set a home at your current location.<newline><gray>Click to prefill in chat'><white>  /g sethome [name]</hover></click><newline><click:suggest_command:'/g home '><hover:show_text:'<gold>Teleport to a guild home.<newline><gray>Click to prefill in chat'><white>  /g home [name]</hover></click><newline><click:suggest_command:'/g homes'><hover:show_text:'<gold>List your guild homes.<newline><gray>Click to prefill in chat'><white>  /g homes</hover></click><newline><click:suggest_command:'/g renamehome '><white>  /g renamehome \<old> \<new> (free)</click><newline><click:suggest_command:'/g removehome '><hover:show_text:'<gold>Remove a named home.<newline><gray>Click to prefill in chat'><white>  /g removehome \<name></hover></click><newline><click:suggest_command:'/g setallyhome'><hover:show_text:'<gold>Set your guild ally-home.<newline><gray>Click to prefill in chat'><white>  /g setallyhome</hover></click><newline><click:suggest_command:'/g removeallyhome'><hover:show_text:'<gold>Remove your guild ally-home.<newline><gray>Click to prefill in chat'><white>  /g removeallyhome</hover></click><newline><newline><gray>Read more: <click:open_url:'https://badgersmc.github.io/LumaGuilds/players/homes/'><hover:show_text:'<gold>Open in browser'><aqua><underlined>https://badgersmc.github.io/LumaGuilds/players/homes/</hover></click><newline><click:run_command:'/g help'><hover:show_text:'<gold>Open the topic menu'><yellow>[Back to topics]</hover></click>
         ranks:
           menu: '<click:run_command:''/g help ranks''><hover:show_text:''<gold>Open Ranks & Permissions help''><dark_gray>  [<yellow>Ranks & Permissions<dark_gray>] <gray>Create ranks, set permissions, and manage member rank assignments.</hover></click>'
           page: |-
@@ -1745,7 +1746,7 @@ command:
         progression:
           menu: '<click:run_command:''/g help progression''><hover:show_text:''<gold>Open Progression, Rewards & Prestige help''><dark_gray>  [<yellow>Progression, Rewards & Prestige<dark_gray>] <gray>Track Chapter XP, unlock rewards, and use prestige when enabled.</hover></click>'
           page: |-
-            <gold><bold>─── Help · Progression, Rewards & Prestige ───<newline><gray>Track Chapter XP, reward state, source progress, seasonal competition, and prestige.<newline><yellow>Commands:<newline><click:suggest_command:'/g info'><hover:show_text:'<gold>See your guild overview.<newline><gray>Click to prefill in chat'><white>  /g info</hover></click><newline><newline><gray>All guild members can open rankings with /g leaderboard or /guild leaderboard.<newline><gray>Open Progression from /g menu for the full Chapter view.<newline><gray>Read more: <click:open_url:'https://badgersmc.github.io/LumaGuilds/players/progression/'><hover:show_text:'<gold>Open in browser'><aqua><underlined>https://badgersmc.github.io/LumaGuilds/players/progression/</hover></click><newline><click:run_command:'/g help'><hover:show_text:'<gold>Open the topic menu'><yellow>[Back to topics]</hover></click>
+            <gold><bold>─── Help · Progression, Rewards & Prestige ───<newline><gray>Track Chapter XP, reward state, source progress, seasonal competition, and prestige.<newline><yellow>Commands:<newline><click:suggest_command:'/g info'><hover:show_text:'<gold>See your guild overview.<newline><gray>Click to prefill in chat'><white>  /g info</hover></click><newline><newline><gray>All guild members can open rankings with /g leaderboard or /guild leaderboard.<newline><click:run_command:'/g progression'><yellow>/g progression <gray>shows XP sources and caps.</click><newline><gray>Open Progression from /g menu for the full Chapter view.<newline><gray>Read more: <click:open_url:'https://badgersmc.github.io/LumaGuilds/players/progression/'><hover:show_text:'<gold>Open in browser'><aqua><underlined>https://badgersmc.github.io/LumaGuilds/players/progression/</hover></click><newline><click:run_command:'/g help'><hover:show_text:'<gold>Open the topic menu'><yellow>[Back to topics]</hover></click>
         vault:
           menu: '<click:run_command:''/g help vault''><hover:show_text:''<gold>Open Vault help''><dark_gray>  [<yellow>Vault<dark_gray>] <gray>Use the shared guild vault for storing items.</hover></click>'
           page: |-
@@ -2020,6 +2021,11 @@ command:
       removeallyhome:
         ally_home_removed: '<green>✅ Ally home removed.'
         failed_to_remove_ally_home_it_may: '<red>❌ Failed to remove ally home. It may not be set or you lack permission.'
+      renamehome:
+        denied: '<red>You need MANAGE_HOME to rename a guild home.'
+        invalid: '<red>Choose an unused name of 1-64 letters, digits, underscores or hyphens. Activate, unlock, confirm and unsafe are reserved.'
+        success: '<green>Renamed <white><old></white> to <white><new></white> at no cost.'
+        failed: '<red>Could not rename that home. Check the name and try again.'
       removehome:
         failed_to_remove_home: '<red>❌ Failed to remove home ''<home_name>''.'
         home_does_not_exist: '<red>❌ Home ''<home_name>'' does not exist.'
@@ -2051,7 +2057,7 @@ command:
         guild_set_successfully: '<green>✅ Guild <home_label> set successfully!'
         activation_paid: '<gold>◆ <gray>Paid <gold><cost> guild gold <gray>to activate this home.'
         insufficient_guild_gold: '<red>❌ Your guild bank does not have enough gold to activate this home.'
-        funding_tip: '<gray>Deposit <gold>Raw Gold <gray>into your guild bank with <gold>/g bank<gray>, then try again.'
+        funding_tip: '<gray>Open <gold>/g bank<gray> and choose <gold>Deposit virtual Raw Gold<gray> or deposit inventory gold, then try again.'
         payment_rejected: '<red>❌ Home activation payment was rejected: <reason>'
         activation_cost_misconfigured: '<red>❌ Home activation cost is not configured. Contact an administrator.'
         payment_requires_review: '<yellow>⚠ Home payment outcome needs administrator review. Transaction: <transaction>'
@@ -2828,6 +2834,7 @@ menu:
         received_header: '<gold><bold>GUILD INVITATION'
         sent: '<green>✅ Invitation sent to <player>!'
         failed: '<red>❌ Failed to save the guild invitation. Please try again.'
+        unavailable: '<yellow>This player cannot receive a guild invitation right now.'
       item:
         cancel:
           lore:
@@ -2950,17 +2957,16 @@ menu:
       install: '<red>Please install Vault and an economy plugin (Essentials, iConomy, etc.)'
       contact: '<red>Contact your server administrator for assistance.'
     anvil:
-      deposit_title: 'Enter Deposit Amount'
-      withdraw_title: 'Enter Withdrawal Amount'
-      deposit_prompt: '<green>Enter the amount you want to deposit in the anvil.'
-      withdraw_prompt: '<green>Enter the amount you want to withdraw in the anvil.'
-      numbers_only: '<gray>Use numbers only (e.g., 5000, 10000)'
+      deposit_prompt: '<green>Type the amount you want to deposit in chat.'
+      withdraw_prompt: '<green>Type the amount you want to withdraw in chat.'
+      numbers_only: '<gray>Numbers only (e.g. 5000 or 10,000). Your message is not sent to chat. Type <white>cancel</white> to stop.'
+      cancelled: '<yellow>Bank transaction cancelled.'
     balance:
       title: Current Balance
       current: 'Guild Balance: <balance>'
       animated: '<balance> Gold Ore <arrow>'
-      player: 'Your Balance: <balance>'
-      player_description: '<gray>Gold Ore you can deposit'
+      player: '<gold>Virtual Raw Gold • <balance>'
+      player_description: '<gray>Use the Ender Chest to deposit from this balance.'
       trend:
         increasing: '↗ Increasing'
         decreasing: '↘ Decreasing'
@@ -2983,7 +2989,6 @@ menu:
       manual_deduction_denied: '<red>Cannot manually enter deductions.'
       processing_error: '<red>Error processing transaction: <reason>'
       positive_amount_required: '<red>Invalid amount. Please enter a positive number.'
-      amount_read_error: '<red>Error reading amount. Please try again.'
       vault_unavailable: 'Vault economy not available! Guild Bank requires Vault and an economy plugin (Essentials, iConomy, etc.)'
       withdraw_permission_denied: '<red>You don''t have permission to withdraw from the bank!'
       vault_withdraw_failed: '<red>Failed to withdraw from guild vault!'
@@ -6183,7 +6188,7 @@ menu:
       activation_paid: '<gold>? <gray>Paid <gold><cost> guild gold <gray>to activate this home.'
       activation_rejected: '<red>? Home activation payment was rejected: <reason>'
       activation_insufficient: '<red>❌ Your guild bank does not have enough gold to activate this home.'
-      funding_tip: '<gray>Deposit <gold>Raw Gold <gray>into your guild bank with <gold>/g bank<gray>, then try again.'
+      funding_tip: '<gray>Open <gold>/g bank<gray> and choose <gold>Deposit virtual Raw Gold<gray> or deposit inventory gold, then try again.'
       activation_config_error: '<red>? Home activation cost is not configured. Contact an administrator.'
       activation_review: '<yellow>? Home payment outcome needs administrator review. Transaction: <transaction>'
       activation_review_no_transaction: '<yellow>? Home activation failed and automatic gold compensation did not complete. Contact an administrator.'

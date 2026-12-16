@@ -10,8 +10,12 @@ import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import java.sql.SQLException
 import java.time.Instant
 import java.util.UUID
+import java.util.logging.Level
+import java.util.logging.Logger
 
 class GuildInvitationRepositorySQLite(private val storage: Storage<Database>) : GuildInvitationRepository {
+    private val logger = Logger.getLogger(javaClass.name)
+    private fun GuildInvitation.active(at: Instant) = timestamp.isAfter(at.minusSeconds(86400))
 
     private val invitations: MutableMap<Pair<UUID, UUID>, GuildInvitation> = mutableMapOf() // (playerId, guildId) -> Invitation
 
@@ -52,60 +56,71 @@ class GuildInvitationRepositorySQLite(private val storage: Storage<Database>) : 
         )
     }
 
-    override fun getByPlayer(playerId: UUID): List<GuildInvitation> =
-        invitations.values.filter { it.invitedPlayerId == playerId }.sortedBy { it.timestamp }
+    override fun getByPlayer(playerId: UUID): List<GuildInvitation> {
+        val now = Instant.now()
+        return invitations.values.filter { it.invitedPlayerId == playerId && it.active(now) }.sortedBy { it.timestamp }
+    }
 
     override fun getByPlayerAndGuild(playerId: UUID, guildId: UUID): GuildInvitation? =
-        invitations[Pair(playerId, guildId)]
+        invitations[Pair(playerId, guildId)]?.takeIf { it.active(Instant.now()) }
 
-    override fun add(invitation: GuildInvitation): Boolean {
-        val pendingSql = """
-            INSERT INTO guild_invitations (guild_id, guild_name, invited_player_id, inviter_player_id, inviter_name, timestamp)
+    @Synchronized
+    override fun add(invitation: GuildInvitation): Boolean = try {
+        val key = invitation.invitedPlayerId to invitation.guildId
+        val previous = invitations[key]
+        val renewal = previous?.active(invitation.timestamp) == true
+        val pendingSql = if (previous == null) """
+            INSERT INTO guild_invitations (guild_name, inviter_player_id, inviter_name, timestamp, invited_player_id, guild_id)
             VALUES (?, ?, ?, ?, ?, ?)
+        """.trimIndent() else """
+            UPDATE guild_invitations SET guild_name = ?, inviter_player_id = ?, inviter_name = ?, timestamp = ?
+            WHERE invited_player_id = ? AND guild_id = ?
         """.trimIndent()
         val historySql = """
             INSERT INTO guild_invitation_history (id, guild_id, inviter_player_id, invited_player_id, sent_at)
             VALUES (?, ?, ?, ?, ?)
         """.trimIndent()
 
-        val committed = storage.connection.getConnection().use { connection ->
+        storage.connection.getConnection().use { connection ->
+            val sqlite = connection.metaData.databaseProductName.equals("SQLite", ignoreCase = true)
             val previousAutoCommit = connection.autoCommit
             connection.autoCommit = false
             try {
                 val pendingRows = connection.prepareStatement(pendingSql).use { statement ->
-                    statement.setString(1, invitation.guildId.toString())
-                    statement.setString(2, invitation.guildName)
-                    statement.setString(3, invitation.invitedPlayerId.toString())
-                    statement.setString(4, invitation.inviterPlayerId.toString())
-                    statement.setString(5, invitation.inviterName)
-                    statement.setString(6, invitation.timestamp.toString())
+                    statement.setString(1, invitation.guildName)
+                    statement.setString(2, invitation.inviterPlayerId.toString())
+                    statement.setString(3, invitation.inviterName)
+                    if (sqlite) statement.setString(4, invitation.timestamp.toString())
+                    else statement.setTimestamp(4, java.sql.Timestamp.from(invitation.timestamp))
+                    statement.setString(5, invitation.invitedPlayerId.toString())
+                    statement.setString(6, invitation.guildId.toString())
                     statement.executeUpdate()
                 }
-                check(pendingRows == 1) { "Pending invitation insert affected $pendingRows rows" }
+                check(pendingRows == 1) { "Pending invitation write affected $pendingRows rows" }
 
-                val historyRows = connection.prepareStatement(historySql).use { statement ->
+                // A reminder refreshes delivery details but keeps the original officer's credit.
+                if (!renewal) connection.prepareStatement(historySql).use { statement ->
                     statement.setString(1, UUID.randomUUID().toString())
                     statement.setString(2, invitation.guildId.toString())
                     statement.setString(3, invitation.inviterPlayerId.toString())
                     statement.setString(4, invitation.invitedPlayerId.toString())
                     statement.setLong(5, invitation.timestamp.toEpochMilli())
-                    statement.executeUpdate()
+                    check(statement.executeUpdate() == 1) { "Invitation history insert failed" }
                 }
-                check(historyRows == 1) { "Invitation history insert affected $historyRows rows" }
                 connection.commit()
-                true
             } catch (error: Exception) {
-                runCatching { connection.rollback() }
-                false
+                runCatching { connection.rollback() }.onFailure(error::addSuppressed)
+                throw error
             } finally {
                 runCatching { connection.autoCommit = previousAutoCommit }
             }
         }
 
-        if (committed) {
-            invitations[Pair(invitation.invitedPlayerId, invitation.guildId)] = invitation
-        }
-        return committed
+        invitations[key] = invitation
+        true
+    } catch (error: Exception) {
+        logger.log(Level.SEVERE, "Guild invitation write failed for guild ${invitation.guildId}", error)
+        false
     }
 
     override fun remove(playerId: UUID, guildId: UUID): Boolean {
@@ -151,23 +166,31 @@ class GuildInvitationRepositorySQLite(private val storage: Storage<Database>) : 
     }
 
     override fun hasInvitation(playerId: UUID, guildId: UUID): Boolean =
-        invitations.containsKey(Pair(playerId, guildId))
+        getByPlayerAndGuild(playerId, guildId) != null
 
     override fun getInvitationCount(playerId: UUID): Int =
-        invitations.values.count { it.invitedPlayerId == playerId }
+        getByPlayer(playerId).size
 
+    @Synchronized
     override fun removeOlderThan(olderThan: Long): Int {
-        val sql = "DELETE FROM guild_invitations WHERE timestamp < ?"
-
+        val cutoffTime = Instant.ofEpochSecond(olderThan)
+        if (invitations.values.none { it.timestamp.isBefore(cutoffTime) }) return 0
         return try {
-            val cutoffTime = Instant.ofEpochSecond(olderThan)
-            val rowsAffected = storage.connection.executeUpdate(sql, cutoffTime.toString())
-            if (rowsAffected > 0) {
-                val toRemove = invitations.filter { it.value.timestamp.isBefore(cutoffTime) }.keys
-                toRemove.forEach { invitations.remove(it) }
+            val rowsAffected = storage.connection.getConnection().use { connection ->
+                val sqlite = connection.metaData.databaseProductName.equals("SQLite", ignoreCase = true)
+                // Compare whole seconds so SQLite's optional fractional suffix cannot sort before Z.
+                val sql = if (sqlite) "DELETE FROM guild_invitations WHERE substr(timestamp, 1, 19) < ?"
+                    else "DELETE FROM guild_invitations WHERE timestamp < ?"
+                connection.prepareStatement(sql).use { statement ->
+                    if (sqlite) statement.setString(1, cutoffTime.toString().take(19))
+                    else statement.setTimestamp(1, java.sql.Timestamp.from(cutoffTime))
+                    statement.executeUpdate()
+                }
             }
+            invitations.entries.removeIf { it.value.timestamp.isBefore(cutoffTime) }
             rowsAffected
         } catch (e: SQLException) {
+            logger.log(Level.WARNING, "Expired guild invitation cleanup failed", e)
             0
         }
     }
