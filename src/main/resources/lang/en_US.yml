@@ -2965,8 +2965,8 @@ menu:
       title: Current Balance
       current: 'Guild Balance: <balance>'
       animated: '<balance> Gold Ore <arrow>'
-      player: 'Your Balance: <balance>'
-      player_description: '<gray>Gold Ore you can deposit'
+      player: '<gold>Virtual Raw Gold • <balance>'
+      player_description: '<gray>Use the Ender Chest to deposit from this balance.'
       trend:
         increasing: '↗ Increasing'
         decreasing: '↘ Decreasing'

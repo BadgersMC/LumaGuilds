@@ -812,8 +812,8 @@ class GuildBankMenu(
         val playerBalance = bankService.walletBalance(player.uniqueId) ?: "Unavailable"
         val playerBalanceItem = createMenuItem(
             Material.GOLD_NUGGET,
-            Component.text("Virtual Raw Gold • $playerBalance", NamedTextColor.GOLD),
-            listOf(Component.text("Use the Ender Chest to deposit from this balance.")), nexoId = "lg_gold")
+            lang.gui("menu.bank.balance.player", "balance" to playerBalance),
+            listOf(lang.gui("menu.bank.balance.player_description")), nexoId = "lg_gold")
         mainPane.addItem(GuiItem(playerBalanceItem), 0, 0)
     }
 
