@@ -279,7 +279,7 @@ class NexusGuildCommandDispatchTest {
             "guild home activate " to "guild.guildhomes",
             "guild removehome " to "guild.guildhomes",
             "guild allyhome " to "guild.allyguilds",
-            "guild truce " to "guild.guilds",
+            "guild truce " to "guild.guildnametokens",
             "guild notify " to "guild.onofftoggle",
             "guild ranks chat " to "guild.onoff",
             "guild invite " to "guild.allplayers",

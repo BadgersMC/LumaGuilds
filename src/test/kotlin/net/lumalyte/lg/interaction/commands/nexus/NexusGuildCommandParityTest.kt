@@ -107,6 +107,8 @@ class NexusGuildCommandParityTest {
                     // Legacy shares one completion. Nexus guards use of it per route.
                     if (function.name == "onHomeUnlock" && completion == "@guildaccessiblehomes") {
                         "guild.homeunlocknames"
+                    } else if (function.name == "onTruce" && completion == "@guilds") {
+                        "guild.guildnametokens"
                     } else nexusSuggestionName(completion)
                 },
             )
@@ -151,7 +153,7 @@ class NexusGuildCommandParityTest {
         val suggestionKeys: List<String> = listOf(
             "allplayers", "guildmembers", "guildbans", "guilds", "pendinginvites", "guildsorplayers", "allyguilds",
             "sethomenames", "helptopics", "confirm", "allyslots", "allyslotorconfirm", "secondvault",
-            "guildhomes", "guildaccessiblehomes", "homeunlocknames", "unlockedemojis", "players", "onoff", "onofftoggle",
+            "guildhomes", "guildaccessiblehomes", "homeunlocknames", "guildnametokens", "unlockedemojis", "players", "onoff", "onofftoggle",
         ).map { "guild.$it" }
 
         /** ACF completion id → Nexus suggestion provider key (guild-prefixed to avoid central-map collisions). */

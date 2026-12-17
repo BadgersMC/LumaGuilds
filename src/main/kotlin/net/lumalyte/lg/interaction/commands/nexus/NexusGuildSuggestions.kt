@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.commands.nexus
 
+import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.suggestion.SuggestionProvider
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import io.papermc.paper.command.brigadier.CommandSourceStack
@@ -25,6 +26,7 @@ internal object NexusGuildSuggestionKeys {
     const val PLAYERS = "guild.players"
     const val GUILD_MEMBERS = "guild.guildmembers"
     const val GUILD_BANS = "guild.guildbans"
+    const val GUILD_NAME_TOKENS = "guild.guildnametokens"
     const val GUILDS = "guild.guilds"
     const val PENDING_INVITES = "guild.pendinginvites"
     const val GUILDS_OR_PLAYERS = "guild.guildsorplayers"
@@ -55,12 +57,26 @@ internal fun nexusGuildSuggestionProviders(
         values(ctx.source).filter { it.lowercase().startsWith(typed) }.forEach(builder::suggest)
         builder.buildFuture()
     }
+    // GuildNameToken advertises Brigadier's quotable string. A raw apostrophe, ampersand
+    // or colon can be accepted by the server but not parsed as one token by a Java client.
+    // Greedy routes must instead receive the literal name, including spaces and punctuation.
+    fun tokens(values: (CommandSourceStack) -> List<String>) = SuggestionProvider<CommandSourceStack> { ctx, builder ->
+        val typed = builder.remaining.removePrefix("\"")
+        values(ctx.source).asSequence()
+            .filter { it.isNotEmpty() && it.none(Char::isWhitespace) && it.startsWith(typed, ignoreCase = true) }
+            .map(StringArgumentType::escapeIfRequired)
+            .forEach(builder::suggest)
+        builder.buildFuture()
+    }
+    fun playerTokens(values: (Player) -> List<String>) = tokens { source ->
+        (source.sender as? Player)?.let(values) ?: emptyList()
+    }
     fun player(values: (Player) -> List<String>) = any { source ->
         (source.sender as? Player)?.let(values) ?: emptyList()
     }
     return with(NexusGuildSuggestionKeys) {
         mapOf(
-            SET_HOME_NAMES to player(completions::setHomeNames),
+            SET_HOME_NAMES to playerTokens(completions::setHomeNames),
             HELP_TOPICS to any { HelpTopics.all.map { it.slug } },
             CONFIRM to any { listOf("confirm") },
             ALLY_SLOTS to any { listOf("1", "2") },
@@ -81,6 +97,7 @@ internal fun nexusGuildSuggestionProviders(
                     result.build()
                 }
             },
+            GUILD_NAME_TOKENS to tokens { completions.guilds() },
             GUILDS to any { completions.guilds() },
             PENDING_INVITES to SuggestionProvider { ctx, builder ->
                 val id = (ctx.source.sender as? Player)?.uniqueId ?: return@SuggestionProvider builder.buildFuture()
@@ -93,9 +110,9 @@ internal fun nexusGuildSuggestionProviders(
                 }
             },
             GUILDS_OR_PLAYERS to any { completions.guildsOrPlayers() },
-            ALLY_GUILDS to player(completions::allyGuilds),
+            ALLY_GUILDS to playerTokens(completions::allyGuilds),
             GUILD_HOMES to player(completions::guildHomes),
-            GUILD_ACCESSIBLE_HOMES to player { sender ->
+            GUILD_ACCESSIBLE_HOMES to playerTokens { sender ->
                 // The shared home literal can also be reached with only the home unlock permission.
                 if (sender.hasPermission("lumaguilds.guild.home")) completions.accessibleHomes(sender) else emptyList()
             },

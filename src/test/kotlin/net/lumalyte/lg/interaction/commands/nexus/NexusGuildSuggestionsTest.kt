@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.commands.nexus
 
+import com.mojang.brigadier.StringReader
+import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import io.mockk.every
@@ -142,7 +144,47 @@ class NexusGuildSuggestionsTest {
         assertEquals(emptySet(), suggest(NexusGuildSuggestionKeys.HOME_UNLOCK_NAMES, player))
         verify(exactly = 0) { completions.accessibleHomes(player) }
         assertEquals(emptyList(), complete("g home unlock se"))
-        assertEquals(listOf("Secret Base"), complete("g home se"))
+        assertEquals(emptyList(), complete("g home se"), "single-token home cannot parse a whitespace name")
+        every { completions.accessibleHomes(player) } returns listOf("SecretBase")
+        assertEquals(listOf("SecretBase"), complete("g home se"))
+    }
+
+    @Test
+    fun `selected punctuation names round trip through advertised parser and preserve the next argument`() {
+        val player = mockk<Player> { every { hasPermission(any<String>()) } returns true }
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+        val names = listOf("O'Brien", "A&B", "'Brien", "Iron-Wolves", "Two Words")
+        every { completions.guilds() } returns names
+        every { completions.allyGuilds(player) } returns names
+        every { completions.accessibleHomes(player) } returns names
+        every { completions.setHomeNames(player) } returns names
+        val handlers = mockk<GuildCommandHandlers>(relaxed = true)
+        val dispatcher = guildDispatcher(mapOf(GuildCommandHandlers::class to handlers), providers).dispatcher
+
+        fun complete(input: String) =
+            dispatcher.getCompletionSuggestions(dispatcher.parse(input, source)).get().list
+        for ((route, suffix) in mapOf("truce" to "7", "allyhome" to "2", "home" to "confirm", "sethome" to "confirm")) {
+            for (name in names.dropLast(1)) {
+                val prefix = "g $route "
+                val input = prefix + name.first()
+                val selected = complete(input).single { it.text == StringArgumentType.escapeIfRequired(name) }.apply(input)
+                val reader = StringReader(selected.removePrefix(prefix))
+                assertEquals(name, StringArgumentType.string().parse(reader))
+                assertFalse(reader.canRead())
+                assertEquals(1, dispatcher.execute("$selected $suffix", source))
+                when (route) {
+                    "truce" -> verify { handlers.onTruce(player, name, 7) }
+                    "allyhome" -> verify { handlers.onAllyHome(player, name, "2") }
+                    "home" -> verify { handlers.onHome(player, name, "confirm") }
+                    "sethome" -> verify { handlers.onSetHome(player, name, "confirm") }
+                }
+            }
+            assertEquals(listOf("\"O'Brien\""), complete("g $route \"o").map { it.text })
+            assertEquals(emptyList(), complete("g $route Two").map { it.text })
+        }
+        // Greedy routes already accept these names without quotes; introducing quotes would change the lookup value.
+        assertEquals(listOf("O'Brien"), complete("g join O").map { it.text })
+        assertEquals(listOf("Two Words"), complete("g join Tw").map { it.text })
     }
 
     @Test

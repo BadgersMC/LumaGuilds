@@ -18,6 +18,7 @@ import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ALLY_
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.SECOND_VAULT
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ALL_PLAYERS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILDS
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_NAME_TOKENS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILDS_OR_PLAYERS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_ACCESSIBLE_HOMES
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.HOME_UNLOCK_NAMES
@@ -419,7 +420,7 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun truce(
         @Context player: Player,
-        @Arg("guildName") @Suggests(GUILDS) guildName: GuildNameToken,
+        @Arg("guildName") @Suggests(GUILD_NAME_TOKENS) guildName: GuildNameToken,
         @Arg("durationDays", required = false) durationDays: Int? = null,
     ) = handlers.onTruce(player, guildName.value, durationDays)
 
