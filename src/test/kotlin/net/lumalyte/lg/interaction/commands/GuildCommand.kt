@@ -51,6 +51,7 @@ class GuildCommand internal constructor(
 
     @Subcommand("home unlock")
     @CommandPermission("lumaguilds.guild.sethome")
+    @CommandCompletion("@guildaccessiblehomes")
     fun onHomeUnlock(player: Player, homeName: String) = handlers.onHomeUnlock(player, homeName)
 
     @Subcommand("removehome")

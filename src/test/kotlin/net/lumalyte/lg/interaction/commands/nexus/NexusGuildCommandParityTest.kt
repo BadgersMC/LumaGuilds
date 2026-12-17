@@ -103,7 +103,12 @@ class NexusGuildCommandParityTest {
                 type = type,
                 optional = parameter.hasAnnotation<Optional>(),
                 greedy = index == userParameters.lastIndex && type == "String" && !parameter.hasAnnotation<Single>(),
-                suggestions = completions.getOrNull(index)?.let(::nexusSuggestionName),
+                suggestions = completions.getOrNull(index)?.let { completion ->
+                    // Legacy shares one completion. Nexus guards use of it per route.
+                    if (function.name == "onHomeUnlock" && completion == "@guildaccessiblehomes") {
+                        "guild.homeunlocknames"
+                    } else nexusSuggestionName(completion)
+                },
             )
         }
         val permission = function.findAnnotation<CommandPermission>()?.value
@@ -146,7 +151,7 @@ class NexusGuildCommandParityTest {
         val suggestionKeys: List<String> = listOf(
             "allplayers", "guildmembers", "guildbans", "guilds", "pendinginvites", "guildsorplayers", "allyguilds",
             "sethomenames", "helptopics", "confirm", "allyslots", "allyslotorconfirm", "secondvault",
-            "guildhomes", "guildaccessiblehomes", "unlockedemojis", "players", "onoff", "onofftoggle",
+            "guildhomes", "guildaccessiblehomes", "homeunlocknames", "unlockedemojis", "players", "onoff", "onofftoggle",
         ).map { "guild.$it" }
 
         /** ACF completion id → Nexus suggestion provider key (guild-prefixed to avoid central-map collisions). */

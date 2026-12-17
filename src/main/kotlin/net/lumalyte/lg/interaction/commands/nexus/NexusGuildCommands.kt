@@ -20,6 +20,7 @@ import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ALL_P
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILDS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILDS_OR_PLAYERS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_ACCESSIBLE_HOMES
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.HOME_UNLOCK_NAMES
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_BANS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_HOMES
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_MEMBERS
@@ -99,7 +100,7 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @Subcommand("home unlock")
     @Permission("lumaguilds.guild.sethome")
     @PlayerOnly
-    fun homeUnlock(@Context player: Player, @Arg("homeName") @Greedy homeName: String) =
+    fun homeUnlock(@Context player: Player, @Arg("homeName") @Greedy @Suggests(HOME_UNLOCK_NAMES) homeName: String) =
         handlers.onHomeUnlock(player, homeName)
 
     @Subcommand("removehome")

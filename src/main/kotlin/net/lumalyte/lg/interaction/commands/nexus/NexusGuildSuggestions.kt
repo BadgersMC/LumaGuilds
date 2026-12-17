@@ -31,6 +31,7 @@ internal object NexusGuildSuggestionKeys {
     const val ALLY_GUILDS = "guild.allyguilds"
     const val GUILD_HOMES = "guild.guildhomes"
     const val GUILD_ACCESSIBLE_HOMES = "guild.guildaccessiblehomes"
+    const val HOME_UNLOCK_NAMES = "guild.homeunlocknames"
     const val UNLOCKED_EMOJIS = "guild.unlockedemojis"
     const val ON_OFF = "guild.onoff"
     const val ON_OFF_TOGGLE = "guild.onofftoggle"
@@ -97,6 +98,10 @@ internal fun nexusGuildSuggestionProviders(
             GUILD_ACCESSIBLE_HOMES to player { sender ->
                 // The shared home literal can also be reached with only the home unlock permission.
                 if (sender.hasPermission("lumaguilds.guild.home")) completions.accessibleHomes(sender) else emptyList()
+            },
+            HOME_UNLOCK_NAMES to player { sender ->
+                // Unlock has its own permission; do not widen the shared /guild home provider.
+                if (sender.hasPermission("lumaguilds.guild.sethome")) completions.accessibleHomes(sender) else emptyList()
             },
             UNLOCKED_EMOJIS to player(completions::unlockedEmojis),
             ON_OFF to any { GuildCommandCompletions.ON_OFF },

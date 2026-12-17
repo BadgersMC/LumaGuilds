@@ -113,6 +113,39 @@ class NexusGuildSuggestionsTest {
         verify(exactly = 0) { completions.accessibleHomes(player) }
     }
     @Test
+    fun `home unlock completion is scoped to sethome permission without exposing teleport completions`() {
+        val player = mockk<Player>()
+        every { player.hasPermission(any<String>()) } answers { firstArg<String>() == "lumaguilds.guild.sethome" }
+        every { completions.accessibleHomes(player) } returns listOf("Secret Base", "Other Base")
+        val dispatcher = guildDispatcher(mapOf(GuildCommandHandlers::class to mockk<GuildCommandHandlers>()), providers).dispatcher
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+
+        fun complete(command: String) = dispatcher.getCompletionSuggestions(dispatcher.parse(command, source))
+            .get().list.map { it.text }
+
+        assertEquals(listOf("Secret Base"), complete("g home unlock se"))
+        assertEquals(emptyList(), complete("g home se"))
+        verify(exactly = 1) { completions.accessibleHomes(player) }
+    }
+
+    @Test
+    fun `home unlock provider never queries destinations with only teleport permission`() {
+        val player = mockk<Player>()
+        every { player.hasPermission(any<String>()) } answers { firstArg<String>() == "lumaguilds.guild.home" }
+        every { completions.accessibleHomes(player) } returns listOf("Secret Base", "Other Base")
+        val dispatcher = guildDispatcher(mapOf(GuildCommandHandlers::class to mockk<GuildCommandHandlers>()), providers).dispatcher
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+
+        fun complete(command: String) = dispatcher.getCompletionSuggestions(dispatcher.parse(command, source))
+            .get().list.map { it.text }
+
+        assertEquals(emptySet(), suggest(NexusGuildSuggestionKeys.HOME_UNLOCK_NAMES, player))
+        verify(exactly = 0) { completions.accessibleHomes(player) }
+        assertEquals(emptyList(), complete("g home unlock se"))
+        assertEquals(listOf("Secret Base"), complete("g home se"))
+    }
+
+    @Test
     fun `provider map covers exactly the keys referenced by guild routes`() {
         val referenced = guildRootDefinitions().flatMap { d -> d.subcommands.flatMap { it.suggestions.values } }.toSet()
         assertEquals(referenced, providers.keys)
@@ -134,7 +167,8 @@ class NexusGuildSuggestionsTest {
             NexusGuildSuggestionKeys.GUILD_MEMBERS, NexusGuildSuggestionKeys.PENDING_INVITES,
             NexusGuildSuggestionKeys.GUILD_BANS,
             NexusGuildSuggestionKeys.ALLY_GUILDS, NexusGuildSuggestionKeys.GUILD_HOMES,
-            NexusGuildSuggestionKeys.GUILD_ACCESSIBLE_HOMES, NexusGuildSuggestionKeys.UNLOCKED_EMOJIS,
+            NexusGuildSuggestionKeys.GUILD_ACCESSIBLE_HOMES, NexusGuildSuggestionKeys.HOME_UNLOCK_NAMES,
+            NexusGuildSuggestionKeys.UNLOCKED_EMOJIS,
         ).forEach { assertEquals(emptySet(), suggest(it, console), it) }
     }
 
