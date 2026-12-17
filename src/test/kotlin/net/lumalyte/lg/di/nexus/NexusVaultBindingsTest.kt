@@ -139,6 +139,29 @@ class NexusVaultBindingsTest {
     }
 
     @Test
+    fun `second vault listener resolution does not move optional schema access ahead of restore`() = withContext { context ->
+        registerVaultDependencies(context, configReturning(MainConfig()))
+        context.registerBean("guildService", net.lumalyte.lg.application.services.GuildService::class,
+            mockk<net.lumalyte.lg.application.services.GuildService>())
+        context.registerBean("guildPrestigePerks", net.lumalyte.lg.application.services.GuildPrestigePerks::class,
+            mockk<net.lumalyte.lg.application.services.GuildPrestigePerks>())
+        context.registerVaultBindings()
+        val storage = context.getBean<Storage<*>>()
+        val cause = java.sql.SQLTransientException("synthetic schema unavailable")
+        every { storage.connection } throws cause
+
+        context.getBean<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener>()
+        verify(exactly = 0) { storage.connection }
+        val vault = context.getBean<net.lumalyte.lg.infrastructure.services.SecondVaultService>()
+        try {
+            val failure = kotlin.test.assertFailsWith<net.lumalyte.lg.application.errors.DatabaseOperationException> { vault.start() }
+            assertSame(cause, failure.cause)
+        } finally {
+            vault.stop()
+        }
+    }
+
+    @Test
     fun `vault graph builds as singletons with claims disabled`() = withContext { context ->
         registerVaultDependencies(context, configReturning(MainConfig()))
         context.registerVaultBindings()

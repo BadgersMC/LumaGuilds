@@ -1,6 +1,12 @@
 package net.lumalyte.lg.infrastructure.persistence.guilds
 
+import co.aikar.idb.Database
+import net.lumalyte.lg.application.errors.DatabaseOperationException
+import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import net.lumalyte.lg.application.persistence.SecondVaultSpot
+import java.sql.SQLTransientException
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID
@@ -12,6 +18,23 @@ import kotlin.test.assertTrue
 class SecondVaultRepositorySQLTest : RewardSqlTestFixture() {
     private val guild = UUID.randomUUID()
     private val spot = SecondVaultSpot(UUID.randomUUID(), 812, 64, -1240)
+
+    @Test
+    fun `schema access is deferred to restore and a transient schema failure can be retried`() {
+        val real = openStorage()
+        val cause = SQLTransientException("synthetic first connection failure")
+        var attempts = 0
+        val intermittent = object : Storage<Database> by real {
+            override val connection: Database
+                get() = if (++attempts == 1) throw cause else real.connection
+        }
+        val repository = SecondVaultRepositorySQL(intermittent)
+        assertEquals(0, attempts, "constructing a second-vault listener must not access SQL")
+        assertSame(cause, assertFailsWith<DatabaseOperationException> { repository.spots() }.cause)
+        assertTrue(repository.spots().isEmpty())
+        assertTrue(repository.place(guild, spot, Instant.EPOCH))
+        assertEquals(mapOf(guild to spot), repository.spots())
+    }
 
     @Test
     fun `one second vault per guild, and its items survive reopen`() {
