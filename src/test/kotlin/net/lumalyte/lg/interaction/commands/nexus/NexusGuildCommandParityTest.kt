@@ -136,7 +136,7 @@ class NexusGuildCommandParityTest {
                 args = sub.parameters.filter { it.isArg }.map { arg ->
                     ArgSpec(
                         name = arg.name,
-                        type = arg.type.simpleName!!,
+                        type = if (arg.type == GuildNameToken::class) "String" else arg.type.simpleName!!,
                         optional = arg.isOptional,
                         greedy = arg.name in sub.greedyParameters,
                         suggestions = sub.suggestions[arg.name],

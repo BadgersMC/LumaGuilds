@@ -9,6 +9,7 @@ internal fun scanGuildCommandDefinitions(
     classLoader: ClassLoader = NexusClaimToolCommand::class.java.classLoader,
 ): List<PaperCommandDefinition> {
     registerClaimCommandArguments()
+    registerGuildNameArgument()
     // PartyCommand lives in the parent package; ClassGraph includes its Nexus subpackage.
     return PaperCommandScanner().scanCommands(PartyCommand::class.java.packageName, classLoader)
 }

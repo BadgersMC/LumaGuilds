@@ -40,9 +40,9 @@ import org.bukkit.entity.Player
  * Framework differences recorded for REQ-NEXUS-CUTOVER-1:
  * - Nexus `@Subcommand` has no `a|b` alias syntax: each ACF alias is its own delegating route.
  * - ACF lets the final `String` parameter consume the rest of the line; here that is `@Greedy`.
- *   Non-final strings (`create <name>`, `home <homeName>`, `allyhome <guildName>`, `truce <guildName>`)
- *   stay single words as in ACF.
- * - Arguments stay `String`, never Paper's online `Player` selector, so offline names reach handlers.
+ *   Non-final guild and home names use [GuildNameToken] to preserve legacy punctuation without
+ *   consuming the next argument.
+ * - Handlers receive strings, never Paper's online `Player` selector, so offline names reach them.
  */
 @Command(name = "guild", aliases = ["g"])
 internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
@@ -57,9 +57,9 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun create(
         @Context player: Player,
-        @Arg("name") name: String,
+        @Arg("name") name: GuildNameToken,
         @Arg("banner", required = false) @Greedy banner: String? = null,
-    ) = handlers.onCreate(player, name, banner)
+    ) = handlers.onCreate(player, name.value, banner)
 
     @Subcommand("rename")
     @Permission("lumaguilds.guild.rename")
@@ -71,9 +71,9 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun setHome(
         @Context player: Player,
-        @Arg("homeName", required = false) @Suggests(SET_HOME_NAMES) homeName: String? = null,
+        @Arg("homeName", required = false) @Suggests(SET_HOME_NAMES) homeName: GuildNameToken? = null,
         @Arg("confirm", required = false) @Suggests(CONFIRM) @Greedy confirm: String? = null,
-    ) = handlers.onSetHome(player, homeName, confirm)
+    ) = handlers.onSetHome(player, homeName?.value, confirm)
 
     @Subcommand("home activate")
     @Permission("lumaguilds.guild.home")
@@ -88,9 +88,9 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun home(
         @Context player: Player,
-        @Arg("homeName", required = false) @Suggests(GUILD_ACCESSIBLE_HOMES) homeName: String? = null,
+        @Arg("homeName", required = false) @Suggests(GUILD_ACCESSIBLE_HOMES) homeName: GuildNameToken? = null,
         @Arg("confirm", required = false) @Suggests(CONFIRM) @Greedy confirm: String? = null,
-    ) = handlers.onHome(player, homeName, confirm)
+    ) = handlers.onHome(player, homeName?.value, confirm)
 
     @Subcommand("homes")
     @Permission("lumaguilds.guild.home")
@@ -124,9 +124,9 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun allyHome(
         @Context player: Player,
-        @Arg("guildName") @Suggests(ALLY_GUILDS) guildName: String,
+        @Arg("guildName") @Suggests(ALLY_GUILDS) guildName: GuildNameToken,
         @Arg("confirm", required = false) @Suggests(ALLY_SLOT_OR_CONFIRM) @Greedy confirm: String? = null,
-    ) = handlers.onAllyHome(player, guildName, confirm)
+    ) = handlers.onAllyHome(player, guildName.value, confirm)
 
     @Subcommand("ranks")
     @Permission("lumaguilds.guild.ranks")
@@ -419,9 +419,9 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun truce(
         @Context player: Player,
-        @Arg("guildName") @Suggests(GUILDS) guildName: String,
+        @Arg("guildName") @Suggests(GUILDS) guildName: GuildNameToken,
         @Arg("durationDays", required = false) durationDays: Int? = null,
-    ) = handlers.onTruce(player, guildName, durationDays)
+    ) = handlers.onTruce(player, guildName.value, durationDays)
 
     @Subcommand("neutral")
     @Permission("lumaguilds.guild.neutral")
