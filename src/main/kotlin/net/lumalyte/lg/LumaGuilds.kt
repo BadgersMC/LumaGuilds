@@ -32,6 +32,7 @@ import java.util.logging.Level
  */
 class LumaGuilds : JavaPlugin() {
     internal lateinit var vaultProtectionListener: net.lumalyte.lg.infrastructure.listeners.VaultProtectionListener
+    @Volatile
     internal lateinit var guildEmojiCatalog: net.lumalyte.lg.config.GuildEmojiCatalog
         private set
     internal var enabledAtMillis: Long = 0L

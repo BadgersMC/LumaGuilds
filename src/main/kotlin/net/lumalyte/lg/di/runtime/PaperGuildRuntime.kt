@@ -104,8 +104,9 @@ internal class PaperGuildRuntime(
         GuildScheduleRegistration(plugin, context.graph, context.storage, shutdown).start()
         val beans = context.foundation.context
         val secondVault = beans.getBean<net.lumalyte.lg.infrastructure.services.SecondVaultService>()
-        shutdown.register(ShutdownStage.FLUSH, "second guild vault") { secondVault.stop() }
-        secondVault.start()
+        startOptionalSecondVault(shutdown, secondVault::start, secondVault::stop) { failure ->
+            logger.log(Level.SEVERE, "Failed to restore second guild vaults", failure)
+        }
         val statues = beans.getBean<net.lumalyte.lg.infrastructure.services.HallStatueService>()
         shutdown.register(ShutdownStage.INTEGRATIONS, "Hall statues") { statues.stop() }
         statues.start()
