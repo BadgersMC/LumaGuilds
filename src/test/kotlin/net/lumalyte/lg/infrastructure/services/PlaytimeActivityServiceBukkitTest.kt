@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Decision matrix for the PlayTime activity gate: only AFK and SUSPICIOUS block XP;
- * ACTIVE and IDLE still earn; unknown/unavailable state never blocks.
+ * Decision matrix for the PlayTime activity gate (REQ-306): only AFK blocks XP;
+ * ACTIVE, IDLE and SUSPICIOUS still earn; unknown/unavailable state never blocks.
  */
 class PlaytimeActivityServiceBukkitTest {
 
@@ -18,9 +18,13 @@ class PlaytimeActivityServiceBukkitTest {
     }
 
     @Test
-    fun `AFK and SUSPICIOUS are blocked`() {
+    fun `AFK is blocked`() {
         assertTrue(PlaytimeActivityServiceBukkit.isBlockedState(ActivityState.AFK))
-        assertTrue(PlaytimeActivityServiceBukkit.isBlockedState(ActivityState.SUSPICIOUS))
+    }
+
+    @Test
+    fun `SUSPICIOUS still earns because steady mining, farming and fishing trip it`() {
+        assertFalse(PlaytimeActivityServiceBukkit.isBlockedState(ActivityState.SUSPICIOUS))
     }
 
     @Test

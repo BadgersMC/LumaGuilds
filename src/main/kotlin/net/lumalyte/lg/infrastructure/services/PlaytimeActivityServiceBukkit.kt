@@ -8,8 +8,8 @@ import org.slf4j.LoggerFactory
 import java.util.UUID
 
 /**
- * Bridges EnthusiaPlaytime's live activity state into LumaGuilds so AFK / suspicious
- * players don't earn guild XP (mob-farm kills, block macros, automated movement).
+ * Bridges EnthusiaPlaytime's live activity state into LumaGuilds so AFK players
+ * don't earn guild XP.
  *
  * Degrades gracefully: if EnthusiaPlaytime is missing or hasn't registered its service
  * yet, nothing is ever blocked. The service is resolved through the Bukkit
@@ -38,10 +38,12 @@ class PlaytimeActivityServiceBukkit : PlaytimeActivityService {
 
     companion object {
         /**
-         * Pure decision: only AFK and SUSPICIOUS are blocked — ACTIVE and IDLE still earn.
+         * Pure decision (REQ-306): only AFK is blocked. SUSPICIOUS is EnthusiaPlaytime's
+         * activity-confidence state, not an anti-cheat verdict; it flags steady game-paced
+         * mining, farming and fishing, so it earns like ACTIVE and IDLE. Daily caps and the
+         * natural-block, mature-crop and brewed-potion rules still bound what a farm can earn.
          * Unknown/unavailable state never blocks.
          */
-        fun isBlockedState(state: ActivityState?): Boolean =
-            state == ActivityState.AFK || state == ActivityState.SUSPICIOUS
+        fun isBlockedState(state: ActivityState?): Boolean = state == ActivityState.AFK
     }
 }
