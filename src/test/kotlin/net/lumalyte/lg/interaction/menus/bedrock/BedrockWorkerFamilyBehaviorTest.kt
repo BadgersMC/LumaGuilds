@@ -110,6 +110,27 @@ class BedrockWorkerFamilyBehaviorTest {
     }
 
     @Test
+    fun `unavailable Bedrock tag editor opens the Java editor on the same navigation context only when enabled`() {
+        val fixture = BedrockWorkerFixture()
+        val (navigator, opened) = navigatorCapturing()
+        val menu = assertIs<BedrockTagEditorMenu>(fixture.factory.createTagEditorMenu(navigator, fixture.player, guild))
+        val unavailable = BaseBedrockMenu::class.java.getDeclaredMethod("handleBedrockUnavailable").apply { isAccessible = true }
+
+        fixture.config.loadConfig().bedrock.fallbackToJavaMenus = false
+        unavailable.invoke(menu)
+        assertTrue(opened.isEmpty())
+
+        fixture.config.loadConfig().bedrock.fallbackToJavaMenus = true
+        unavailable.invoke(menu)
+        val editor = assertIs<net.lumalyte.lg.interaction.menus.guild.TagEditorMenu>(opened.single())
+        fun field(name: String) = editor.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(editor)
+        assertSame(navigator, field("menuNavigator"))
+        assertSame(fixture.player, field("player"))
+        assertSame(guild, field("guild"))
+        assertSame(fixture.factory.menuServices, field("services"))
+    }
+
+    @Test
     fun `wars family - inline and declaration forms keep the explicit bundle`() {
         val wars = mockk<WarService>(relaxed = true)
         every { wars.getWarsForGuild(guild.id) } returns emptyList()
