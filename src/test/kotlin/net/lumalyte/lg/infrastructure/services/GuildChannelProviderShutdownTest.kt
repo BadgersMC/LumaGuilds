@@ -32,6 +32,25 @@ class GuildChannelProviderShutdownTest {
         verify { manager.defaultChannel = global }
     }
 
+    @Test fun unmarkedRemainingChannelBecomesDefaultWhenOwnedDefaultIsRemoved() {
+        every { global.settings.isDefault } returns false
+        provider.unregisterFrom(manager)
+        verify { manager.defaultChannel = global }
+    }
+
+    @Test fun noRemainingChannelClearsTheOwnedDefault() {
+        channels.remove("global")
+        provider.unregisterFrom(manager)
+        verify { manager.defaultChannel = null }
+    }
+
+    @Test fun unownedDefaultIsNeverReassigned() {
+        every { manager.defaultChannel } returns global
+        provider.unregisterFrom(manager)
+        verify(exactly = 0) { manager.defaultChannel = any() }
+        verify(exactly = 0) { manager.defaultChannel = null }
+    }
+
     @Test fun replacementProviderSurvivesAnOlderRuntimeShutdown() {
         providers["lumaguilds"] = other
         provider.unregisterFrom(manager)

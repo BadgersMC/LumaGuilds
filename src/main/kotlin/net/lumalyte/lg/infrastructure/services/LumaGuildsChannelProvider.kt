@@ -21,7 +21,9 @@ class LumaGuildsChannelProvider(
         manager.channelProviders.entries.removeIf { it.value === this }
         manager.channels.entries.removeIf { it.value.provider === this }
         if (manager.defaultChannel?.provider === this) {
-            manager.defaultChannel = manager.channels.values.firstOrNull { it.settings.isDefault }
+            val remaining = manager.channels.values
+            // Match RoseChat's fallback when none of the remaining channels is marked default.
+            manager.defaultChannel = remaining.firstOrNull { it.settings.isDefault } ?: remaining.firstOrNull()
         }
     }
 
