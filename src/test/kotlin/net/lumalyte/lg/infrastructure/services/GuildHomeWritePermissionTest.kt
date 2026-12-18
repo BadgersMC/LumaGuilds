@@ -36,7 +36,7 @@ class GuildHomeWritePermissionTest {
             homes = GuildHomes(mapOf("existing" to home))
         )
         every { guildRepository.getById(guildId) } returns guild
-        every { guildRepository.update(any()) } returns false
+        every { guildRepository.updateHomes(any(), any(), any()) } returns false
         every { memberRepository.getByPlayerAndGuild(actorId, guildId) } returns Member(actorId, guildId, rankId, Instant.now())
         every { rankRepository.getById(rankId) } answers {
             Rank(rankId, guildId, "Home Manager", 10, actorPermissions)
@@ -59,13 +59,13 @@ class GuildHomeWritePermissionTest {
     fun `MANAGE_HOME permits writing an existing guild home without MANAGE_MEMBERS`() {
         actorPermissions = setOf(RankPermission.MANAGE_MEMBERS)
         assertFalse(service.setHome(guildId, "existing", home, actorId))
-        verify(exactly = 0) { guildRepository.update(any()) }
+        verify(exactly = 0) { guildRepository.updateHomes(any(), any(), any()) }
 
         actorPermissions = setOf(RankPermission.MANAGE_HOME)
         // Repository intentionally rejects persistence: verify the service reached
         // the write stage, rather than denying the home-only manager.
         assertFalse(service.setHome(guildId, "existing", home, actorId))
-        verify(exactly = 1) { guildRepository.update(any()) }
+        verify(exactly = 1) { guildRepository.updateHomes(any(), any(), any()) }
     }
 
     @Test
@@ -80,7 +80,7 @@ class GuildHomeWritePermissionTest {
         listOf(overworld, nether, end).forEach { destination ->
             assertFalse(service.setHome(guildId, "existing", destination, actorId))
         }
-        verify(exactly = 3) { guildRepository.update(any()) }
+        verify(exactly = 3) { guildRepository.updateHomes(any(), any(), any()) }
     }
 
     @Test
@@ -88,28 +88,42 @@ class GuildHomeWritePermissionTest {
         actorPermissions = emptySet()
         val unclaimed = home.copy(worldId = UUID.randomUUID(), position = Position3D(999, 80, 999))
         assertFalse(service.setHome(guildId, "existing", unclaimed, actorId))
-        verify(exactly = 0) { guildRepository.update(any()) }
+        verify(exactly = 0) { guildRepository.updateHomes(any(), any(), any()) }
     }
 
     @Test
     fun `MANAGE_HOME permits removing a guild home without MANAGE_MEMBERS`() {
         actorPermissions = setOf(RankPermission.MANAGE_MEMBERS)
         assertFalse(service.removeHome(guildId, "existing", actorId))
-        verify(exactly = 0) { guildRepository.update(any()) }
+        verify(exactly = 0) { guildRepository.updateHomes(any(), any(), any()) }
 
         actorPermissions = setOf(RankPermission.MANAGE_HOME)
         assertFalse(service.removeHome(guildId, "existing", actorId))
-        verify(exactly = 1) { guildRepository.update(any()) }
+        verify(exactly = 1) { guildRepository.updateHomes(any(), any(), any()) }
     }
 
     @Test
     fun `MANAGE_HOME permits clearing all homes without MANAGE_MEMBERS`() {
         actorPermissions = setOf(RankPermission.MANAGE_MEMBERS)
         assertFalse(service.removeHome(guildId, actorId))
-        verify(exactly = 0) { guildRepository.update(any()) }
+        verify(exactly = 0) { guildRepository.updateHomes(any(), any(), any()) }
 
         actorPermissions = setOf(RankPermission.MANAGE_HOME)
         assertFalse(service.removeHome(guildId, actorId))
-        verify(exactly = 1) { guildRepository.update(any()) }
+        verify(exactly = 1) { guildRepository.updateHomes(any(), any(), any()) }
     }
+    @Test fun `rename requires manage home and a safe available name`() {
+        every { guildRepository.renameHome(guildId, "existing", "new_base") } returns true
+        actorPermissions = setOf(RankPermission.MANAGE_MEMBERS)
+        assertFalse(service.renameHome(guildId, "existing", "new_base", actorId))
+        actorPermissions = setOf(RankPermission.MANAGE_HOME)
+        for (name in listOf("existing", "confirm", "UNLOCK", "activate", "unsafe", "a b", "<red>", "x".repeat(65))) {
+            assertFalse(service.renameHome(guildId, "existing", name, actorId))
+        }
+        assertFalse(service.renameHome(guildId, "missing", "free", actorId))
+        verify(exactly = 0) { guildRepository.renameHome(any(), any(), any()) }
+        kotlin.test.assertTrue(service.renameHome(guildId, "existing", "new_base", actorId))
+        verify(exactly = 1) { guildRepository.renameHome(guildId, "existing", "new_base") }
+    }
+
 }

@@ -72,6 +72,7 @@ class NexusGuildCommandDispatchTest {
         Case("home", "guild home East:Wing confirm") { onHome(it, "East:Wing", "confirm") },
         Case("homes", "guild homes") { onHomes(it) },
         Case("home unlock", "guild home unlock Old Base") { onHomeUnlock(it, "Old Base") },
+        Case("renamehome", "g renamehome \"East Wing\" farm") { onRenameHome(it, "East Wing", "farm") },
         Case("removehome", "guild removehome Old Base") { onRemoveHome(it, "Old Base") },
         Case("setallyhome", "guild setallyhome") { onSetAllyHome(it) },
         Case("removeallyhome", "guild removeallyhome") { onRemoveAllyHome(it) },
@@ -148,8 +149,8 @@ class NexusGuildCommandDispatchTest {
     )
 
     @Test
-    fun `cases cover all 68 alias-expanded guild routes`() {
-        assertEquals(68, cases.map { it.path }.toSet().size)
+    fun `cases cover legacy and fork guild routes`() {
+        assertEquals(68 + 1, cases.map { it.path }.toSet().size)
     }
 
     @Test

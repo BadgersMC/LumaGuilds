@@ -105,6 +105,15 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     fun homeUnlock(@Context player: Player, @Arg("homeName") @Greedy @Suggests(HOME_UNLOCK_NAMES) homeName: String) =
         handlers.onHomeUnlock(player, homeName)
 
+    @Subcommand("renamehome")
+    @Permission("lumaguilds.guild.sethome")
+    @PlayerOnly
+    fun renameHome(
+        @Context player: Player,
+        @Arg("oldName") @Suggests(NexusGuildSuggestionKeys.RENAME_HOME_NAMES) oldName: GuildHomeRenameSource,
+        @Arg("newName") newName: GuildNameToken,
+    ) = handlers.onRenameHome(player, oldName.value, newName.value)
+
     @Subcommand("removehome")
     @Permission("lumaguilds.guild.sethome")
     @PlayerOnly

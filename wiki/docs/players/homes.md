@@ -3,7 +3,7 @@ title: Homes
 audience: player
 topic: homes
 summary: Set, name, visit, and restrict access to guild homes.
-keywords: [homes, sethome, removehome, ally home, teleport]
+keywords: [homes, sethome, renamehome, removehome, ally home, teleport]
 related: [ranks, alliances]
 updated: 2026-10-07
 ---
@@ -19,6 +19,7 @@ Set, name, visit, and restrict access to guild homes.
 | `/g sethome [name]` | `lumaguilds.guild.sethome` | Set a home at your location. |
 | `/g home [name]` | `lumaguilds.guild.home` | Teleport to a guild home. |
 | `/g homes` | `lumaguilds.guild.homes` | List your guild's homes. |
+| `/g renamehome <old-name> <new-name>` | `lumaguilds.guild.sethome` | Rename a home without moving it. |
 | `/g removehome <name>` | `lumaguilds.guild.removehome` | Remove a named home. |
 | `/g setallyhome` | `lumaguilds.guild.setallyhome` | Set your ally-home. |
 | `/g removeallyhome` | `lumaguilds.guild.removeallyhome` | Remove your ally-home. |
@@ -81,6 +82,17 @@ Teleport to your main home with `/g home`. For a named home, use `/g home
 There's a short countdown — don't move or the teleport cancels. The
 destination must be safe (not lava, fire, or cactus right at the spot). Safe
 blocks like ladders, slabs, and water work fine.
+
+## Renaming a home
+
+With the guild's Manage Home rank permission, use `/g renamehome farm east-farm`.
+Quote an existing name that contains spaces, as in `/g renamehome "East Wing" east-farm`.
+The new name needs 1–64 letters, digits, underscores, or hyphens. The words
+`activate`, `unlock`, `confirm`, and `unsafe` are reserved.
+
+Renaming preserves the location, rank restrictions, and any paid activation
+or outpost assignment. It does not unlock a locked home and costs nothing.
+If you rename `main`, give the new name when using `/g home`.
 
 ## Removing a home
 

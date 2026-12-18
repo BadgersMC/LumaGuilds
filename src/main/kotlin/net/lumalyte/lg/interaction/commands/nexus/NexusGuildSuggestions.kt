@@ -32,6 +32,7 @@ internal object NexusGuildSuggestionKeys {
     const val PENDING_INVITES = "guild.pendinginvites"
     const val GUILDS_OR_PLAYERS = "guild.guildsorplayers"
     const val ALLY_GUILDS = "guild.allyguilds"
+    const val RENAME_HOME_NAMES = "guild.renamehomenames"
     const val GUILD_HOMES = "guild.guildhomes"
     const val GUILD_ACCESSIBLE_HOMES = "guild.guildaccessiblehomes"
     const val HOME_UNLOCK_NAMES = "guild.homeunlocknames"
@@ -139,6 +140,9 @@ internal fun nexusGuildSuggestionProviders(
             GUILDS_OR_PLAYERS to any { completions.guildsOrPlayers() },
             ALLY_GUILDS to playerTokens(completions::allyGuilds),
             GUILD_HOMES to player(completions::guildHomes),
+            RENAME_HOME_NAMES to playerTokens { sender ->
+                if (sender.hasPermission("lumaguilds.guild.sethome")) completions.guildHomes(sender) else emptyList()
+            },
             GUILD_ACCESSIBLE_HOMES to playerTokens { sender ->
                 // The shared home literal can also be reached with only the home unlock permission.
                 if (sender.hasPermission("lumaguilds.guild.home")) completions.accessibleHomes(sender) else emptyList()

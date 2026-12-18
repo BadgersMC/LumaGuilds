@@ -117,6 +117,52 @@ class NexusGuildRenameEndToEndTest {
         verify(exactly = 0) { teleports.startTeleport(player, any(), any()) }
         verify { player.sendMessage(net.kyori.adventure.text.Component.text("cooldown")) }
     }
+    @Test
+    fun `rename home dispatches quoted exact source and keeps existing permission and lock checks`() {
+        val player = mockk<Player>(relaxed = true)
+        val guilds = mockk<GuildService>(relaxed = true)
+        val playerId = UUID.randomUUID()
+        val guildId = UUID.randomUUID()
+        val homeName = "East Wing"
+        val home = GuildHome(UUID.randomUUID(), Position3D(1, 64, 3))
+        val guild = net.lumalyte.lg.domain.entities.Guild(
+            guildId, "Homes", createdAt = java.time.Instant.EPOCH,
+            homes = net.lumalyte.lg.domain.entities.GuildHomes(mapOf(homeName to home)),
+        )
+        every { player.uniqueId } returns playerId
+        var commandAllowed = false
+        every { player.hasPermission("lumaguilds.guild.sethome") } answers { commandAllowed }
+        every { guilds.getPlayerGuilds(playerId) } returns setOf(guild)
+        var manageHome = false
+        every { guilds.hasPermission(playerId, guildId, RankPermission.MANAGE_HOME) } answers { manageHome }
+        var locked = false
+        every { guilds.isHomeLocked(guildId, homeName) } answers { locked }
+        every { guilds.renameHome(guildId, homeName, "new_base", playerId) } returns true
+        val deps = dependencies(mockk(relaxed = true), guilds, mockk(), mockk())
+        val providers = NexusGuildCommandParityTest.suggestionKeys.associateWith {
+            SuggestionProvider<CommandSourceStack> { _, builder -> builder.buildFuture() }
+        }
+        val dispatcher = guildDispatcher(
+            mapOf(GuildCommandHandlers::class to GuildCommandHandlers(deps), LangService::class to deps.lang.value),
+            providers,
+        ).dispatcher
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+        val cmd = "g renamehome \"East Wing\" new_base"
+        org.junit.jupiter.api.assertThrows<com.mojang.brigadier.exceptions.CommandSyntaxException> {
+            dispatcher.execute(cmd, source)
+        }
+        commandAllowed = true
+        dispatcher.execute(cmd, source)
+        manageHome = true
+        locked = true
+        dispatcher.execute(cmd, source)
+        locked = false
+        dispatcher.execute("g renamehome \"east wing\" new_base", source)
+        verify(exactly = 0) { guilds.renameHome(any(), any(), any(), any()) }
+        dispatcher.execute(cmd, source)
+        verify(exactly = 1) { guilds.renameHome(guildId, homeName, "new_base", playerId) }
+    }
+
     private fun dependencies(
         lang: LangService,
         guildService: GuildService,

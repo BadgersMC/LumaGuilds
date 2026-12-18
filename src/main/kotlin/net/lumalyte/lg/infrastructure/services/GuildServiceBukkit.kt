@@ -406,6 +406,15 @@ class GuildServiceBukkit(
         return guildRepository.getById(guildId)?.description
     }
     
+    @Synchronized
+    override fun renameHome(guildId: UUID, oldName: String, newName: String, actorId: UUID): Boolean {
+        if (!hasPermission(actorId, guildId, RankPermission.MANAGE_HOME)) return false
+        val guild = guildRepository.getById(guildId) ?: return false
+        if (!guild.homes.canRename(oldName, newName) || isHomeLocked(guildId, oldName)) return false
+        return guildRepository.renameHome(guildId, oldName, newName)
+    }
+
+    @Synchronized
     override fun setHome(guildId: UUID, homeName: String, home: GuildHome, actorId: UUID): Boolean {
         try {
             val guild = guildRepository.getById(guildId) ?: return false
@@ -442,8 +451,7 @@ class GuildServiceBukkit(
             }
             val effectiveHome = home.copy(allowedRankIds = effectiveAllowed)
             val updatedHomes = guild.homes.withHome(homeName, effectiveHome)
-            val updatedGuild = guild.copy(homes = updatedHomes)
-            val result = guildRepository.update(updatedGuild)
+            val result = guildRepository.updateHomes(guild.id, guild.homes, updatedHomes)
             if (!result) return false
             if (!alreadySaved && managed && homeAccess.grantNewHome(guildId, homeName, availableSlots) != true) {
                 // Do not discard the saved coordinates if a second DB write fails.
@@ -486,6 +494,7 @@ class GuildServiceBukkit(
         } else saved.size < getAvailableHomeSlots(guildId)
     }
 
+    @Synchronized
     override fun restoreLockedOutpost(guildId: UUID, homeName: String, actorId: UUID): Boolean {
         if (!hasPermission(actorId, guildId, RankPermission.MANAGE_HOME)) return false
         if (guildRepository.getById(guildId)?.homes?.getHome(homeName) == null) return false
@@ -524,6 +533,7 @@ class GuildServiceBukkit(
         return 1 + additionalSlots
     }
 
+    @Synchronized
     override fun removeHome(guildId: UUID, homeName: String, actorId: UUID): Boolean {
         try {
             val guild = guildRepository.getById(guildId) ?: return false
@@ -541,8 +551,7 @@ class GuildServiceBukkit(
             }
 
             val updatedHomes = guild.homes.withoutHome(homeName)
-            val updatedGuild = guild.copy(homes = updatedHomes)
-            val result = guildRepository.update(updatedGuild)
+            val result = guildRepository.updateHomes(guild.id, guild.homes, updatedHomes)
             if (result) {
                 homeActivationService.removeActivation(guildId, homeName)
                 if (homeAccess.isManaged(guildId) == true && homeAccess.removeGrant(guildId, homeName).not()) {
@@ -559,6 +568,7 @@ class GuildServiceBukkit(
         }
     }
 
+    @Synchronized
     override fun removeHome(guildId: UUID, actorId: UUID): Boolean {
         try {
             val guild = guildRepository.getById(guildId) ?: return false
@@ -575,8 +585,7 @@ class GuildServiceBukkit(
                 return false
             }
 
-            val updatedGuild = guild.copy(homes = GuildHomes.EMPTY)
-            val result = guildRepository.update(updatedGuild)
+            val result = guildRepository.updateHomes(guild.id, guild.homes, GuildHomes.EMPTY)
             if (result) {
                 homeActivationService.removeAllActivations(guildId)
                 if (homeAccess.isManaged(guildId) == true && homeAccess.removeAllGrants(guildId).not()) {
@@ -926,6 +935,7 @@ class GuildServiceBukkit(
         return RankPermission.USE_ALLY_HOMES in rank.permissions
     }
 
+    @Synchronized
     override fun setHomeAllowedRanks(
         guildId: UUID, homeName: String, allowedRankIds: Set<UUID>, actorId: UUID
     ): Boolean {
@@ -945,8 +955,7 @@ class GuildServiceBukkit(
             logger.warn("setHomeAllowedRanks: dropping ${rejected.size} non-guild rank id(s) for guild $guildId home '$homeName': $rejected")
         }
         val updatedHome = home.copy(allowedRankIds = sanitized)
-        val updatedGuild = guild.copy(homes = guild.homes.withHome(homeName, updatedHome))
-        return guildRepository.update(updatedGuild)
+        return guildRepository.updateHomes(guild.id, guild.homes, guild.homes.withHome(homeName, updatedHome))
     }
 
     override fun setAllyHomeAllowedGuilds(

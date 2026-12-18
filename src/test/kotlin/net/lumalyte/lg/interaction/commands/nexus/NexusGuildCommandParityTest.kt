@@ -50,7 +50,11 @@ class NexusGuildCommandParityTest {
 
     @Test
     fun `every ACF guild route exists in Nexus with identical permission player-only arguments greediness and suggestions`() {
-        val expected = acfRoutes().associateBy { it.path }
+        val forkRoutes = listOf(RouteSpec("renamehome", "lumaguilds.guild.sethome", true, listOf(
+            ArgSpec("oldName", "String", false, false, "guild.renamehomenames"),
+            ArgSpec("newName", "String", false, false, null),
+        )))
+        val expected = (acfRoutes() + forkRoutes).associateBy { it.path }
         val actual = nexusRoutes()
         val actualByPath = actual.associateBy { it.path }
 
@@ -140,7 +144,7 @@ class NexusGuildCommandParityTest {
                 args = sub.parameters.filter { it.isArg }.map { arg ->
                     ArgSpec(
                         name = arg.name,
-                        type = if (arg.type == GuildNameToken::class || arg.type == ModerationPlayerName::class) "String" else arg.type.simpleName!!,
+                        type = if (arg.type in setOf(GuildNameToken::class, GuildHomeRenameSource::class, ModerationPlayerName::class)) "String" else arg.type.simpleName!!,
                         optional = arg.isOptional,
                         greedy = arg.name in sub.greedyParameters,
                         suggestions = sub.suggestions[arg.name],
@@ -155,7 +159,7 @@ class NexusGuildCommandParityTest {
         val suggestionKeys: List<String> = listOf(
             "allplayers", "guildmembers", "guildmembertokens", "guildbans", "guilds", "pendinginvites", "guildsorplayers", "allyguilds",
             "sethomenames", "helptopics", "confirm", "allyslots", "allyslotorconfirm", "secondvault",
-            "guildhomes", "guildaccessiblehomes", "homeunlocknames", "guildnametokens", "unlockedemojis", "players", "onoff", "onofftoggle",
+            "guildhomes", "renamehomenames", "guildaccessiblehomes", "homeunlocknames", "guildnametokens", "unlockedemojis", "players", "onoff", "onofftoggle",
         ).map { "guild.$it" }
 
         /** ACF completion id → Nexus suggestion provider key (guild-prefixed to avoid central-map collisions). */
