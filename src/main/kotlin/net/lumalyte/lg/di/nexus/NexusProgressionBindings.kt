@@ -62,7 +62,7 @@ import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import net.lumalyte.lg.infrastructure.services.CombatServiceBukkit
 import net.lumalyte.lg.infrastructure.services.GuildAchievementRuntime
 import net.lumalyte.lg.infrastructure.services.GuildPrestigeAnnouncementBukkit
-import net.lumalyte.lg.infrastructure.services.KillServiceBukkit
+import net.lumalyte.lg.infrastructure.services.KillServiceLog
 import net.lumalyte.lg.infrastructure.services.ModeServiceBukkit
 import net.lumalyte.lg.infrastructure.services.PlaytimeActivityServiceBukkit
 import net.lumalyte.lg.infrastructure.services.ProgressionConfigService
@@ -361,7 +361,13 @@ internal fun NexusContext.registerProgressionBindings() {
     // BlockProvenanceOperationQueue deliberately omitted; see file KDoc.
 
     // --- Services ---
-    progressionSingleton<KillService> { KillServiceBukkit(getBean()) }
+    progressionSingleton<KillService> {
+        // REQ-199: retain the existing log and resolve current, unambiguous guild membership per kill.
+        KillServiceLog(
+            getBean(),
+            guildOf = { playerId -> getBean<MemberService>().getPlayerGuilds(playerId).singleOrNull() },
+        )
+    }
     progressionSingleton<ModeService> { ModeServiceBukkit(getBean(), getBean(), getBean(), getBean()) }
     progressionSingleton<CombatService> { CombatServiceBukkit(getBean(), getBean(), getBean(), getBean()) }
     progressionSingleton<PlaytimeActivityService> { PlaytimeActivityServiceBukkit() }
