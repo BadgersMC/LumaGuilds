@@ -1,5 +1,6 @@
 package net.lumalyte.lg.di.nexus
 
+import co.aikar.idb.Database
 import net.badgersmc.nexus.annotations.ScopeType
 import net.badgersmc.nexus.core.NexusContext
 import net.badgersmc.nexus.i18n.LangService
@@ -11,7 +12,13 @@ import net.lumalyte.lg.application.persistence.GuildRepository
 import net.lumalyte.lg.application.persistence.KillRepository
 import net.lumalyte.lg.application.persistence.LeaderboardRepository
 import net.lumalyte.lg.application.persistence.MemberRepository
+import net.lumalyte.lg.application.persistence.MembershipHistoryRepository
+import net.lumalyte.lg.application.persistence.PrestigeAdministration
+import net.lumalyte.lg.application.persistence.PrestigeHistory
+import net.lumalyte.lg.application.persistence.PrestigeRepository
 import net.lumalyte.lg.application.persistence.ProgressionRepository
+import net.lumalyte.lg.application.persistence.PublicQuestSnapshotReader
+import net.lumalyte.lg.application.persistence.QuestRepository
 import net.lumalyte.lg.application.persistence.RewardOwnershipRepository
 import net.lumalyte.lg.application.persistence.SpawnBannerRepository
 import net.lumalyte.lg.application.services.BankService
@@ -23,15 +30,23 @@ import net.lumalyte.lg.application.services.GuildPrestigeService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.LeaderboardService
 import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.application.services.RankService
 import net.lumalyte.lg.application.services.RelationService
+import net.lumalyte.lg.domain.rewards.RewardCatalog
 import net.lumalyte.lg.infrastructure.listeners.SpawnBannerListener
+import net.lumalyte.lg.infrastructure.persistence.guilds.PrestigeTombstonesSQL
+import net.lumalyte.lg.infrastructure.persistence.guilds.PublicPlayerGuildSnapshotSql
+import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import net.lumalyte.lg.infrastructure.services.GuildLeaderboardProjectionService
 import net.lumalyte.lg.infrastructure.services.ProgressionConfigService
 import net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator
 import net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit
 import net.lumalyte.lg.infrastructure.web.WebApiServer
 import net.lumalyte.lg.infrastructure.web.handlers.GuildLeaderboardHandler
+import net.lumalyte.lg.infrastructure.web.handlers.GuildQuestSnapshotHandler
+import net.lumalyte.lg.infrastructure.web.handlers.PrestigeHallFeed
+import net.lumalyte.lg.infrastructure.web.handlers.PrestigeHallGuildsBukkit
 import org.bukkit.Bukkit
 import java.util.UUID
 import kotlin.reflect.KClass
@@ -53,7 +68,8 @@ import kotlin.reflect.KClass
  *    resolver callback; it is never invoked at construction.
  *  - GuildLeaderboardHandler / WebApiServer: each snapshots `loadConfig().webApi` once when it
  *    is first resolved (one call per singleton, as Koin did), never per request.
- *  - WebApiServer shares the single GuildLeaderboardHandler singleton.
+ *  - WebApiServer shares the single GuildLeaderboardHandler singleton and supplies the existing
+ *    authenticated prestige, player membership and weekly-quest exports.
  *
  * Dependencies resolved from other tranches: GuildRepository, MemberRepository, GuildService,
  * MemberService, RankService, RelationService, GuildBannerService (guild core);
@@ -126,13 +142,41 @@ internal fun NexusContext.registerWebBindings() {
         )
     }
     webSingleton<WebApiServer> {
+        val plugin = getBean<LumaGuilds>()
+        val config = getBean<ConfigService>()
+        val prestige = getBean<PrestigeRepository>()
         WebApiServer(
-            plugin = getBean<LumaGuilds>(),
-            config = getBean<ConfigService>().loadConfig().webApi,
+            plugin = plugin,
+            config = config.loadConfig().webApi,
             guildLeaderboardHandler = getBean<GuildLeaderboardHandler>(),
+            prestigeFeed = PrestigeHallFeed(
+                history = prestige as PrestigeHistory,
+                adjustments = prestige as? PrestigeAdministration,
+                disbanded = PrestigeTombstonesSQL(webStorage()),
+                stints = getBean<MembershipHistoryRepository>(),
+                guilds = PrestigeHallGuildsBukkit(
+                    getBean<GuildService>(),
+                    getBean<MemberService>(),
+                    getBean<ProgressionRepository>(),
+                    getBean<GuildBannerService>(),
+                ),
+                catalog = getBean<RewardCatalog>(),
+                config = { config.loadConfig().progression.prestige },
+                stallsLive = { plugin.server.pluginManager.isPluginEnabled("EnthusiaMarket") },
+            ),
+            playerGuildSnapshot = { players -> PublicPlayerGuildSnapshotSql(webStorage()).build(players) },
+            guildQuestSnapshot = {
+                GuildQuestSnapshotHandler(
+                    getBean<QuestRepository>() as? PublicQuestSnapshotReader,
+                    getBean<QuestService>(),
+                ).build()
+            },
         )
     }
 }
+
+@Suppress("UNCHECKED_CAST")
+private fun NexusContext.webStorage(): Storage<Database> = getBean<Storage<*>>() as Storage<Database>
 
 /** Bean name used by NexusClaimsBindings; only present when claims are enabled. */
 private const val CLAIM_REPOSITORY_BEAN = "claimRepository"

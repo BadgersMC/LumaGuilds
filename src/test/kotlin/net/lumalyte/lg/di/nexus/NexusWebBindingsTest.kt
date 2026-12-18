@@ -1,5 +1,7 @@
 package net.lumalyte.lg.di.nexus
 
+import com.google.gson.JsonParser
+import com.sun.net.httpserver.HttpServer
 import io.mockk.confirmVerified
 import kotlinx.coroutines.cancel
 import io.mockk.every
@@ -15,7 +17,13 @@ import net.lumalyte.lg.application.persistence.GuildRepository
 import net.lumalyte.lg.application.persistence.KillRepository
 import net.lumalyte.lg.application.persistence.LeaderboardRepository
 import net.lumalyte.lg.application.persistence.MemberRepository
+import net.lumalyte.lg.application.persistence.MembershipHistoryRepository
+import net.lumalyte.lg.application.persistence.PrestigeHistory
+import net.lumalyte.lg.application.persistence.PrestigeRepository
 import net.lumalyte.lg.application.persistence.ProgressionRepository
+import net.lumalyte.lg.application.persistence.PublicQuestCapture
+import net.lumalyte.lg.application.persistence.PublicQuestSnapshotReader
+import net.lumalyte.lg.application.persistence.QuestRepository
 import net.lumalyte.lg.application.persistence.RewardOwnershipRepository
 import net.lumalyte.lg.application.persistence.SpawnBannerRepository
 import net.lumalyte.lg.application.services.BankService
@@ -27,11 +35,18 @@ import net.lumalyte.lg.application.services.GuildPrestigeService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.LeaderboardService
 import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.application.services.RankService
 import net.lumalyte.lg.application.services.RelationService
 import net.lumalyte.lg.config.MainConfig
 import net.lumalyte.lg.config.WebApiConfig
+import net.lumalyte.lg.domain.rewards.AppliedPrestige
+import net.lumalyte.lg.domain.rewards.PrestigeRecord
+import net.lumalyte.lg.domain.rewards.RewardCatalog
 import net.lumalyte.lg.infrastructure.listeners.SpawnBannerListener
+import net.lumalyte.lg.infrastructure.persistence.guilds.RewardSqlTestFixture
+import net.lumalyte.lg.infrastructure.persistence.migrations.PrestigeTombstoneSchema
+import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import net.lumalyte.lg.infrastructure.services.GuildLeaderboardProjectionService
 import net.lumalyte.lg.infrastructure.services.ProgressionConfigService
@@ -40,10 +55,19 @@ import net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit
 import net.lumalyte.lg.infrastructure.web.WebApiServer
 import net.lumalyte.lg.infrastructure.web.handlers.GuildLeaderboardHandler
 import org.junit.jupiter.api.Test
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.logging.Logger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -51,7 +75,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 
-class NexusWebBindingsTest {
+class NexusWebBindingsTest : RewardSqlTestFixture() {
 
     private val expectedNames = setOf(
         "guildLeaderboardProjectionService",
@@ -118,7 +142,17 @@ class NexusWebBindingsTest {
     }
 
     /** Every external dependency of the tranche, as inert mocks; no live Bukkit or database. */
-    private fun registerDependencies(context: NexusContext, config: ConfigService, plugin: LumaGuilds) {
+    private fun registerDependencies(
+        context: NexusContext,
+        config: ConfigService,
+        plugin: LumaGuilds,
+        storage: Storage<*> = mockk(),
+        prestige: PrestigeRepository = mockk(moreInterfaces = arrayOf(PrestigeHistory::class)),
+    ) {
+        context.registerBean("storage", Storage::class, storage)
+        context.registerBean("prestigeRepository", PrestigeRepository::class, prestige)
+        context.registerBean("membershipHistoryRepository", MembershipHistoryRepository::class, mockk<MembershipHistoryRepository>())
+        context.registerBean("rewardCatalog", RewardCatalog::class, RewardCatalog.chapterTwo())
         context.registerBean("plugin", LumaGuilds::class, plugin)
         context.registerBean("configService", ConfigService::class, config)
         context.registerBean("langService", LangService::class, mockk<LangService>())
@@ -185,6 +219,88 @@ class NexusWebBindingsTest {
 
         // One snapshot per singleton (handler + server), exactly as the Koin graph; never per request.
         verify(exactly = 2) { config.loadConfig() }
+    }
+
+    @Test
+    fun `registered web server exports the three authenticated feeds through production routes`() = withContext { context ->
+        val config = mockk<ConfigService>()
+        val webConfig = WebApiConfig(enabled = true, port = 0, bearerToken = "synthetic-web-fixture")
+        every { config.loadConfig() } returns MainConfig(webApi = webConfig)
+        val plugin = mockk<LumaGuilds>()
+        every { plugin.logger } returns Logger.getLogger("NexusWebBindingsTest")
+        every { plugin.server.pluginManager.isPluginEnabled("EnthusiaMarket") } returns false
+        val prestige = mockk<PrestigeRepository>(moreInterfaces = arrayOf(PrestigeHistory::class))
+        val history = prestige as PrestigeHistory
+        val storage = openStorage()
+        val player = UUID.randomUUID()
+        val guild = UUID.randomUUID()
+        val retired = UUID.randomUUID()
+        val reachedAt = Instant.parse("2026-01-01T00:00:00Z")
+        every { history.applied() } returns listOf(
+            AppliedPrestige(PrestigeRecord(UUID.randomUUID(), retired, player, 1, "fixture-reward", reachedAt), 250L),
+        )
+        every { history.standings() } returns emptyList()
+        storage.connection.connection.use { connection ->
+            PrestigeTombstoneSchema.create(connection, mariaDb = storage.dialect == SqlDialect.MARIADB)
+            connection.createStatement().use { sql ->
+                sql.executeUpdate("CREATE TABLE members(player_id VARCHAR(36) NOT NULL, guild_id VARCHAR(36) NOT NULL)")
+                sql.executeUpdate("CREATE TABLE guilds(id VARCHAR(36) PRIMARY KEY, name VARCHAR(80) NOT NULL, level INTEGER NOT NULL)")
+                sql.executeUpdate("CREATE TABLE guild_banners(guild_id VARCHAR(36) NOT NULL, base_color VARCHAR(20), patterns TEXT, is_active INTEGER)")
+            }
+        }
+        storage.connection.executeUpdate("INSERT INTO guilds VALUES (?,?,?)", guild.toString(), "Fixture guild", 42)
+        storage.connection.executeUpdate("INSERT INTO members VALUES (?,?)", player.toString(), guild.toString())
+        storage.connection.executeUpdate(
+            "INSERT INTO ${PrestigeTombstoneSchema.TABLE} VALUES (?,?,?,?)",
+            retired.toString(), "Retired fixture guild", 1, reachedAt.toEpochMilli(),
+        )
+        val quests = mockk<QuestRepository>(moreInterfaces = arrayOf(PublicQuestSnapshotReader::class))
+        val reader = quests as PublicQuestSnapshotReader
+        every { reader.readPublicQuestSnapshot() } returns PublicQuestCapture(week = null)
+
+        registerDependencies(context, config, plugin, storage, prestige)
+        val guilds = context.getBean<GuildService>()
+        every { guilds.getGuild(retired) } returns null
+        context.registerBean("questRepository", QuestRepository::class, quests)
+        context.registerBean("questService", QuestService::class, mockk<QuestService>())
+        context.registerWebBindings()
+
+        val web = context.getBean<WebApiServer>()
+        web.start()
+        val running = privateField(web, "server") as HttpServer
+        try {
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build().use { client ->
+                fun get(path: String, authorized: Boolean = false): HttpResponse<String> {
+                    val req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${running.address.port}$path"))
+                        .timeout(Duration.ofSeconds(5))
+                    if (authorized) req.header("Authorization", "Bearer ${webConfig.bearerToken}")
+                    return client.send(req.GET().build(), HttpResponse.BodyHandlers.ofString())
+                }
+                for (path in listOf("/api/community/prestige", "/api/community/guildquests", "/api/community/player-guilds?players=$player")) {
+                    assertEquals(401, get(path).statusCode())
+                }
+                val hall = get("/api/community/prestige", authorized = true)
+                val quest = get("/api/community/guildquests", authorized = true)
+                val links = get("/api/community/player-guilds?players=$player", authorized = true)
+                assertEquals(200, hall.statusCode(), hall.body())
+                assertEquals(200, quest.statusCode(), quest.body())
+                assertEquals(200, links.statusCode(), links.body())
+                val archived = JsonParser.parseString(hall.body()).asJsonObject.getAsJsonArray("recent").single().asJsonObject
+                assertEquals("Retired fixture guild", archived.get("name").asString)
+                assertTrue(archived.get("disbanded").asBoolean)
+                assertEquals("guildquests", JsonParser.parseString(quest.body()).asJsonObject.get("kind").asString)
+                val membership = JsonParser.parseString(links.body()).asJsonObject.getAsJsonArray("items").single()
+                    .asJsonObject.getAsJsonArray("guildMemberships").single().asJsonObject
+                assertEquals(guild.toString(), membership.get("id").asString)
+                assertEquals("Fixture guild", membership.get("name").asString)
+                assertEquals(42, membership.get("level").asInt)
+            }
+            verify(exactly = 1) { history.applied() }
+            verify(exactly = 1) { reader.readPublicQuestSnapshot() }
+        } finally {
+            web.stop()
+            (running.executor as ExecutorService).shutdownNow()
+        }
     }
 
     @Test
