@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.commands
 
+import com.mojang.brigadier.arguments.StringArgumentType
 import net.lumalyte.lg.utils.GuildPlayerPresence
 
 import net.lumalyte.lg.utils.RankNameContent
@@ -381,7 +382,7 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
         // they followed the "use /guild sethome confirm" hint.
         val currentHome = guildService.getHome(guild.id, targetHomeName)
         if (currentHome != null && adjustedConfirm?.lowercase() != "confirm" && adjustedConfirm?.lowercase() != "unsafe") {
-            val confirmCommand = if (adjustedHomeName != null) "/guild sethome $adjustedHomeName confirm" else "/guild sethome confirm"
+            val confirmCommand = setHomeFollowup(adjustedHomeName, "confirm")
             val homeLabel = if (targetHomeName == "main") "main home" else "home '$targetHomeName'"
             player.sendMessage(lang.msg("command.migrated.guild.sethome.your_guild_already_has_a_set", "home_label" to homeLabel))
             player.sendMessage(lang.msg("command.migrated.guild.sethome.use_to_replace_it", "confirm_command" to confirmCommand))
@@ -391,11 +392,7 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
 
         // Check safety and handle confirmation system
         if (config.guild.homeTeleportSafetyCheck) {
-            val unsafeConfirmCommand = if (adjustedHomeName == null) {
-                "/guild sethome unsafe"
-            } else {
-                "/guild sethome $adjustedHomeName unsafe"
-            }
+            val unsafeConfirmCommand = setHomeFollowup(adjustedHomeName, "unsafe")
             if (!checkHomeSafety(player, location, unsafeConfirmCommand)) {
                 return
             }
@@ -405,6 +402,12 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
         setGuildHomeCommand(player, guild, location, targetHomeName)
     }
     
+    /** Render the stored key as one command argument, not as parser syntax. */
+    private fun setHomeFollowup(home: String?, action: String): String {
+        val name = home?.let { StringArgumentType.escapeIfRequired(it) + " " }.orEmpty()
+        return "/guild sethome $name$action"
+    }
+
     fun onHomeActivate(player: Player, homeName: String) {
         val guild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull() ?: run {
             player.sendMessage(lang.msg("command.migrated.guild.rename.you_are_not_in_a_guild"))

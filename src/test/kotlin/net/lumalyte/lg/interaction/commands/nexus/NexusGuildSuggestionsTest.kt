@@ -188,6 +188,26 @@ class NexusGuildSuggestionsTest {
     }
 
     @Test
+    fun escapedNativePrefixStillCompletesTheExactHomeKey() {
+        val player = mockk<Player> { every { hasPermission(any<String>()) } returns true }
+        val names = listOf("Hill\\Camp", "Hill\"Camp")
+        every { completions.setHomeNames(player) } returns names
+        every { completions.accessibleHomes(player) } returns names
+        val handlers = mockk<GuildCommandHandlers>(relaxed = true)
+        val dispatcher = guildDispatcher(mapOf(GuildCommandHandlers::class to handlers), providers).dispatcher
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+        for (name in names) for (route in listOf("home", "sethome")) {
+            val encoded = StringArgumentType.escapeIfRequired(name)
+            val input = "g $route " + encoded.substringBefore("Camp")
+            val picked = dispatcher.getCompletionSuggestions(dispatcher.parse(input, source)).get().list.single()
+            assertEquals(encoded, picked.text)
+            assertEquals(1, dispatcher.execute(picked.apply(input) + " confirm", source))
+            if (route == "home") verify { handlers.onHome(player, name, "confirm") }
+            else verify { handlers.onSetHome(player, name, "confirm") }
+        }
+    }
+
+    @Test
     fun `provider map covers exactly the keys referenced by guild routes`() {
         val referenced = guildRootDefinitions().flatMap { d -> d.subcommands.flatMap { it.suggestions.values } }.toSet()
         assertEquals(referenced, providers.keys)

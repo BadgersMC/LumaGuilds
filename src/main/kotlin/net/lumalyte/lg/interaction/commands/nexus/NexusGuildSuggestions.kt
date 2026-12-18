@@ -61,10 +61,17 @@ internal fun nexusGuildSuggestionProviders(
     // or colon can be accepted by the server but not parsed as one token by a Java client.
     // Greedy routes must instead receive the literal name, including spaces and punctuation.
     fun tokens(values: (CommandSourceStack) -> List<String>) = SuggestionProvider<CommandSourceStack> { ctx, builder ->
-        val typed = builder.remaining.removePrefix("\"")
+        val typed = builder.remaining
         values(ctx.source).asSequence()
-            .filter { it.isNotEmpty() && it.none(Char::isWhitespace) && it.startsWith(typed, ignoreCase = true) }
-            .map(StringArgumentType::escapeIfRequired)
+            .filter { it.isNotEmpty() && it.none(Char::isWhitespace) }
+            .mapNotNull { name ->
+                val encoded = StringArgumentType.escapeIfRequired(name)
+                encoded.takeIf {
+                    // Either a raw prefix, or a partially entered native quoted token (including escapes).
+                    name.startsWith(typed.removePrefix("\""), ignoreCase = true) ||
+                        encoded.startsWith(typed, ignoreCase = true)
+                }
+            }
             .forEach(builder::suggest)
         builder.buildFuture()
     }

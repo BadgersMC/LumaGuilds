@@ -340,6 +340,19 @@ class CommandLocalizationTest {
     }
 
     @Test
+    fun existingHomeReplacementPromptPreservesLiteralQuotesInKey() {
+        val home = "\"Camp\""
+        val guild = guild("Starlight")
+        val world = server.addSimpleWorld("quoted-home")
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        every { configService.loadConfig() } returns MainConfig(claimsEnabled = false)
+        every { guildService.getHome(guild.id, home) } returns GuildHome(world.uid, Position3D(1, 64, 1))
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onSetHome(player, home, null)
+        val token = com.mojang.brigadier.arguments.StringArgumentType.escapeIfRequired(home)
+        assertEquals(true, player.renderedMessages().any { "/guild sethome $token confirm" in it })
+    }
+
+    @Test
     fun `sethome unsafe consumes pending location as the main home`() {
         val guild = guild("Starlight")
         val world = server.addSimpleWorld("unsafe-world")
