@@ -25,6 +25,7 @@ import net.lumalyte.lg.application.services.GuildChatReconnectSettingsService
 import net.lumalyte.lg.application.services.GuildDiscordRoleService
 import net.lumalyte.lg.application.services.GuildEmojiGrantReconciler
 
+import net.lumalyte.lg.application.services.GuildBanService
 import net.lumalyte.lg.application.services.GuildRecruitmentEligibility
 import net.lumalyte.lg.application.services.GuildRecruitmentListings
 import net.lumalyte.lg.application.services.GuildRecruitmentRules
@@ -111,7 +112,8 @@ internal fun NexusContext.registerSocialBindings() {
         RecruitmentDirectoryRepositorySQL(socialStorage(), getBean<GuildRepository>())
     }
     socialSingleton<GuildRecruitmentEligibility> {
-        GuildRecruitmentEligibilityBukkit(socialStorage(), getBean<MemberService>())
+        val bans = getBean<GuildBanService>()
+        GuildRecruitmentEligibilityBukkit(socialStorage(), getBean<MemberService>(), guildBanned = bans::isBanned)
     }
     socialSingleton<GuildRecruitmentService> {
         val config = getBean<ConfigService>()

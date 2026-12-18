@@ -5,11 +5,13 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import net.badgersmc.nexus.core.NexusContext
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.DiscordGuildRoleGateway
 import net.lumalyte.lg.application.services.EmojiPermissionGateway
+import net.lumalyte.lg.application.services.GuildBanService
 import net.lumalyte.lg.application.services.GuildRecruitmentEligibility
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
@@ -21,8 +23,13 @@ import net.lumalyte.lg.infrastructure.services.GuildRecruitmentEligibilityBukkit
 import net.lumalyte.lg.infrastructure.services.LuckPermsEmojiPermissionGateway
 import net.lumalyte.lg.infrastructure.services.UnavailableDiscordGuildRoleGateway
 import org.bukkit.Bukkit
+import org.bukkit.OfflinePlayer
 import org.bukkit.plugin.PluginManager
 import org.junit.jupiter.api.Test
+import java.sql.Connection
+import java.sql.DatabaseMetaData
+import java.sql.ResultSet
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -105,6 +112,7 @@ class NexusSocialBindingsTest {
     fun `no-IO social services resolve as singletons through their contracts`() = withContext { context ->
         context.registerBean("storage", Storage::class, mockk<Storage<*>>())
         context.registerBean("memberService", MemberService::class, mockk<MemberService>())
+        context.registerBean("guildBanService", GuildBanService::class, mockk<GuildBanService>())
         context.registerSocialBindings()
 
         val eligibility = context.getBean<GuildRecruitmentEligibility>()
@@ -114,6 +122,44 @@ class NexusSocialBindingsTest {
         val gateway = context.getBean<EmojiPermissionGateway>()
         assertIs<LuckPermsEmojiPermissionGateway>(gateway)
         assertSame(gateway, context.getBean<EmojiPermissionGateway>())
+    }
+
+    @Test
+    fun `eligibility resolved through Nexus checks the guild ban service for an eligible candidate`() = withContext { context ->
+        val playerId = UUID.randomUUID()
+        val guildId = UUID.randomUUID()
+        val player = mockk<OfflinePlayer>()
+        every { player.isBanned } returns false
+        val bans = mockk<GuildBanService>()
+        every { bans.isBanned(guildId, playerId) } returns false
+        val members = mockk<MemberService>()
+        every { members.getGuildMembers(guildId) } returns emptySet()
+        val foundTables = mockk<ResultSet>(relaxUnitFun = true)
+        every { foundTables.next() } returns false
+        val metadata = mockk<DatabaseMetaData>()
+        every { metadata.getTables("synthetic", null, "player_invite_blocks", any()) } returns foundTables
+        val jdbc = mockk<Connection>(relaxUnitFun = true)
+        every { jdbc.metaData } returns metadata
+        every { jdbc.catalog } returns "synthetic"
+        val database = mockk<co.aikar.idb.Database>()
+        every { database.connection } returns jdbc
+        val storage = mockk<Storage<*>>()
+        every { storage.connection } returns database
+        context.registerBean("storage", Storage::class, storage)
+        context.registerBean("memberService", MemberService::class, members)
+        context.registerBean("guildBanService", GuildBanService::class, bans)
+        context.registerSocialBindings()
+
+        mockkStatic(Bukkit::class)
+        try {
+            every { Bukkit.getOfflinePlayer(playerId) } returns player
+            val eligibility = context.getBean<GuildRecruitmentEligibility>()
+            confirmVerified(bans)
+            assertTrue(eligibility.allows(playerId, guildId))
+            verify(exactly = 1) { bans.isBanned(guildId, playerId) }
+        } finally {
+            unmockkStatic(Bukkit::class)
+        }
     }
 
     @Test
