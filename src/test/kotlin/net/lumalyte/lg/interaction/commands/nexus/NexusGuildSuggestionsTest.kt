@@ -208,6 +208,41 @@ class NexusGuildSuggestionsTest {
     }
 
     @Test
+    fun configuredModerationPrefixKeepsSingleTargetsAndGreedyMemberCompletionsDistinct() {
+        val player = mockk<Player> { every { hasPermission(any<String>()) } returns true }
+        val names = listOf(".Alex", "*Alex", "#NotConfigured")
+        every { completions.guildMembers(player) } returns names
+        every { completions.snapshotBans(player) } returns GuildBanLookup({ emptyList() }, { names })
+        val scoped = nexusGuildSuggestionProviders(
+            completions, Runnable::run, CoroutineScope(SupervisorJob()), Dispatchers.Unconfined, { "*" },
+        )
+        val handlers = mockk<GuildCommandHandlers>(relaxed = true)
+        val definitions = guildRootDefinitions()
+        registerModerationPlayerNameArgument { "*" }
+        try {
+            val dispatcher = registerCommandDefinitions(definitions, mapOf(GuildCommandHandlers::class to handlers), scoped).dispatcher
+            val source = mockk<CommandSourceStack> { every { sender } returns player }
+            for (route in listOf("ban", "unban")) {
+                val input = "g $route *"
+                val picked = dispatcher.getCompletionSuggestions(dispatcher.parse(input, source)).get().list.single()
+                assertEquals("\"*Alex\"", picked.text)
+                assertEquals(1, dispatcher.execute(picked.apply(input), source))
+                assertEquals(1, dispatcher.execute("g $route *Alex", source))
+                kotlin.test.assertFailsWith<com.mojang.brigadier.exceptions.CommandSyntaxException> {
+                    dispatcher.execute("g $route #NotConfigured", source)
+                }
+            }
+            verify(exactly = 2) { handlers.onBan(player, "*Alex", null) }
+            verify(exactly = 2) { handlers.onUnban(player, "*Alex") }
+            assertEquals(1, dispatcher.execute("g ban *Alex confirm", source))
+            verify { handlers.onBan(player, "*Alex", "confirm") }
+            assertEquals(listOf("*Alex"), dispatcher.getCompletionSuggestions(dispatcher.parse("g kick *", source)).get().list.map { it.text })
+        } finally {
+            registerModerationPlayerNameArgument()
+        }
+    }
+
+    @Test
     fun `provider map covers exactly the keys referenced by guild routes`() {
         val referenced = guildRootDefinitions().flatMap { d -> d.subcommands.flatMap { it.suggestions.values } }.toSet()
         assertEquals(referenced, providers.keys)

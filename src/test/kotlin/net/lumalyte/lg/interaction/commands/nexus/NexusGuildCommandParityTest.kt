@@ -109,6 +109,8 @@ class NexusGuildCommandParityTest {
                         "guild.homeunlocknames"
                     } else if (function.name == "onTruce" && completion == "@guilds") {
                         "guild.guildnametokens"
+                    } else if (function.name == "onBan" && completion == "@guildmembers") {
+                        "guild.guildmembertokens"
                     } else nexusSuggestionName(completion)
                 },
             )
@@ -138,7 +140,7 @@ class NexusGuildCommandParityTest {
                 args = sub.parameters.filter { it.isArg }.map { arg ->
                     ArgSpec(
                         name = arg.name,
-                        type = if (arg.type == GuildNameToken::class) "String" else arg.type.simpleName!!,
+                        type = if (arg.type == GuildNameToken::class || arg.type == ModerationPlayerName::class) "String" else arg.type.simpleName!!,
                         optional = arg.isOptional,
                         greedy = arg.name in sub.greedyParameters,
                         suggestions = sub.suggestions[arg.name],
@@ -151,7 +153,7 @@ class NexusGuildCommandParityTest {
     companion object {
         /** Every Nexus suggestion key the guild family may reference. */
         val suggestionKeys: List<String> = listOf(
-            "allplayers", "guildmembers", "guildbans", "guilds", "pendinginvites", "guildsorplayers", "allyguilds",
+            "allplayers", "guildmembers", "guildmembertokens", "guildbans", "guilds", "pendinginvites", "guildsorplayers", "allyguilds",
             "sethomenames", "helptopics", "confirm", "allyslots", "allyslotorconfirm", "secondvault",
             "guildhomes", "guildaccessiblehomes", "homeunlocknames", "guildnametokens", "unlockedemojis", "players", "onoff", "onofftoggle",
         ).map { "guild.$it" }

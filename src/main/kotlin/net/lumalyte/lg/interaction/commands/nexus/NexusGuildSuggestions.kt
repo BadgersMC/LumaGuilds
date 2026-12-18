@@ -25,6 +25,7 @@ internal object NexusGuildSuggestionKeys {
     const val ALL_PLAYERS = "guild.allplayers"
     const val PLAYERS = "guild.players"
     const val GUILD_MEMBERS = "guild.guildmembers"
+    const val GUILD_MEMBER_TOKENS = "guild.guildmembertokens"
     const val GUILD_BANS = "guild.guildbans"
     const val GUILD_NAME_TOKENS = "guild.guildnametokens"
     const val GUILDS = "guild.guilds"
@@ -45,11 +46,13 @@ internal object NexusGuildSuggestionKeys {
  * return nothing for non-player senders (ACF `context.player == null`). Route permission and
  * player-only filtering is applied by the Nexus argument node itself.
  */
+@JvmOverloads
 internal fun nexusGuildSuggestionProviders(
     completions: GuildCommandCompletions,
     serverThread: Executor,
     scope: CoroutineScope,
     ioDispatcher: CoroutineDispatcher,
+    moderationPrefix: () -> String? = ::moderationPlayerPrefix,
 ): Map<String, SuggestionProvider<CommandSourceStack>> {
     fun <T> submit(read: () -> T) = scope.future(ioDispatcher) { runInterruptible { read() } }
     fun any(values: (CommandSourceStack) -> List<String>) = SuggestionProvider<CommandSourceStack> { ctx, builder ->
@@ -81,6 +84,20 @@ internal fun nexusGuildSuggestionProviders(
     fun player(values: (Player) -> List<String>) = any { source ->
         (source.sender as? Player)?.let(values) ?: emptyList()
     }
+    fun moderationNames(names: List<String>, builder: SuggestionsBuilder) {
+        val typed = builder.remaining
+        for (name in names) {
+            if (name == "<player>") {
+                // Legacy empty-list hint, not an actual offline player.
+                if (name.startsWith(typed, ignoreCase = true)) builder.suggest(name)
+            } else if (isModerationName(name, moderationPrefix)) {
+                val encoded = StringArgumentType.escapeIfRequired(name)
+                if (name.startsWith(typed, ignoreCase = true) || encoded.startsWith(typed, ignoreCase = true)) {
+                    builder.suggest(encoded)
+                }
+            }
+        }
+    }
     return with(NexusGuildSuggestionKeys) {
         mapOf(
             SET_HOME_NAMES to playerTokens(completions::setHomeNames),
@@ -92,15 +109,18 @@ internal fun nexusGuildSuggestionProviders(
             ALL_PLAYERS to any { completions.allPlayers() },
             PLAYERS to any { completions.visiblePlayers(it.sender) },
             GUILD_MEMBERS to player(completions::guildMembers),
+            GUILD_MEMBER_TOKENS to SuggestionProvider { ctx, builder ->
+                (ctx.source.sender as? Player)?.let { moderationNames(completions.guildMembers(it), builder) }
+                builder.buildFuture()
+            },
             GUILD_BANS to SuggestionProvider { ctx, builder ->
                 val player = ctx.source.sender as? Player ?: return@SuggestionProvider builder.buildFuture()
                 val lookup = completions.snapshotBans(player) ?: return@SuggestionProvider builder.buildFuture()
-                val prefix = builder.remaining.lowercase()
                 val result = SuggestionsBuilder(builder.input, builder.start)
                 submit(lookup.read).thenApplyAsync({ ids ->
                     if (scope.isActive) lookup.resolve(ids) else emptyList()
                 }, serverThread).handle { names, failure ->
-                    if (failure == null) names.filter { it.lowercase().startsWith(prefix) }.forEach(result::suggest)
+                    if (failure == null) moderationNames(names, result)
                     result.build()
                 }
             },

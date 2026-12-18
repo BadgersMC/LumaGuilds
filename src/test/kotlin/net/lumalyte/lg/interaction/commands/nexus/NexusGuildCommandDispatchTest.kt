@@ -273,6 +273,7 @@ class NexusGuildCommandDispatchTest {
         val src = source(player(all = true))
         mapOf(
             "guild kick " to "guild.guildmembers",
+            "guild ban " to "guild.guildmembertokens",
             "g unban " to "guild.guildbans",
             "guild transfer " to "guild.guildmembers",
             "guild home " to "guild.guildaccessiblehomes",

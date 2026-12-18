@@ -25,6 +25,7 @@ import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.HOME_
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_BANS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_HOMES
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_MEMBERS
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.GUILD_MEMBER_TOKENS
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ON_OFF
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.ON_OFF_TOGGLE
 import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys.PENDING_INVITES
@@ -328,14 +329,14 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @Subcommand("ban")
     @Permission("lumaguilds.guild.ban")
     @PlayerOnly
-    fun ban(@Context player: Player, @Arg("target") @Suggests(GUILD_MEMBERS) target: String,
-            @Arg("confirm", required = false) @Suggests(CONFIRM) confirm: String? = null) = handlers.onBan(player, target, confirm)
+    fun ban(@Context player: Player, @Arg("target") @Suggests(GUILD_MEMBER_TOKENS) target: ModerationPlayerName,
+            @Arg("confirm", required = false) @Suggests(CONFIRM) confirm: String? = null) = handlers.onBan(player, target.value, confirm)
 
     @Subcommand("unban")
     @Permission("lumaguilds.guild.ban")
     @PlayerOnly
-    fun unban(@Context player: Player, @Arg("target") @Suggests(GUILD_BANS) target: String) =
-        handlers.onUnban(player, target)
+    fun unban(@Context player: Player, @Arg("target") @Suggests(GUILD_BANS) target: ModerationPlayerName) =
+        handlers.onUnban(player, target.value)
 
     @Subcommand("kick")
     @Permission("lumaguilds.guild.kick")
