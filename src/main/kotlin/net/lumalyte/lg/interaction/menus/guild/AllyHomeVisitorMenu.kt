@@ -25,8 +25,6 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.util.UUID
 
 /**
@@ -42,11 +40,12 @@ class AllyHomeVisitorMenu(
     private val allyId: UUID,
     private val allyName: String,
     private val page: Int = 0,
-) : Menu, KoinComponent {
-    private val guildService: GuildService by inject()
-    private val rankService: RankService by inject()
-    private val memberService: MemberService by inject()
-    private val lang: LangService by inject()
+    private val services: net.lumalyte.lg.interaction.menus.MenuServices,
+) : Menu {
+    private val guildService: GuildService by services.guildService
+    private val rankService: RankService by services.rankService
+    private val memberService: MemberService by services.memberService
+    private val lang: LangService by services.langService
 
     override fun open() {
         if (!rankService.hasPermission(player.uniqueId, host.id, RankPermission.MANAGE_HOME)) {
@@ -121,12 +120,12 @@ class AllyHomeVisitorMenu(
 
         if (current > 0) {
             pane.addItem(GuiItem(ItemStack.of(Material.ARROW).name(lang.gui("menu.ally_home_access.visitor.previous"))) {
-                menuNavigator.openMenu(AllyHomeVisitorMenu(menuNavigator, player, host, allyId, allyName, current - 1))
+                menuNavigator.openMenu(AllyHomeVisitorMenu(menuNavigator, player, host, allyId, allyName, current - 1, services))
             }, 0, ROWS - 1)
         }
         if (current < pages - 1) {
             pane.addItem(GuiItem(ItemStack.of(Material.ARROW).name(lang.gui("menu.ally_home_access.visitor.next"))) {
-                menuNavigator.openMenu(AllyHomeVisitorMenu(menuNavigator, player, host, allyId, allyName, current + 1))
+                menuNavigator.openMenu(AllyHomeVisitorMenu(menuNavigator, player, host, allyId, allyName, current + 1, services))
             }, 2, ROWS - 1)
         }
         val back = NexoItemProvider.getItemStackOrFallback("lg_back") { ItemStack.of(Material.ARROW) }

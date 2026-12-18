@@ -21,8 +21,6 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.util.UUID
 
 /** REQ-206: pick a guild that is not in the party; it joins only when it accepts (#43's consent flow). */
@@ -31,10 +29,11 @@ class PartyInviteGuildMenu(
     private val player: Player,
     private val guild: Guild,
     private val partyId: UUID,
-) : Menu, KoinComponent {
-    private val partyService: PartyService by inject()
-    private val guildService: GuildService by inject()
-    private val lang: LangService by inject()
+    private val services: net.lumalyte.lg.interaction.menus.MenuServices,
+) : Menu {
+    private val partyService: PartyService by services.partyService
+    private val guildService: GuildService by services.guildService
+    private val lang: LangService by services.langService
     private var page = 0
 
     override fun open() {

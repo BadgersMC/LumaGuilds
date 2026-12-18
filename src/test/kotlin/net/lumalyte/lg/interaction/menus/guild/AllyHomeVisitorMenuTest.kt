@@ -76,7 +76,7 @@ class AllyHomeVisitorMenuTest {
     }
 
     private fun rebuild() {
-        pane = AllyHomeVisitorMenu(mockk<MenuNavigator>(relaxed = true), player, host, allyId, "Ally").buildPane()
+        pane = AllyHomeVisitorMenu(mockk<MenuNavigator>(relaxed = true), player, host, allyId, "Ally", services = javaALegacyMenuServices()).buildPane()
     }
 
     private fun click(slot: Int) {

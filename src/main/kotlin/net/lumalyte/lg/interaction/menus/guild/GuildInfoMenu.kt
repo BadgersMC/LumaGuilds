@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.utils.GuildPlayerPresence
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
@@ -48,37 +49,29 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
+import org.bukkit.inventory.meta.SkullMeta
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-/**
- * REQ-191 to REQ-196: the combined guild page. The top row describes the guild, the next four
- * rows are its members (36 per page) and the bottom row pages, sorts and manages the roster.
- * Anyone can open it; what each viewer sees follows REQ-192.
- */
-class GuildInfoMenu(
-    private val menuNavigator: MenuNavigator,
-    private val player: Player,
-    private var guild: Guild,
-) : Menu, KoinComponent {
 
-    private val guildService: GuildService by inject()
-    private val memberService: MemberService by inject()
-    private val rankService: RankService by inject()
-    private val relationService: RelationService by inject()
-    private val bankService: BankService by inject()
-    private val warService: WarService by inject()
-    private val banService: GuildBanService by inject()
-    private val menuFactory: MenuFactory by inject()
-    private val lang: LangService by inject()
-    private val nexoEmojiService: NexoEmojiService by inject()
-    private val prestigeHistory: net.lumalyte.lg.application.persistence.PrestigeHistory by inject()
-    private val configService: net.lumalyte.lg.application.services.ConfigService by inject()
+class GuildInfoMenu(private val menuNavigator: MenuNavigator, private val player: Player,
+                   private var guild: Guild,
+                   private val services: MenuServices): Menu {
 
+    private val guildService: GuildService by services.guildService
+    private val memberService: MemberService by services.memberService
+    private val rankService: RankService by services.rankService
+    private val relationService: RelationService by services.relationService
+    private val bankService: net.lumalyte.lg.application.services.BankService by services.bankService
+    private val warService: net.lumalyte.lg.application.services.WarService by services.warService
+    private val menuFactory: net.lumalyte.lg.interaction.menus.MenuFactory by services.menuFactory
+    private val lang: LangService by services.langService
+    private val nexoEmojiService: NexoEmojiService by services.nexoEmojiService
+    private val banService: GuildBanService by services.guildBanService
+    private val prestigeHistory by services.prestigeHistory
+    private val configService by services.configService
     private var page = 0
     private var sort = RosterSort.RANK
 
@@ -148,7 +141,7 @@ class GuildInfoMenu(
             val bansItem = NexoItemProvider.getItemStackOrFallback("lg_ban") { ItemStack.of(Material.BARRIER) }
                 .name(lang.gui("guild_page.nav.bans"))
                 .lore(lang.gui("guild_page.nav.bans_count", "count" to bans))
-            pane.addItem(GuiItem(bansItem) { menuNavigator.openMenu(GuildBannedPlayersMenu(menuNavigator, player, guild)) }, 7, 5)
+            pane.addItem(GuiItem(bansItem) { menuNavigator.openMenu(GuildBannedPlayersMenu(menuNavigator, player, guild, services)) }, 7, 5)
         }
         if (page < pages - 1) pane.addItem(navItem("lg_page_next", lang.gui("guild_page.nav.next")) { page++; open() }, 8, 5)
 
@@ -298,7 +291,7 @@ class GuildInfoMenu(
             .lore(lang.gui("guild_page.relations.enemies", "count" to enemies))
             .lore(lang.gui("guild_page.relations.truces", "count" to truces))
             .lore(lang.gui("guild_page.relations.hint"))
-        return GuiItem(item) { menuNavigator.openMenu(GuildRelationsOverviewMenu(menuNavigator, player, guild)) }
+        return GuiItem(item) { menuNavigator.openMenu(GuildRelationsOverviewMenu(menuNavigator, player, guild, services)) }
     }
 
     private fun rosterHead(entry: RosterEntry, member: Member, rankName: String?, contribution: Int?, viewerIsMember: Boolean): GuiItem {
@@ -310,7 +303,7 @@ class GuildInfoMenu(
             .lore(lang.gui("guild_page.roster.joined", "date" to date(member.joinedAt)))
         if (viewerIsMember && contribution != null) head.lore(lang.gui("guild_page.roster.contribution", "amount" to contribution))
         head.lore(lang.gui("guild_page.roster.open"))
-        return GuiItem(head) { menuNavigator.openMenu(GuildMemberPageMenu(menuNavigator, player, guild, entry.playerId)) }
+        return GuiItem(head) { menuNavigator.openMenu(GuildMemberPageMenu(menuNavigator, player, guild, entry.playerId, services)) }
     }
 
 

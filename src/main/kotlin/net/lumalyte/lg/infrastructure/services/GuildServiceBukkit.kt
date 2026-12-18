@@ -27,8 +27,6 @@ import net.lumalyte.lg.utils.serializeToString
 import net.lumalyte.lg.utils.GuildDescriptionContent
 import net.lumalyte.lg.utils.GuildNameFilter
 import org.bukkit.Bukkit
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.util.UUID
@@ -61,27 +59,28 @@ class GuildServiceBukkit(
     private val guildBans: net.lumalyte.lg.application.persistence.GuildBanRepository? = null,
     // Mandatory at runtime: missing v51 wiring must never silently bypass a locked home.
     private val homeAccess: GuildHomeAccessRepository,
-) : GuildService, KoinComponent {
-    /**
-     * Allied homes need the Allied Waypoints reward. The menus always required it;
-     * commands did not (audit 2026-11-10). A failed lookup reads as locked.
-     */
-    private fun hasAlliedWaypoints(guildId: UUID): Boolean {
-        allyHomesUnlocked?.let { return it(guildId) }
-        // No DI context only happens in unit tests that predate this check.
-        val koin = org.koin.core.context.GlobalContext.getOrNull() ?: return true
-        return runCatching {
-            koin.get<net.lumalyte.lg.application.services.ProgressionService>()
-                .hasPerkUnlocked(guildId, net.lumalyte.lg.domain.values.PerkType.ALLY_HOME_ACCESS)
-        }.getOrDefault(false)
-    }
-
+    // Providers are evaluated only when needed: Bannerman and progression
+    // ultimately depend on GuildService, so eager injection would form a cycle.
+    private val configServiceProvider: () -> ConfigService = { error("ConfigService provider not registered") },
+    private val rewardServiceProvider: () -> net.lumalyte.lg.application.services.GuildRewardService =
+        { error("GuildRewardService provider not registered") },
+    private val progressionServiceProvider: () -> net.lumalyte.lg.application.services.ProgressionService =
+        { error("ProgressionService provider not registered") },
+    private val onSecondVaultDisband: (UUID) -> Unit = {},
+    private val onHallDisband: (UUID) -> Unit = {},
+    private val onBannermanBannerChanged: (UUID) -> Unit =
+        { error("Bannerman banner callback not registered") },
+) : GuildService {
+    private fun hasAlliedWaypoints(guildId: UUID): Boolean = runCatching {
+        allyHomesUnlocked?.invoke(guildId)
+            ?: progressionServiceProvider().hasPerkUnlocked(guildId, net.lumalyte.lg.domain.values.PerkType.ALLY_HOME_ACCESS)
+    }.getOrDefault(false)
 
 
     private val logger = LoggerFactory.getLogger(GuildServiceBukkit::class.java)
+    private val configService get() = configServiceProvider()
+    private val rewardService get() = rewardServiceProvider()
 
-    private val configService: ConfigService by inject()
-    private val rewardService: net.lumalyte.lg.application.services.GuildRewardService by inject()
 
     private fun isGuildNameValid(name: String): Boolean {
         if (name.isBlank() || name.length > 32) return false
@@ -222,13 +221,11 @@ class GuildServiceBukkit(
 
             // REQ-246: the second vault's items drop at its chest and its records go, like the main vault.
             runCatching {
-                org.koin.core.context.GlobalContext.getOrNull()
-                    ?.getOrNull<SecondVaultService>()?.disband(guildId)
+                onSecondVaultDisband(guildId)
             }.onFailure { logger.warn("Failed to clear the second vault of guild $guildId", it) }
             // REQ-260: a disbanded guild's Hall themes and display go with it.
             runCatching {
-                org.koin.core.context.GlobalContext.getOrNull()
-                    ?.getOrNull<net.lumalyte.lg.application.services.HallThemeService>()?.disbanded(guildId)
+                onHallDisband(guildId)
             }
 
             logger.info("Guild $guildId disbanded by $actorId")
@@ -409,6 +406,15 @@ class GuildServiceBukkit(
         return guildRepository.getById(guildId)?.description
     }
     
+    @Synchronized
+    override fun renameHome(guildId: UUID, oldName: String, newName: String, actorId: UUID): Boolean {
+        if (!hasPermission(actorId, guildId, RankPermission.MANAGE_HOME)) return false
+        val guild = guildRepository.getById(guildId) ?: return false
+        if (!guild.homes.canRename(oldName, newName) || isHomeLocked(guildId, oldName)) return false
+        return guildRepository.renameHome(guildId, oldName, newName)
+    }
+
+    @Synchronized
     override fun setHome(guildId: UUID, homeName: String, home: GuildHome, actorId: UUID): Boolean {
         try {
             val guild = guildRepository.getById(guildId) ?: return false
@@ -445,8 +451,7 @@ class GuildServiceBukkit(
             }
             val effectiveHome = home.copy(allowedRankIds = effectiveAllowed)
             val updatedHomes = guild.homes.withHome(homeName, effectiveHome)
-            val updatedGuild = guild.copy(homes = updatedHomes)
-            val result = guildRepository.update(updatedGuild)
+            val result = guildRepository.updateHomes(guild.id, guild.homes, updatedHomes)
             if (!result) return false
             if (!alreadySaved && managed && homeAccess.grantNewHome(guildId, homeName, availableSlots) != true) {
                 // Do not discard the saved coordinates if a second DB write fails.
@@ -489,6 +494,7 @@ class GuildServiceBukkit(
         } else saved.size < getAvailableHomeSlots(guildId)
     }
 
+    @Synchronized
     override fun restoreLockedOutpost(guildId: UUID, homeName: String, actorId: UUID): Boolean {
         if (!hasPermission(actorId, guildId, RankPermission.MANAGE_HOME)) return false
         if (guildRepository.getById(guildId)?.homes?.getHome(homeName) == null) return false
@@ -527,6 +533,7 @@ class GuildServiceBukkit(
         return 1 + additionalSlots
     }
 
+    @Synchronized
     override fun removeHome(guildId: UUID, homeName: String, actorId: UUID): Boolean {
         try {
             val guild = guildRepository.getById(guildId) ?: return false
@@ -544,8 +551,7 @@ class GuildServiceBukkit(
             }
 
             val updatedHomes = guild.homes.withoutHome(homeName)
-            val updatedGuild = guild.copy(homes = updatedHomes)
-            val result = guildRepository.update(updatedGuild)
+            val result = guildRepository.updateHomes(guild.id, guild.homes, updatedHomes)
             if (result) {
                 homeActivationService.removeActivation(guildId, homeName)
                 if (homeAccess.isManaged(guildId) == true && homeAccess.removeGrant(guildId, homeName).not()) {
@@ -562,6 +568,7 @@ class GuildServiceBukkit(
         }
     }
 
+    @Synchronized
     override fun removeHome(guildId: UUID, actorId: UUID): Boolean {
         try {
             val guild = guildRepository.getById(guildId) ?: return false
@@ -578,8 +585,7 @@ class GuildServiceBukkit(
                 return false
             }
 
-            val updatedGuild = guild.copy(homes = GuildHomes.EMPTY)
-            val result = guildRepository.update(updatedGuild)
+            val result = guildRepository.updateHomes(guild.id, guild.homes, GuildHomes.EMPTY)
             if (result) {
                 homeActivationService.removeAllActivations(guildId)
                 if (homeAccess.isManaged(guildId) == true && homeAccess.removeAllGrants(guildId).not()) {
@@ -929,6 +935,7 @@ class GuildServiceBukkit(
         return RankPermission.USE_ALLY_HOMES in rank.permissions
     }
 
+    @Synchronized
     override fun setHomeAllowedRanks(
         guildId: UUID, homeName: String, allowedRankIds: Set<UUID>, actorId: UUID
     ): Boolean {
@@ -948,8 +955,7 @@ class GuildServiceBukkit(
             logger.warn("setHomeAllowedRanks: dropping ${rejected.size} non-guild rank id(s) for guild $guildId home '$homeName': $rejected")
         }
         val updatedHome = home.copy(allowedRankIds = sanitized)
-        val updatedGuild = guild.copy(homes = guild.homes.withHome(homeName, updatedHome))
-        return guildRepository.update(updatedGuild)
+        return guildRepository.updateHomes(guild.id, guild.homes, guild.homes.withHome(homeName, updatedHome))
     }
 
     override fun setAllyHomeAllowedGuilds(

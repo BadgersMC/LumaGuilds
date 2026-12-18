@@ -12,6 +12,7 @@ class GuildHistoryStyleTest {
 
     private fun historyBlock(): String {
         val lang = Files.readString(root.resolve("src/main/resources/lang/en_US.yml"))
+            .replace("\r\n", "\n")
         val start = lang.indexOf("      history:\n        footer:")
         assertTrue(start >= 0, "history block")
         val end = lang.indexOf("      home:\n", start)
@@ -33,7 +34,7 @@ class GuildHistoryStyleTest {
         val header = block.lines().first { it.trimStart().startsWith("guild_history_v2:") }
         assertTrue("<display_name>" in header)
         assertFalse(block.lines().any { it.trimStart().startsWith("guild_history:") }, "old key still present")
-        val command = Files.readString(root.resolve("src/main/kotlin/net/lumalyte/lg/interaction/commands/GuildCommand.kt"))
+        val command = Files.readString(root.resolve("src/main/kotlin/net/lumalyte/lg/interaction/commands/GuildCommandHandlers.kt"))
         assertTrue("history.guild_history_v2\", \"display_name\" to displayName" in command)
     }
 

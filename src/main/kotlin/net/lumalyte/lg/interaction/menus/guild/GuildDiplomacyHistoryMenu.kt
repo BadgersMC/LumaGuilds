@@ -20,18 +20,17 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 /** REQ-204: a guild's diplomacy history, newest first, 45 per page. */
 class GuildDiplomacyHistoryMenu(
     private val menuNavigator: MenuNavigator,
     private val player: Player,
     private val guild: Guild,
-) : Menu, KoinComponent {
-    private val history: DiplomacyLog by inject()
-    private val guildService: GuildService by inject()
-    private val lang: LangService by inject()
+    private val services: net.lumalyte.lg.interaction.menus.MenuServices,
+) : Menu {
+    private val history: DiplomacyLog by services.diplomacyLog
+    private val guildService: GuildService by services.guildService
+    private val lang: LangService by services.langService
     private var page = 0
 
     override fun open() {

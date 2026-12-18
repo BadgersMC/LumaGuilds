@@ -32,8 +32,6 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -48,13 +46,14 @@ class GuildMemberPageMenu(
     private val player: Player,
     private var guild: Guild,
     private val targetId: UUID,
-) : Menu, KoinComponent {
+    private val services: net.lumalyte.lg.interaction.menus.MenuServices,
+) : Menu {
 
-    private val guildService: GuildService by inject()
-    private val memberService: MemberService by inject()
-    private val rankService: RankService by inject()
-    private val menuFactory: MenuFactory by inject()
-    private val lang: LangService by inject()
+    private val guildService: GuildService by services.guildService
+    private val memberService: MemberService by services.memberService
+    private val rankService: RankService by services.rankService
+    private val menuFactory: MenuFactory by services.menuFactory
+    private val lang: LangService by services.langService
 
     override fun open() {
         guild = guildService.getGuild(guild.id) ?: run {
@@ -115,7 +114,7 @@ class GuildMemberPageMenu(
                 menuNavigator.openMenu(menuFactory.createGuildKickConfirmationMenu(menuNavigator, player, guild, target))
             }, 5, 2)
             pane.addItem(button("lg_ban", Material.BARRIER, actions.ban, lang.gui("guild_page.member.ban"), lang.gui("guild_page.member.click"), lang.gui("guild_page.member.ban_lore")) {
-                menuNavigator.openMenu(GuildBanConfirmationMenu(menuNavigator, player, guild, targetId))
+                menuNavigator.openMenu(GuildBanConfirmationMenu(menuNavigator, player, guild, targetId, services))
             }, 6, 2)
         }
 

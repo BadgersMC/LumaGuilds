@@ -55,7 +55,7 @@ class AlliedHomesMenuTest {
         every { guilds.setAllyHome(any(), any(), any(), any()) } returns true
         every { guilds.removeAllyHome(any(), any(), any()) } returns true
         startKoin { modules(module { single { guilds }; single { lang }; single { mockk<MenuFactory>(relaxed = true) } }) }
-        return AlliedHomesMenu(mockk<MenuNavigator>(relaxed = true), player, guild).buildPane()
+        return AlliedHomesMenu(mockk<MenuNavigator>(relaxed = true), player, guild, services = javaALegacyMenuServices()).buildPane()
     }
 
     private fun clickEvent(right: Boolean): InventoryClickEvent = mockk(relaxed = true) {

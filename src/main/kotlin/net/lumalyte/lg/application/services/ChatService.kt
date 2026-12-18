@@ -18,6 +18,9 @@ interface ChatService {
      * @return true if the message was routed successfully, false otherwise.
      */
     fun routeMessage(senderId: UUID, message: String, targetChannel: ChatChannel): Boolean
+
+    /** Sends to a specific party without changing the sender's active chat channel. */
+    fun routePartyMessage(senderId: UUID, partyId: UUID, message: String): Boolean
     
     /**
      * Sends a guild announcement to all guild members.

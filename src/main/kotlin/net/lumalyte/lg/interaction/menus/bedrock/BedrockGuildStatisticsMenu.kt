@@ -19,7 +19,6 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.geysermc.cumulus.form.CustomForm
 import org.geysermc.cumulus.form.Form
-import org.koin.core.component.inject
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.logging.Logger
@@ -33,18 +32,19 @@ class BedrockGuildStatisticsMenu(
     menuNavigator: MenuNavigator,
     player: Player,
     private var guild: Guild,
-    logger: Logger
-) : BaseBedrockMenu(menuNavigator, player, logger) {
+    logger: Logger,
+    dependencies: BedrockMenuDependencies,
+) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
 
-    private val killService: KillService by inject()
-    private val killLog: net.lumalyte.lg.application.persistence.GuildKillLog by inject()
-    private val warService: WarService by inject()
-    private val memberService: MemberService by inject()
-    private val bankService: BankService by inject()
-    private val guildService: GuildService by inject()
-    private val invitationStatisticsService: InvitationStatisticsService by inject()
-    private val lang: LangService by inject()
-    private val plugin: Plugin by inject()
+    private val killService: KillService by services.killService
+    private val warService: WarService by services.warService
+    private val memberService: MemberService by services.memberService
+    private val bankService: BankService by services.bankService
+    private val guildService: GuildService by services.guildService
+    private val invitationStatisticsService: InvitationStatisticsService by services.invitationStatisticsService
+    private val lang: LangService by services.langService
+    private val plugin: Plugin by services.plugin
+    private val killLog: net.lumalyte.lg.application.persistence.GuildKillLog by services.guildKillLog
     private var invitationPage = 0
 
     companion object {
@@ -278,7 +278,7 @@ class BedrockGuildStatisticsMenu(
 
         // REQ-274: lead with Guild Advancements progress, as on Java; the combat milestones follow.
         val advancements = runCatching {
-            getKoin().getOrNull<net.lumalyte.lg.infrastructure.services.GuildAchievementRuntime>()?.let { runtime ->
+            services.guildAchievementRuntime.value.let { runtime ->
                 val record = runtime.read(player) ?: return@let null
                 val nodes = runtime.engine.definitions.filter { it.requirement != "ROOT" }
                 lang.bedrock("menu.statistics.item.advancements.lore.earned",

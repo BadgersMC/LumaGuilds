@@ -3,8 +3,8 @@ package net.lumalyte.lg.infrastructure.persistence.migrations
 import java.sql.Connection
 
 /**
- * Durable home access is independent of guild_homes: the guild repository
- * DELETEs/REINSERTs guild_homes rows on every guild save.
+ * Durable home access is independent of guild_homes: explicit home replacement
+ * may rebuild the location rows. Rename moves the live reference and location together.
  */
 object GuildHomeAccessGrantSchema {
     const val VERSION = 54

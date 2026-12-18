@@ -1,6 +1,7 @@
 package net.lumalyte.lg.application.persistence
 
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.domain.entities.GuildHomes
 import java.util.UUID
 
 /**
@@ -66,12 +67,18 @@ interface GuildRepository {
     fun add(guild: Guild): Boolean
 
     /**
-     * Updates the data of an existing guild.
+     * Updates the profile of an existing guild without changing its named homes.
      *
      * @param guild The guild to update.
      * @return true if successful, false otherwise.
      */
     fun update(guild: Guild): Boolean
+
+    /** Persist a home change only if the caller still holds the authoritative home snapshot. */
+    fun updateHomes(guildId: UUID, expected: GuildHomes, replacement: GuildHomes): Boolean = false
+
+    /** Rename the stored key and all live access/activation/paid assignment references atomically. */
+    fun renameHome(guildId: UUID, oldName: String, newName: String): Boolean = false
 
     /** Clears only the still-equipped emoji; implementations must preserve other guild fields. */
     fun clearEmoji(guildId: UUID, expected: String): Boolean {

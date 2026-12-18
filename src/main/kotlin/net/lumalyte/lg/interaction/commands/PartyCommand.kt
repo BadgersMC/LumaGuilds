@@ -1,13 +1,15 @@
 package net.lumalyte.lg.interaction.commands
 
 import net.lumalyte.lg.utils.GuildPlayerPresence
-import co.aikar.commands.BaseCommand
-import co.aikar.commands.annotation.CommandAlias
-import co.aikar.commands.annotation.CommandCompletion
-import co.aikar.commands.annotation.CommandPermission
-import co.aikar.commands.annotation.Default
-import co.aikar.commands.annotation.Optional
-import co.aikar.commands.annotation.Subcommand
+import net.badgersmc.nexus.commands.annotations.Arg
+import net.badgersmc.nexus.commands.annotations.Command
+import net.badgersmc.nexus.commands.annotations.Context
+import net.badgersmc.nexus.paper.commands.annotations.Greedy
+import net.badgersmc.nexus.paper.commands.annotations.Permission
+import net.badgersmc.nexus.paper.commands.annotations.PlayerOnly
+import net.badgersmc.nexus.paper.commands.annotations.Subcommand
+import net.badgersmc.nexus.paper.commands.annotations.Suggests
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
@@ -24,12 +26,9 @@ import net.lumalyte.lg.domain.entities.Party
 import net.lumalyte.lg.domain.values.ConfirmWindow
 import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.MenuNavigator
-import net.lumalyte.lg.interaction.menus.guild.PartyInviteGuildMenu
 import net.lumalyte.lg.utils.GuildResolver
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.time.Duration
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -38,17 +37,18 @@ import java.time.format.DateTimeFormatter
  * REQ-210 to REQ-215: /party. Parties are only for talking between guilds (REQ-207);
  * party chat itself stays on /pc, and /party chat hands over to it.
  */
-@CommandAlias("party")
-@CommandPermission("lumaguilds.party")
-class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), KoinComponent {
+@Command(name = "party")
+internal class PartyCommand(
+    private val partyChat: PartyChatHandler,
+    private val lang: LangService,
+    private val partyService: PartyService,
+    private val guildService: GuildService,
+    private val memberService: MemberService,
+    private val configService: ConfigService,
+    private val menuFactory: MenuFactory,
+    private val preferences: PlayerPartyPreferenceRepository,
+) {
 
-    private val lang: LangService by inject()
-    private val partyService: PartyService by inject()
-    private val guildService: GuildService by inject()
-    private val memberService: MemberService by inject()
-    private val configService: ConfigService by inject()
-    private val menuFactory: MenuFactory by inject()
-    private val preferences: PlayerPartyPreferenceRepository by inject()
 
     private val actions by lazy {
         PartyActions(partyService, guildService) {
@@ -57,15 +57,19 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
     private val confirmations = ConfirmWindow(CONFIRM_MS)
 
-    @Default
-    fun onMenu(player: Player) {
+    @Subcommand("")
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onMenu(@Context player: Player) {
         val guild = ownGuild(player) ?: return
         val navigator = MenuNavigator(player)
         navigator.openMenu(menuFactory.createGuildPartyManagementMenu(navigator, player, guild))
     }
 
     @Subcommand("help")
-    fun onHelp(player: Player) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onHelp(@Context player: Player) {
         player.sendMessage(lang.msg("party_command.help.header"))
         listOf(
             "/party" to lang.msg("party_command.help.menu"),
@@ -88,8 +92,12 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("invite")
-    @CommandCompletion("@guilds")
-    fun onInvite(player: Player, @Optional target: String?) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onInvite(
+        @Context player: Player,
+        @Arg("target", required = false) @Suggests(NexusGuildSuggestionKeys.GUILDS) @Greedy target: String? = null,
+    ) {
         val guild = ownGuild(player) ?: return
         if (target.isNullOrBlank()) {
             openInviteMenu(player, guild)
@@ -110,8 +118,12 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("accept")
-    @CommandCompletion("@guilds")
-    fun onAccept(player: Player, @Optional from: String?) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onAccept(
+        @Context player: Player,
+        @Arg("from", required = false) @Suggests(NexusGuildSuggestionKeys.GUILDS) @Greedy from: String? = null,
+    ) {
         if (from.isNullOrBlank()) {
             listRequests(player, incoming = true)
             return
@@ -123,8 +135,12 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("deny")
-    @CommandCompletion("@guilds")
-    fun onDeny(player: Player, @Optional from: String?) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onDeny(
+        @Context player: Player,
+        @Arg("from", required = false) @Suggests(NexusGuildSuggestionKeys.GUILDS) @Greedy from: String? = null,
+    ) {
         if (from.isNullOrBlank()) {
             listRequests(player, incoming = true)
             return
@@ -136,8 +152,12 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("cancel")
-    @CommandCompletion("@guilds")
-    fun onCancel(player: Player, @Optional to: String?) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onCancel(
+        @Context player: Player,
+        @Arg("to", required = false) @Suggests(NexusGuildSuggestionKeys.GUILDS) @Greedy to: String? = null,
+    ) {
         if (to.isNullOrBlank()) {
             listRequests(player, incoming = false)
             return
@@ -149,7 +169,9 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("info")
-    fun onInfo(player: Player) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onInfo(@Context player: Player) {
         val guild = ownGuild(player) ?: return
         val party = actions.partyOf(guild.id) ?: run {
             player.sendMessage(lang.msg("party_command.no_party"))
@@ -165,7 +187,9 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("list")
-    fun onList(player: Player) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onList(@Context player: Player) {
         val parties = actions.list()
         if (parties.isEmpty()) {
             player.sendMessage(lang.msg("party_command.list.empty"))
@@ -178,7 +202,9 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("leave")
-    fun onLeave(player: Player) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onLeave(@Context player: Player) {
         val guild = ownGuild(player) ?: return
         val party = actions.partyOf(guild.id) ?: run {
             player.sendMessage(lang.msg("party_command.no_party"))
@@ -199,7 +225,9 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("disband")
-    fun onDisband(player: Player) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onDisband(@Context player: Player) {
         val guild = ownGuild(player) ?: return
         val party = actions.partyOf(guild.id) ?: run {
             player.sendMessage(lang.msg("party_command.no_party"))
@@ -217,7 +245,9 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("chat")
-    fun onChat(player: Player, @Optional message: String?) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onChat(@Context player: Player, @Arg("message", required = false) @Greedy message: String? = null) {
         if (!player.hasPermission("lumaguilds.partychat")) {
             player.sendMessage(lang.msg("party_command.no_permission"))
             return
@@ -239,7 +269,9 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
     }
 
     @Subcommand("rename")
-    fun onRename(player: Player, name: String) {
+    @Permission("lumaguilds.party")
+    @PlayerOnly
+    fun onRename(@Context player: Player, @Arg("name") @Greedy name: String) {
         when (val result = actions.rename(player.uniqueId, name)) {
             is PartyResult.Done -> player.sendMessage(lang.msg("party_command.rename.done", "party" to name))
             PartyResult.BadName -> player.sendMessage(lang.msg("party_command.rename.bad_name"))
@@ -257,7 +289,7 @@ class PartyCommand(private val partyChat: PartyChatCommand) : BaseCommand(), Koi
         val menu = when {
             party == null -> menuFactory.createPartyCreationMenu(navigator, player, guild)
             menuFactory.shouldUseBedrockMenus(player) -> menuFactory.createGuildPartyManagementMenu(navigator, player, guild)
-            else -> PartyInviteGuildMenu(navigator, player, guild, party.id)
+            else -> menuFactory.createPartyInviteGuildMenu(navigator, player, guild, party.id)
         }
         navigator.openMenu(menu)
     }

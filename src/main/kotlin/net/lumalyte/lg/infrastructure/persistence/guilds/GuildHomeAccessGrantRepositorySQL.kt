@@ -27,17 +27,7 @@ class GuildHomeAccessGrantRepositorySQL(private val storage: Storage<Database>) 
     }
 
     override fun state(guildId: UUID, homeName: String): GuildHomeAccessState = runCatching {
-        storage.connection.connection.use { connection ->
-            if (policyState(connection, guildId) != "READY") return@use GuildHomeAccessState.UNRECONCILED
-            connection.prepareStatement("SELECT state FROM $grants WHERE guild_id = ? AND home_name = ?").use {
-                it.setString(1, guildId.toString())
-                it.setString(2, homeName)
-                it.executeQuery().use { rows ->
-                    if (rows.next()) GuildHomeAccessState.valueOf(rows.getString(1))
-                    else GuildHomeAccessState.REVIEW_REQUIRED
-                }
-            }
-        }
+        storage.connection.connection.use { connection -> readGuildHomeAccessState(connection, guildId, homeName) }
     }.getOrElse {
         logger.error("Cannot check saved-home access $guildId/$homeName; fail closed", it)
         GuildHomeAccessState.REVIEW_REQUIRED
@@ -219,6 +209,7 @@ class GuildHomeAccessGrantRepositorySQL(private val storage: Storage<Database>) 
         val sourceKeys = grants.values.mapNotNull { it.sourceKey }
         if (sourceKeys.size != sourceKeys.distinct().size) return@runCatching false
         storage.connection.connection.use { connection -> transaction(connection) {
+            if (!lockNamedHomeGuild(connection, storage.dialect, guildId)) return@transaction false
             if (policyState(connection, guildId) == "READY") return@transaction false
             if (savedHomeNames(connection, guildId) != grants.keys) return@transaction false
             if (existingGrantCount(connection, guildId) > 0) return@transaction false

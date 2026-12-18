@@ -17,7 +17,7 @@ internal class GuildLeaderboardSource(
     private val members: MemberService,
     private val quests: QuestService,
     /** REQ-284: each guild's prestige count; guilds that never prestiged are absent. */
-    private val prestige: () -> Map<java.util.UUID, Int> = ::prestigeCounts,
+    private val prestige: () -> Map<java.util.UUID, Int> = { emptyMap() },
 ) {
     fun snapshot(player: Player, tab: Int, requestedPage: Int): GuildLeaderboardSnapshot {
         val all = guilds.getAllGuilds()
@@ -54,9 +54,5 @@ internal class GuildLeaderboardSource(
         internal fun order(tab: Int, scores: Map<java.util.UUID, Int>, tiers: Map<java.util.UUID, Int>): Comparator<Guild> =
             compareByDescending<Guild> { scores[it.id] ?: 0 }.thenBy { it.name.lowercase() }.thenBy { it.id.toString() }
 
-        private fun prestigeCounts(): Map<java.util.UUID, Int> =
-            org.koin.core.context.GlobalContext.getOrNull()
-                ?.getOrNull<net.lumalyte.lg.application.persistence.PrestigeHistory>()
-                ?.standings()?.associate { it.guildId to it.prestige }.orEmpty()
     }
 }

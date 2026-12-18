@@ -28,6 +28,8 @@ internal class GuildLeaderboardDialogMenu(
     private val quests: QuestService,
     private val lang: LangService,
     private val dialog: GuildDialogPresenter = GuildMenuDialog(),
+    private val openRecruitment: ((Guild) -> Unit)? = null,
+    private val prestige: () -> Map<java.util.UUID, Int> = { emptyMap() },
 ) : Menu {
     private var tab = 0
     private var page = 0
@@ -39,7 +41,7 @@ internal class GuildLeaderboardDialogMenu(
             navigator.goBack()
             return
         }
-        val snapshot = GuildLeaderboardSource(guilds, members, quests).snapshot(player, tab, page)
+        val snapshot = GuildLeaderboardSource(guilds, members, quests, prestige).snapshot(player, tab, page)
         val pages = snapshot.pages
         page = snapshot.page
         val cards =
@@ -63,7 +65,7 @@ internal class GuildLeaderboardDialogMenu(
                     Component.join(JoinConfiguration.newlines(), lines),
                     lines,
                     referenceAction(Component.text(guild.name), "lg_nav_info") {
-                        navigator.openMenu(GuildRecruitmentMenu(navigator, player, guild.id))
+                        checkNotNull(openRecruitment) { "Leaderboard recruitment navigation was not bound" }(guild)
                     },
                     rightLines = listOf(Component.text(row.score.toString()), when (tab) {
                         0 -> lang.gui("dialog_v2.rank_level")

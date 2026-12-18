@@ -10,7 +10,6 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.geysermc.cumulus.form.Form
 import org.geysermc.cumulus.form.SimpleForm
-import org.koin.core.component.inject
 import java.util.logging.Logger
 
 /** REQ-260: the Bedrock form for choosing the Hall theme a prestige earns. */
@@ -21,9 +20,10 @@ class BedrockPrestigeThemeMenu(
     private val back: () -> Unit,
     private val chosen: (HallTheme) -> Unit,
     logger: Logger,
-) : BaseBedrockMenu(menuNavigator, player, logger) {
-    private val lang: LangService by inject()
-    private val plugin: Plugin by inject()
+    dependencies: BedrockMenuDependencies,
+) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
+    private val lang: LangService by services.langService
+    private val plugin: Plugin by services.plugin
 
     override fun getForm(): Form {
         var builder = SimpleForm.builder()

@@ -14,7 +14,6 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.geysermc.cumulus.form.Form
 import org.geysermc.cumulus.form.SimpleForm
-import org.koin.core.component.inject
 import java.util.logging.Logger
 
 /**
@@ -26,11 +25,12 @@ class BedrockHallDisplayMenu(
     player: Player,
     private val guild: Guild,
     logger: Logger,
-) : BaseBedrockMenu(menuNavigator, player, logger) {
-    private val themes: HallThemeService by inject()
-    private val members: MemberService by inject()
-    private val lang: LangService by inject()
-    private val plugin: Plugin by inject()
+    dependencies: BedrockMenuDependencies,
+) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
+    private val themes: HallThemeService by services.hallThemeService
+    private val members: MemberService by services.memberService
+    private val lang: LangService by services.langService
+    private val plugin: Plugin by services.plugin
 
     override fun getForm(): Form {
         val display = themes.display(guild.id)
@@ -51,7 +51,7 @@ class BedrockHallDisplayMenu(
                 BedrockPrestigeThemeMenu(menuNavigator, player, display.unowned, ::open, { theme ->
                     report(themes.earn(player.uniqueId, guild.id, theme))
                     open()
-                }, logger).open()
+                }, logger, bedrockDependencies).open()
             }
         }
         if (display != null && manage) {
@@ -79,15 +79,15 @@ class BedrockHallDisplayMenu(
                 open()
             }
         }
-        val preview = getKoin().getOrNull<net.lumalyte.lg.infrastructure.services.HallPreviewService>()
+        val preview = services.hallPreviewService.value
         if (display != null && preview != null) {
             builder = builder.button(lang.bedrock("hall.display.preview"))
             actions += {
                 // REQ-264: same viewer-only statue as the Java Hall Display.
-                val tier = getKoin().getOrNull<net.lumalyte.lg.application.services.GuildPrestigeService>()
+                val tier = services.guildPrestigeService.value
                     ?.overview(guild.id)?.prestigeCount ?: 0
                 val skin = display.skin ?: runCatching {
-                    val top = getKoin().get<net.lumalyte.lg.application.services.RankService>().getHighestRank(guild.id)
+                    val top = services.rankService.value.getHighestRank(guild.id)
                     members.getGuildMembers(guild.id).firstOrNull { it.rankId == top?.id }?.playerId
                 }.getOrNull()
                 preview.show(player, guild.name, tier, display, skin)

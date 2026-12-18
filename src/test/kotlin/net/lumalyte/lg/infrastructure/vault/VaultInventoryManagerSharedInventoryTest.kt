@@ -10,11 +10,16 @@ import org.bukkit.Server
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
+import org.bukkit.plugin.java.JavaPlugin
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import java.sql.SQLException
 import java.util.UUID
+import java.util.logging.Logger
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -70,6 +75,64 @@ class VaultInventoryManagerSharedInventoryTest {
         unmockkStatic(Bukkit::class)
         unmockkObject(GoldBalanceButton)
         clearAllMocks()
+    }
+
+    @TempDir
+    lateinit var dataFolder: Path
+
+    private fun shutdownService(logger: Logger): VaultAutoSaveService {
+        val plugin = mockk<JavaPlugin>()
+        every { plugin.dataFolder } returns dataFolder.toFile()
+        every { plugin.logger } returns logger
+        return VaultAutoSaveService(plugin, manager)
+    }
+
+    @Test
+    fun `shutdown reports unconfirmed vault writes and retains the marker while saving other buffers`() {
+        val marker = dataFolder.resolve(".vault_running").toFile()
+        marker.writeText("prior marker")
+        val failingGuild = UUID.randomUUID()
+        val healthyGuild = UUID.randomUUID()
+        every { vaultRepository.saveVaultItem(failingGuild, 2, null) } throws SQLException("synthetic unavailable storage")
+        every { vaultRepository.saveVaultItem(healthyGuild, 3, null) } returns true
+        manager.updateSlot(failingGuild, 2, null)
+        manager.updateSlot(healthyGuild, 3, null)
+        val logger = mockk<Logger>(relaxed = true)
+
+        shutdownService(logger).stop()
+
+        verify(exactly = 3) { vaultRepository.saveVaultItem(failingGuild, 2, null) }
+        verify(exactly = 1) { vaultRepository.saveVaultItem(healthyGuild, 3, null) }
+        assertEquals("prior marker", marker.readText())
+        verify { logger.severe(match<String> { it.contains("Could not confirm every vault write") }) }
+        verify(exactly = 0) { logger.info(match<String> { it.contains("Vault shutdown save completed") }) }
+    }
+
+    @Test
+    fun `shutdown removes its marker after vault writes are confirmed`() {
+        val marker = dataFolder.resolve(".vault_running").toFile()
+        marker.writeText("prior marker")
+        val guild = UUID.randomUUID()
+        every { vaultRepository.saveVaultItem(guild, 2, null) } returns true
+        manager.updateSlot(guild, 2, null)
+        val logger = mockk<Logger>(relaxed = true)
+
+        shutdownService(logger).stop()
+
+        assertFalse(marker.exists())
+        verify(exactly = 1) { vaultRepository.saveVaultItem(guild, 2, null) }
+    }
+
+    @Test
+    fun `shutdown recreates a missing marker when vault writes are not confirmed`() {
+        val marker = dataFolder.resolve(".vault_running").toFile()
+        val guild = UUID.randomUUID()
+        every { vaultRepository.saveVaultItem(guild, 2, null) } returns false
+        manager.updateSlot(guild, 2, null)
+
+        shutdownService(mockk(relaxed = true)).stop()
+
+        assertTrue(marker.isFile)
     }
 
     // ========== Test Case 3: Shared Inventory Instance Verification ==========
