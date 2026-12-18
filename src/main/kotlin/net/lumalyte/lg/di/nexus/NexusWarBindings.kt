@@ -31,6 +31,7 @@ import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import net.lumalyte.lg.infrastructure.services.DailyWarCostsServiceBukkit
 import net.lumalyte.lg.infrastructure.services.GuildDisbandAnnouncementServiceBukkit
 import net.lumalyte.lg.infrastructure.services.GuildLoginNotificationServiceBukkit
+import net.lumalyte.lg.infrastructure.services.GuildMomentPresenter
 import net.lumalyte.lg.infrastructure.services.ProgressionConfigService
 import net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator
 import net.lumalyte.lg.infrastructure.services.ToastSender
@@ -59,7 +60,7 @@ import kotlin.reflect.KClass
  *  - GuildLoginNotificationServiceBukkit.startupAtMillis reads `LumaGuilds.enabledAtMillis`
  *    when the singleton is first constructed, as the Koin factory did. Its remaining
  *    defaulted parameters (clock, player lookup, head factory) keep their defaults.
- *  - WarNotificationServiceBukkit receives the LumaGuilds instance as its Plugin.
+ *  - WarNotificationServiceBukkit receives the LumaGuilds plugin and the shared GuildMomentPresenter.
  *
  * Cross-tranche dependencies resolved lazily here but registered by other tranches:
  *  - ToastSender, PlayerNotificationPreferenceRepository (notifications/quest tranche)
@@ -87,8 +88,8 @@ internal fun NexusContext.registerWarBindings() {
             getBean<ToastSender>(),
         )
     }
-    warSingleton<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter> {
-        net.lumalyte.lg.infrastructure.services.GuildMomentPresenter(getBean<net.lumalyte.lg.LumaGuilds>(), getBean())
+    warSingleton<GuildMomentPresenter> {
+        GuildMomentPresenter(getBean<LumaGuilds>(), getBean<LangService>())
     }
     warSingleton<WarNotificationService> {
         WarNotificationServiceBukkit(
@@ -99,6 +100,7 @@ internal fun NexusContext.registerWarBindings() {
             getBean<WarRepository>(),
             getBean<LangService>(),
             getBean<ToastSender>(),
+            moments = getBean<GuildMomentPresenter>(),
         )
     }
     warSingleton<GuildLoginNotificationService> {
