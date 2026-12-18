@@ -466,9 +466,16 @@ class VaultInventoryManager(
      * Used during server shutdown.
      */
     fun forceFlushAll() {
+        forceFlushAllWithResult()
+    }
+
+    /** Attempts every buffer, including those after an unsuccessful write. */
+    internal fun forceFlushAllWithResult(): Boolean {
+        var success = true
         writeBuffers.keys.forEach { guildId ->
-            flushBuffer(guildId)
+            if (!flushBuffer(guildId)) success = false
         }
+        return success
     }
 
     /**
