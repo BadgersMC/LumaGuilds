@@ -30,6 +30,7 @@ class GuildRuntimeLifecycleTest {
         }
 
         override fun verifyCommandParity() = step("parity")
+        override fun prepareConfiguration() = step("config")
         override fun openStorage(): Storage { step("openStorage"); return storage }
         override fun migrate(storage: Storage) = step("migrate")
         override fun closeStorage(storage: Storage) { events += "closeStorage" }
@@ -66,7 +67,7 @@ class GuildRuntimeLifecycleTest {
     }
 
     private val startup = listOf(
-        "parity", "openStorage", "migrate", "activate", "publishServices",
+        "parity", "config", "openStorage", "migrate", "activate", "publishServices",
         "registerIntegrations", "registerListeners", "registerCommands", "startSchedules",
     )
 
@@ -125,7 +126,7 @@ class GuildRuntimeLifecycleTest {
     }
 
     @Test
-    fun `unproven command parity blocks startup before storage or context exist`() {
+    fun `unproven command parity blocks configuration writes storage and context`() {
         val steps = RecordingSteps(failAt = "parity")
         val lifecycle = GuildRuntimeLifecycle(steps) { _, _ -> }
 
@@ -136,12 +137,21 @@ class GuildRuntimeLifecycleTest {
     }
 
     @Test
+    fun `configuration failure never opens storage`() {
+        val steps = RecordingSteps(failAt = "config")
+
+        assertThrows<IllegalStateException> { GuildRuntimeLifecycle(steps) { _, _ -> }.start() }
+
+        assertEquals(listOf("parity", "config"), steps.events)
+    }
+
+    @Test
     fun `storage open failure leaves nothing to close`() {
         val steps = RecordingSteps(failAt = "openStorage")
 
         assertThrows<IllegalStateException> { GuildRuntimeLifecycle(steps) { _, _ -> }.start() }
 
-        assertEquals(listOf("parity", "openStorage"), steps.events)
+        assertEquals(listOf("parity", "config", "openStorage"), steps.events)
     }
 
     @Test
@@ -152,7 +162,7 @@ class GuildRuntimeLifecycleTest {
         assertThrows<IllegalStateException> { lifecycle.start() }
         lifecycle.stop()
 
-        assertEquals(listOf("parity", "openStorage", "migrate", "closeStorage"), steps.events)
+        assertEquals(listOf("parity", "config", "openStorage", "migrate", "closeStorage"), steps.events)
         assertEquals(0, steps.activations)
     }
 

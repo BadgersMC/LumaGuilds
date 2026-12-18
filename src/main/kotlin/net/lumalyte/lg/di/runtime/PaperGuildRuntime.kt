@@ -39,6 +39,13 @@ internal class PaperGuildRuntime(
 
     override fun verifyCommandParity() = commands.verify(claimsEnabled)
 
+    override fun prepareConfiguration() {
+        plugin.initConfig()
+        check(plugin.config.getBoolean("claims_enabled", true) == claimsEnabled) {
+            "Claims mode changed while initializing configuration; refusing to open guild storage"
+        }
+    }
+
     override fun openStorage(): Storage<Database> = plugin.createStorage(claimsEnabled)
 
     override fun migrate(storage: Storage<Database>) = plugin.initDatabase(storage, claimsEnabled)

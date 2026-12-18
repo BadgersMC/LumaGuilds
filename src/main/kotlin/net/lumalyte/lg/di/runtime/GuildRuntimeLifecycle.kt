@@ -8,8 +8,10 @@ package net.lumalyte.lg.di.runtime
  * lifecycle so they always run last, in that order.
  */
 internal interface GuildRuntimeSteps<S : Any, C : Any> {
-    /** Static gate; fails before any storage or context exists when command parity is unproven. */
+    /** Static gate; fails before configuration writes, storage or context when parity is unproven. */
     fun verifyCommandParity()
+    /** Saves defaults and migrates configuration only after the parity gate. */
+    fun prepareConfiguration()
     fun openStorage(): S
     fun migrate(storage: S)
     fun closeStorage(storage: S)
@@ -27,7 +29,7 @@ internal interface GuildRuntimeSteps<S : Any, C : Any> {
 /**
  * The single Nexus runtime owner for LumaGuilds (REQ-NEXUS-CUTOVER-2/3).
  *
- * Startup order: command-parity gate, storage, migrations, one Nexus context, external services,
+ * Startup order: command-parity gate, configuration, storage, migrations, one Nexus context, external services,
  * optional integrations, listeners, commands, then schedules. Any failure releases exactly the
  * resources acquired so far and rethrows; [stop] is idempotent and safe after a failed start.
  */
@@ -47,6 +49,7 @@ internal class GuildRuntimeLifecycle<S : Any, C : Any>(
         started = true
         try {
             steps.verifyCommandParity()
+            steps.prepareConfiguration()
             val storage = steps.openStorage()
             shutdown.register(ShutdownStage.STORAGE, "storage") { steps.closeStorage(storage) }
             steps.migrate(storage)

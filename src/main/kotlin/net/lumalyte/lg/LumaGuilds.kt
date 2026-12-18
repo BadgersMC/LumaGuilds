@@ -43,9 +43,9 @@ class LumaGuilds : JavaPlugin() {
     private var runtime: GuildRuntimeLifecycle<Storage<Database>, ActiveGuildRuntime>? = null
 
     /**
-     * Config and claims mode first; then the single runtime gates command parity, opens storage,
-     * migrates, activates Nexus and registers services, integrations, listeners, commands and
-     * schedules. A failure has already released everything acquired when it propagates.
+     * Read claims mode without writing configuration, then gate command parity before config
+     * initialization, storage, migrations and runtime registration. The lifecycle releases any
+     * acquired resources before a startup failure propagates.
      */
     override fun onEnable() {
         enabledAtMillis = System.currentTimeMillis()
@@ -53,8 +53,8 @@ class LumaGuilds : JavaPlugin() {
         // Initialize PluginKeys with plugin instance (must be first)
         net.lumalyte.lg.common.PluginKeys.initialize(this)
 
-        initConfig()
-
+        // Bukkit reloads the config read-only. Save defaults and migrate only after parity is proven.
+        reloadConfig()
         // Claims mode is fixed before storage so migrations and the graph agree.
         val claimsEnabled = config.getBoolean("claims_enabled", true)
 
