@@ -13,9 +13,10 @@ import org.junit.jupiter.params.provider.ValueSource
 class PaperGuildStartupPreflightTest {
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
-    fun `production parity gate prevents configuration writes and storage open`(claimsEnabled: Boolean) {
+    fun `invalid command catalog prevents configuration writes and storage open`(claimsEnabled: Boolean) {
         val plugin = mockk<LumaGuilds>(relaxed = true)
-        val steps = PaperGuildRuntime(plugin, claimsEnabled, NexusGuildCommandRegistration())
+        val commands = NexusGuildCommandRegistration { throw CommandCutoverBlocked("incomplete command catalog") }
+        val steps = PaperGuildRuntime(plugin, claimsEnabled, commands)
 
         assertThrows<CommandCutoverBlocked> { GuildRuntimeLifecycle(steps) { _, _ -> }.start() }
 

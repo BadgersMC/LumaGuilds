@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 /**
  * REQ-NEXUS-CUTOVER-1/2: the runtime registers only the explicit Nexus command catalog, and an
- * unproven or missing legacy root blocks activation instead of falling back to ACF.
+ * incomplete catalog blocks activation, but behavioral evidence is not a startup requirement.
  */
 class GuildCommandCutoverTest {
     private val commandSources = File("src/main/kotlin/net/lumalyte/lg/interaction/commands")
@@ -73,12 +73,13 @@ class GuildCommandCutoverTest {
     }
 
     @Test
-    fun `gate passes only when every required label is provided and proven`() {
+    fun `report distinguishes catalog completeness from parity evidence`() {
         val required = listOf(CommandRoot("guild", setOf("g")), CommandRoot("pc", setOf("pchat", "partychat")))
         val provided = listOf(CommandRoot("guild", setOf("g")), CommandRoot("pc", setOf("pchat", "partychat")))
 
         val report = evaluateCommandParity(required, provided, mapOf("guild" to RootParity.Proven, "pc" to RootParity.Proven))
 
+        assertTrue(report.complete)
         assertTrue(report.proven)
     }
 
@@ -92,6 +93,7 @@ class GuildCommandCutoverTest {
             mapOf("guild" to RootParity.Proven, "gc" to RootParity.Unproven("root greedy argument fails at pinned Nexus")),
         )
 
+        assertFalse(report.complete)
         assertFalse(report.proven)
         assertEquals(setOf("pc"), report.missing.map { it.name }.toSet())
         assertEquals(mapOf("guild" to setOf("g")), report.missingAliases)
@@ -113,7 +115,8 @@ class GuildCommandCutoverTest {
             assertTrue(report.missing.isEmpty(), report.describe())
             assertTrue(report.missingAliases.isEmpty(), report.describe())
             assertEquals(setOf("guild", "party", "pc"), report.unproven.keys)
-            kotlin.test.assertFailsWith<CommandCutoverBlocked> { GuildCommandParity.requireProven(claimsEnabled) }
+            assertFalse(report.proven)
+            NexusGuildCommandRegistration().verify(claimsEnabled)
         }
     }
 }

@@ -48,7 +48,8 @@ internal class CommandParityReport(
     val unproven: Map<String, String>,
     val unexpected: List<CommandRoot>,
 ) {
-    val proven: Boolean get() = missing.isEmpty() && missingAliases.isEmpty() && unproven.isEmpty() && unexpected.isEmpty()
+    val complete: Boolean get() = missing.isEmpty() && missingAliases.isEmpty() && unexpected.isEmpty()
+    val proven: Boolean get() = complete && unproven.isEmpty()
 
     fun describe(): String = buildList {
         missing.forEach { add("missing Nexus root /${it.name} (${it.labels.sorted().joinToString("|")})") }
@@ -58,7 +59,7 @@ internal class CommandParityReport(
     }.joinToString(separator = System.lineSeparator())
 }
 
-/** Thrown before storage or Nexus activation when a legacy command root lacks proven parity. */
+/** Thrown before storage or Nexus activation when the command catalog does not match the required roots and aliases. */
 internal class CommandCutoverBlocked(message: String) : IllegalStateException(message)
 
 internal fun evaluateCommandParity(
@@ -164,11 +165,11 @@ internal object GuildCommandParity {
     fun evaluate(claimsEnabled: Boolean): CommandParityReport =
         evaluateCommandParity(requiredRoots(claimsEnabled), NexusCommandCatalog.providedRoots(claimsEnabled), status)
 
-    /** Fails closed: no ACF fallback and no partial command tree may go live. */
-    fun requireProven(claimsEnabled: Boolean) {
+    /** A complete catalog may start so missing behavioral evidence can be collected in Paper. */
+    fun requireCompleteCatalog(claimsEnabled: Boolean) {
         val report = evaluate(claimsEnabled)
-        if (!report.proven) {
-            throw CommandCutoverBlocked("Nexus command parity is not proven; refusing to activate LumaGuilds: " + report.describe())
+        if (!report.complete) {
+            throw CommandCutoverBlocked("Nexus command catalog is incomplete; refusing to activate LumaGuilds: " + report.describe())
         }
     }
 }

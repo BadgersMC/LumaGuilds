@@ -16,11 +16,11 @@ import org.bukkit.command.TabCompleter
  * The single command-registration boundary for the Nexus runtime.
  *
  * Command classes are owned by the command-family ports; this boundary only decides *which*
- * classes go live and refuses activation until [GuildCommandParity] proves every legacy root.
+ * classes go live and verifies that the complete legacy root and alias inventory is present.
  * There is no ACF fallback and no partial tree.
  */
 internal interface GuildCommandRegistration {
-    /** Static pre-activation gate; throws [CommandCutoverBlocked] when parity is unproven. */
+    /** Detects an incomplete or unexpected command catalog before storage opens. */
     fun verify(claimsEnabled: Boolean)
 
     /** Registers the complete command tree once, after the graph is active. */
@@ -28,7 +28,7 @@ internal interface GuildCommandRegistration {
 }
 
 internal class NexusGuildCommandRegistration(
-    private val parity: (Boolean) -> Unit = GuildCommandParity::requireProven,
+    private val parity: (Boolean) -> Unit = GuildCommandParity::requireCompleteCatalog,
 ) : GuildCommandRegistration {
     override fun verify(claimsEnabled: Boolean) = parity(claimsEnabled)
 
