@@ -52,6 +52,7 @@ internal class MemberOwnerRecoverySQL(private val storage: Storage<Database>) {
                 val current = readState(connection, preview.guildId, preview.member.playerId, locking = true)
                 if (current.preview != preview) reject(OwnerRecoveryRejection.STALE_PREVIEW)
                 replaceRank(connection, current)
+                GuildWebhookRouteRepositorySQL.clear(connection, preview.guildId)
             }
         }
         OwnerRecoveryResult.Recovered(preview)

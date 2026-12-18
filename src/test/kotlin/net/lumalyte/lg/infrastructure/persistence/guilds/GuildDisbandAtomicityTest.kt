@@ -40,6 +40,8 @@ class GuildDisbandAtomicityTest : RewardSqlTestFixture() {
         assertTrue(ranks.add(rank))
         val member = Member(creator, guild.id, rank.id, Instant.now())
         assertTrue(members.add(member))
+        storage.connection.executeUpdate("INSERT INTO guild_discord_webhook_routes VALUES (?, ?, ?, ?)",
+            guild.id.toString(), "ACTIVITY", creator.toString(), "fixture-only")
         assertTrue(history.getByPlayer(creator).single().isOpen)
         val ordered = listOf(guild.id, other.id).sortedBy { it.toString() }
         val relation = Relation(UUID.randomUUID(), ordered[0], ordered[1], RelationType.ALLY, createdAt = Instant.now())
@@ -71,7 +73,7 @@ class GuildDisbandAtomicityTest : RewardSqlTestFixture() {
                 homeAccess = net.lumalyte.lg.infrastructure.services.LegacyHomeAccessTestAdapter)
             assertEquals(!fail, service.disbandGuild(guild.id, UUID(0, 0)))
             val expected = if (fail) 1 else 0
-            for (table in listOf("members", "ranks")) {
+            for (table in listOf("members", "ranks", "guild_discord_webhook_routes")) {
                 assertEquals(expected, storage.connection.getFirstRow("SELECT COUNT(*) AS n FROM $table WHERE guild_id = ?", guild.id.toString())!!.getInt("n"))
             }
             assertEquals(expected, storage.connection.getFirstRow("SELECT COUNT(*) AS n FROM relations")!!.getInt("n"))

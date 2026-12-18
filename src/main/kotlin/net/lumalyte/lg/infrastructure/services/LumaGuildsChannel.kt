@@ -11,6 +11,7 @@ import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.RelationService
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.entities.RelationType
+import net.lumalyte.lg.domain.values.ChatChannelIds
 import org.bukkit.Bukkit
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.entity.Player
@@ -33,6 +34,7 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
 
     private val memberService: MemberService by inject()
     private val guildService: GuildService by inject()
+    private val penaltyService: net.lumalyte.lg.application.services.PenaltyService by inject()
     private val relationService: RelationService by inject()
     private val chatSettingsRepository: ChatSettingsRepository by inject()
     private val rankSettings: net.lumalyte.lg.application.services.GuildChatRankSettingsService by inject()
@@ -45,15 +47,7 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
 
     override fun onLoad(id: String, config: ConfigurationSection) {
         super.onLoad(id, config)
-        channelType = when {
-            config.getString("channel-type", "GUILD").equals("ALLY", ignoreCase = true) ->
-                LumaGuildsChannelType.ALLY
-            config.getString("channel-type", "GUILD").equals("OFFICER", ignoreCase = true) ->
-                LumaGuildsChannelType.MODCHAT
-            config.getString("channel-type", "GUILD").equals("MODCHAT", ignoreCase = true) ->
-                LumaGuildsChannelType.MODCHAT
-            else -> LumaGuildsChannelType.GUILD
-        }
+        channelType = resolveType(id, config.getString("channel-type", "GUILD"))
 
         if (channelType == LumaGuildsChannelType.GUILD) {
             val rankFormat = config.getString("guild-rank-format")
@@ -77,6 +71,10 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
                     if (guilds.any { g -> hasModPerms(player.uniqueId, g.id) })
                         ids.add(player.uniqueId)
                 }
+                LumaGuildsChannelType.ADMINCHAT -> {
+                    if (guilds.any { hasGuildAdminChat(player.uniqueId, it.id) }) ids.add(player.uniqueId)
+                }
+                LumaGuildsChannelType.DENIED -> Unit
                 LumaGuildsChannelType.ALLY -> ids.add(player.uniqueId)
                 LumaGuildsChannelType.GUILD -> ids.add(player.uniqueId)
             }
@@ -84,7 +82,45 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
         return ids.toList()
     }
 
+    override fun requiresPrivateLocalOnly(): Boolean =
+        channelType == LumaGuildsChannelType.ADMINCHAT || channelType == LumaGuildsChannelType.DENIED
+
+    override fun observesAcceptedPrivateChat(): Boolean =
+        webhookStream() != null && currentWebhookIngress() != null
+
+    override fun captureRenderedPrivateChatAdmission(message: AcceptedPrivateChat): java.util.function.Supplier<java.util.function.Consumer<String>?>? {
+        val stream = webhookStream() ?: return null
+        val ingress = currentWebhookIngress() ?: return null
+        val source = guildService.getPlayerGuilds(message.senderId()).singleOrNull()?.id ?: return null
+        val audience = if (stream == GuildWebhookStream.ALLY_CHAT) {
+            relationService.getGuildRelationsByType(source, RelationType.ALLY)
+                .filter { it.isActive() }
+                .mapTo(mutableSetOf(source)) { it.getOtherGuild(source) }
+        } else setOf(source)
+        return ingress.admission(message.messageId(), message.senderId(), stream, source, audience)
+    }
+
+    private fun currentWebhookIngress(): GuildWebhookIngress? =
+        org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<GuildWebhookRuntimeSlot>()?.ingress()
+
+    private fun webhookStream(): GuildWebhookStream? =
+        when {
+            id == ChatChannelIds.GUILD && channelType == LumaGuildsChannelType.GUILD -> GuildWebhookStream.GUILD_CHAT
+            id == ChatChannelIds.MODCHAT && channelType == LumaGuildsChannelType.MODCHAT -> GuildWebhookStream.MODERATOR_CHAT
+            id == ChatChannelIds.ADMINCHAT && channelType == LumaGuildsChannelType.ADMINCHAT -> GuildWebhookStream.ADMIN_CHAT
+            id == ChatChannelIds.ALLY && channelType == LumaGuildsChannelType.ALLY -> GuildWebhookStream.ALLY_CHAT
+            else -> null
+        }
+
     override fun send(options: ChannelMessageOptions) {
+        if (channelType == LumaGuildsChannelType.DENIED) return
+        if (channelType == LumaGuildsChannelType.ADMINCHAT) {
+            val sender = options.sender()?.asPlayer() ?: return
+            val source = guildService.getPlayerGuilds(sender.uniqueId).singleOrNull() ?: return
+            if (options.messageId() != null || options.wrapper() != null || options.isJson() ||
+                !hasGuildAdminChat(sender.uniqueId, source.id) || penaltyService.isGuildMuted(source.id)
+            ) return
+        }
         super.send(prepareOptions(options))
     }
 
@@ -106,10 +142,21 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
     override fun getMemberCount(): Int = getMembers().size
 
     override fun canJoinByCommand(player: RosePlayer): Boolean =
-        super.canJoinByCommand(player) && hasTeam(player)
+        if (channelType == LumaGuildsChannelType.ADMINCHAT || channelType == LumaGuildsChannelType.DENIED)
+            canUseChannel(player) && super.canJoinByCommand(player)
+        else super.canJoinByCommand(player) && canUseChannel(player)
 
     override fun onLogin(player: RosePlayer): Boolean =
-        super.onLogin(player) && hasTeam(player)
+        if (channelType == LumaGuildsChannelType.ADMINCHAT || channelType == LumaGuildsChannelType.DENIED)
+            canUseChannel(player) && super.onLogin(player)
+        else super.onLogin(player) && canUseChannel(player)
+
+    override fun getMemberRecipients(sender: RosePlayer, world: org.bukkit.World?): List<Player> =
+        if (channelType == LumaGuildsChannelType.ADMINCHAT) {
+            getIntendedRecipients(sender, false).filter { world == null || it.world == world }
+        } else {
+            super.getMemberRecipients(sender, world)
+        }
 
     override fun getIntendedRecipients(sender: RosePlayer, includeSpies: Boolean): Set<Player> {
         val senderPlayer = sender.asPlayer() ?: return emptySet()
@@ -120,6 +167,18 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
         val recipients = mutableSetOf<Player>()
 
         when (channelType) {
+            LumaGuildsChannelType.DENIED -> Unit
+            LumaGuildsChannelType.ADMINCHAT -> {
+                val guild = senderGuilds.singleOrNull() ?: return emptySet()
+                if (!hasGuildAdminChat(senderId, guild.id)) return emptySet()
+                memberService.getGuildMembers(guild.id).forEach { member ->
+                    val player = Bukkit.getPlayer(member.playerId)
+                    if (player != null && player.isOnline && hasGuildAdminChat(member.playerId, guild.id)) {
+                        recipients.add(player)
+                    }
+                }
+            }
+
             LumaGuildsChannelType.GUILD -> {
                 senderGuilds.forEach { guild ->
                     memberService.getGuildMembers(guild.id).forEach { member ->
@@ -196,11 +255,16 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
         val visibilityAllowed = when (channelType) {
             LumaGuildsChannelType.GUILD -> settings.guildChatVisible
             LumaGuildsChannelType.ALLY -> settings.allyChatVisible
-            LumaGuildsChannelType.MODCHAT -> true
+            LumaGuildsChannelType.MODCHAT, LumaGuildsChannelType.ADMINCHAT -> true
+            LumaGuildsChannelType.DENIED -> false
         }
         if (!visibilityAllowed) return false
 
         return when (channelType) {
+            LumaGuildsChannelType.DENIED -> false
+            LumaGuildsChannelType.ADMINCHAT -> senderGuildIds.singleOrNull()?.let { guild ->
+                guild in receiverGuildIds && hasGuildAdminChat(senderId, guild) && hasGuildAdminChat(receiverId, guild)
+            } ?: false
             LumaGuildsChannelType.GUILD ->
                 senderGuildIds.intersect(receiverGuildIds).isNotEmpty()
 
@@ -221,8 +285,32 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
         memberService.hasPermission(playerId, guildId, RankPermission.MANAGE_MEMBERS) ||
             memberService.hasPermission(playerId, guildId, RankPermission.MODERATE_CHAT)
 
-    private fun hasTeam(player: RosePlayer): Boolean {
-        val p = player.asPlayer() ?: return false
-        return guildService.getPlayerGuilds(p.uniqueId).isNotEmpty()
+    private fun hasGuildAdminChat(player: UUID, guild: UUID): Boolean {
+        val rank = memberService.getPlayerRankId(player, guild)?.let(rankService::getRank) ?: return false
+        return rank.guildId == guild && (rank.priority == 0 || RankPermission.GUILD_ADMIN_CHAT in rank.permissions)
+    }
+
+    private fun canUseChannel(player: RosePlayer): Boolean {
+        if (channelType == LumaGuildsChannelType.DENIED) return false
+        val id = player.asPlayer()?.uniqueId ?: return false
+        val guilds = guildService.getPlayerGuilds(id)
+        return if (channelType == LumaGuildsChannelType.ADMINCHAT) {
+            guilds.singleOrNull()?.let { hasGuildAdminChat(id, it.id) } == true
+        } else guilds.isNotEmpty()
+    }
+
+    internal companion object {
+        fun resolveType(id: String, raw: String?): LumaGuildsChannelType {
+            val type = raw?.uppercase(java.util.Locale.ROOT)
+            if (id == ChatChannelIds.ADMINCHAT || type == "ADMINCHAT") {
+                return if (id == ChatChannelIds.ADMINCHAT && type == "ADMINCHAT") LumaGuildsChannelType.ADMINCHAT
+                else LumaGuildsChannelType.DENIED
+            }
+            return when (type) {
+                "ALLY" -> LumaGuildsChannelType.ALLY
+                "OFFICER", "MODCHAT" -> LumaGuildsChannelType.MODCHAT
+                else -> LumaGuildsChannelType.GUILD
+            }
+        }
     }
 }

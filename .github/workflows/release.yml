@@ -18,7 +18,7 @@ jobs:
     permissions:
       contents: write
     env:
-      ROSECHAT_UPSTREAM_REF: 179483128fa2020f3ad8b0e4192ada3d0a251c49
+      ROSECHAT_PAIRED_REF: 40821d8c3d589ae5dde194c3e376ba3976ffbfa1
       COMBATLOGX_API_REF: 4812e85af1264ebb27da481b9d9cbf8de0956e53
       ENTHUSIASTAFF_API_REF: 8539bb8c77d7ecaf083546dda7ca8ccbfa8064e6 # Staff PR #408 lifecycle API
 
@@ -62,7 +62,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: libs/RoseChat-RC-2.jar
-          key: rosechat-jar-official-${{ env.ROSECHAT_UPSTREAM_REF }}
+          key: rosechat-jar-paired-${{ env.ROSECHAT_PAIRED_REF }}
 
       - name: Cache CombatLogX API jar
         id: combatlogx-cache
@@ -91,14 +91,14 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      - name: Build official RoseChat 26.2 dependency
+      - name: Build pinned RoseChat companion
         if: steps.rosechat-cache.outputs.cache-hit != 'true'
         run: |
-          git clone https://github.com/Rosewood-Development/RoseChat.git "$RUNNER_TEMP/rosechat"
+          git clone https://github.com/FainNeito/Enthusia-RoseChat.git "$RUNNER_TEMP/rosechat"
           cd "$RUNNER_TEMP/rosechat"
-          git checkout "$ROSECHAT_UPSTREAM_REF"
+          git checkout "$ROSECHAT_PAIRED_REF"
           chmod +x gradlew
-          ./gradlew -I "$GITHUB_WORKSPACE/ci/rosechat/simpleclans.init.gradle" shadowJar --no-daemon
+          JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" ./gradlew -I "$GITHUB_WORKSPACE/ci/rosechat/simpleclans.init.gradle" shadowJar --no-daemon
           ROSE_JAR=$(find build/libs -maxdepth 1 -name 'RoseChat-*.jar'             ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -1)
           test -n "$ROSE_JAR"
           mkdir -p "$GITHUB_WORKSPACE/libs"

@@ -618,6 +618,7 @@ fun socialModule() = module {
         net.lumalyte.lg.infrastructure.persistence.guilds.GuildChatRankSettingsRepositorySQL(get())
     }
     single { net.lumalyte.lg.application.services.GuildChatRankSettingsService(get(), get()) }
+    single { net.lumalyte.lg.infrastructure.services.GuildWebhookRuntimeSlot() }
     single<net.lumalyte.lg.application.persistence.GuildChatReconnectSettingsRepository> {
         net.lumalyte.lg.infrastructure.persistence.guilds.GuildChatReconnectSettingsRepositorySQL(get())
     }

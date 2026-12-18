@@ -6477,6 +6477,7 @@ menu:
       send_announcements: '<gray>Send guild-wide announcements'
       send_pings: '<gray>Send notification pings'
       moderate_chat: '<gray>Moderate guild chat channels'
+      guild_admin_chat: '<gray>Send and receive private guild admin chat'
       access_admin_commands: '<gray>Use administrative commands'
       bypass_restrictions: '<gray>Bypass certain guild restrictions'
       view_audit_logs: '<gray>View guild activity logs'
@@ -6732,6 +6733,9 @@ war_banner:
     world_unavailable: '<red>The war banner world is unavailable.'
     unsafe: '<red>The war banner teleport location is unsafe.'
 permission:
+  guild:
+    admin:
+      chat: Use Guild Admin Chat
   accept:
     alliances: Accept Alliances
     party:
@@ -8198,3 +8202,9 @@ hall:
     preview: "<aqua>Hall preview for <seconds>s, only you can see it. <gray>Pose: <pose>."
     preview_still: "<aqua>Hall preview for <seconds>s, only you can see it. <gray>Pose: <pose> (shown standing; this server can't animate it)."
     armor_none: "<red>You aren't wearing any armor the statue can copy."
+
+guild_webhook:
+  admin_chat:
+    unavailable: '<gray>Guild admin chat is unavailable for your guild rank or channel.'
+    on: '<gold>Guild Admin Chat <dark_gray>› <gray>Enabled. Run /guild adminchat to return.'
+    off: '<gold>Guild Admin Chat <dark_gray>› <gray>Disabled.'

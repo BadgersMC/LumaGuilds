@@ -120,6 +120,34 @@ internal class MemberOwnerRecoveryMariaDbTest {
         f.assertProgressUnchanged()
     }
 
+    @Test
+    @DisplayName("Owner recovery clears stale endpoint in the same MariaDB transaction")
+    fun recoveryClearsWebhook() = fixture { f ->
+        val db = f.storage.connection
+        db.executeUpdate(
+            "INSERT INTO guild_discord_webhook_routes VALUES (?, ?, ?, ?)",
+            f.guild.toString(), "ADMIN_CHAT", f.other.playerId.toString(), "fixture-only",
+        )
+        fun routes() = db.getFirstRow(
+            "SELECT COUNT(*) AS n FROM guild_discord_webhook_routes WHERE guild_id = ?", f.guild.toString(),
+        )!!.getInt("n")
+        val preview = f.preview()
+        db.executeUpdate(
+            "CREATE TRIGGER reject_route_delete BEFORE DELETE ON guild_discord_webhook_routes FOR EACH ROW " +
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test fault'",
+        )
+        try {
+            assertRejected(f.repo.recoverOwnership(preview), OwnerRecoveryRejection.STORAGE_FAILURE)
+            assertEquals(0, f.ownerCount())
+            assertEquals(1, routes())
+        } finally {
+            db.executeUpdate("DROP TRIGGER reject_route_delete")
+        }
+        assertIs<OwnerRecoveryResult.Recovered>(f.repo.recoverOwnership(preview))
+        assertEquals(1, f.ownerCount())
+        assertEquals(0, routes())
+    }
+
     private fun fixture(block: (OwnerRecoveryFixture) -> Unit) {
         val port = System.getenv("GUILD_OWNERSHIP_TEST_MARIA_PORT")?.toIntOrNull()
         assumeTrue(port != null, "Disposable loopback MariaDB not configured")
