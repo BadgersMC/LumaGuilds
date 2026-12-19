@@ -47,6 +47,10 @@ interface MemberService {
      */
     fun changeMemberRank(playerId: UUID, guildId: UUID, newRankId: UUID, actorId: UUID): Boolean
 
+    /** Administrative fallback when deleting a rank, not a member promotion/demotion. */
+    fun reassignMemberBeforeRankDeletion(playerId: UUID, guildId: UUID, newRankId: UUID, actorId: UUID): Boolean =
+        changeMemberRank(playerId, guildId, newRankId, actorId)
+
     /**
      * Gets a member by player ID and guild ID.
      *

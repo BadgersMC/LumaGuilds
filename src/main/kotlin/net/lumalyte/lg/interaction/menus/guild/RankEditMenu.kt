@@ -436,7 +436,7 @@ class RankEditMenu(private val menuNavigator: MenuNavigator, private val player:
                 }
 
                 for (member in membersWithRank) {
-                    memberService.changeMemberRank(member.playerId, guild.id, targetRank.id, player.uniqueId)
+                    memberService.reassignMemberBeforeRankDeletion(member.playerId, guild.id, targetRank.id, player.uniqueId)
                 }
                 player.sendMessage(
                     lang.msg(

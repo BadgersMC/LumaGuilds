@@ -148,6 +148,24 @@ internal class MemberOwnerRecoveryMariaDbTest {
         assertEquals(0, routes())
     }
 
+    @Test
+    @DisplayName("Committed rank comparison respects native DATETIME column precision")
+    fun rankMovementPreservesNativeMembershipPrecision() = fixture { f ->
+        // This fixture defaults to DATETIME(6); production schemas may use DATETIME(0).
+        assertFalse(f.repo.changeNonOwnerRank(f.target.copy(joinedAt = f.joinedAt.plusNanos(1000)), 1, f.thirdRank, 2))
+        assertTrue(f.repo.changeNonOwnerRank(f.target, 1, f.thirdRank, 2))
+        assertEquals(f.thirdRank, f.storedRank(f.target))
+
+        f.storage.connection.executeUpdate("ALTER TABLE members MODIFY joined_at DATETIME NOT NULL")
+        val nativeSeconds = MemberRepositorySQLite(f.storage)
+        val newlyJoined = f.target.copy(playerId = java.util.UUID.randomUUID())
+        assertTrue(nativeSeconds.add(newlyJoined))
+        val joinedBefore = f.storedJoinedAt(newlyJoined)
+        assertTrue(nativeSeconds.changeNonOwnerRank(newlyJoined, 1, f.thirdRank, 2))
+        assertEquals(f.thirdRank, f.storedRank(newlyJoined))
+        assertEquals(joinedBefore, f.storedJoinedAt(newlyJoined))
+    }
+
     private fun fixture(block: (OwnerRecoveryFixture) -> Unit) {
         val port = System.getenv("GUILD_OWNERSHIP_TEST_MARIA_PORT")?.toIntOrNull()
         assumeTrue(port != null, "Disposable loopback MariaDB not configured")

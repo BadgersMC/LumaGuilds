@@ -144,6 +144,37 @@ internal class MemberOwnershipTransferTest {
         }
     }
 
+    @Test fun committedRankMovementRequiresMatchingMembershipAndBothStoredPriorities() = fixture { f ->
+        assertFalse(f.repo.changeNonOwnerRank(f.owner, 0, f.lowerRank, 1))
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.ownerRank, 0))
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.lowerRank, 1))
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, UUID.randomUUID(), 2))
+        assertFalse(f.repo.changeNonOwnerRank(f.next.copy(joinedAt = Instant.EPOCH.plusSeconds(1)), 1, f.thirdRank, 2))
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 3))
+        assertTrue(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 2))
+        f.assertRanks(f.ownerRank, f.thirdRank)
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 2))
+        assertEquals(f.next.joinedAt, f.repo.getByPlayerAndGuild(f.next.playerId, f.guild)?.joinedAt)
+        assertTrue(f.repo.changeNonOwnerRank(f.next.copy(rankId = f.thirdRank), 2, f.lowerRank, 1))
+        f.assertRanks(f.ownerRank, f.lowerRank)
+    }
+
+    @Test fun concurrentRankDefinitionEditCannotTurnAConfirmedPromotionIntoAnotherMovement() = fixture { f ->
+        f.storage.connection.executeUpdate(
+            "UPDATE ranks SET priority = 3 WHERE id = ?", f.lowerRank.toString(),
+        )
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 2))
+        f.assertRanks(f.ownerRank, f.lowerRank)
+    }
+
+    @Test fun rejectedRankWriteLeavesStoredAndCachedMembershipUnchanged() = fixture { f ->
+        f.storage.connection.executeUpdate(
+            "CREATE TRIGGER reject_rank_change BEFORE UPDATE ON members BEGIN SELECT RAISE(ABORT, 'fixture fault'); END",
+        )
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 2))
+        f.assertRanks(f.ownerRank, f.lowerRank)
+    }
+
     private class Fixture(val storage: VirtualThreadSQLiteStorage) {
         val guild = UUID.randomUUID()
         val ownerRank = UUID.randomUUID()

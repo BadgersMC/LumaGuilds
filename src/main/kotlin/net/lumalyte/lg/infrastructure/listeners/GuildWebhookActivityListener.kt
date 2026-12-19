@@ -28,6 +28,17 @@ internal class GuildWebhookActivityListener(
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
+    fun rankChanged(event: GuildMemberRankActivityEvent) {
+        // A Bedrock callback can arrive asynchronously; do not query Bukkit player state from it.
+        val name = if (event.isAsynchronous) "A player" else cachedPlayerName(event.playerId) ?: "A player"
+        val direction = when (event.direction) {
+            GuildMemberRankActivityEvent.Direction.PROMOTED -> "promoted"
+            GuildMemberRankActivityEvent.Direction.DEMOTED -> "demoted"
+        }
+        send(event.guildId, "$name was $direction in the guild.")
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
     fun level(event: GuildLevelUpEvent) {
         send(event.guildId, "The guild reached level " + event.newLevel + ".")
     }

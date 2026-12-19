@@ -55,6 +55,16 @@ internal class OwnerRecoveryFixture(val storage: Storage<Database>) {
         storage.connection.executeUpdate(
             "CREATE TABLE ranks (id VARCHAR(36) PRIMARY KEY, guild_id VARCHAR(36), name TEXT, priority INT)",
         )
+        if (storage.dialect == SqlDialect.MARIADB) {
+            // The native migration owns this table; the hand-built test schema has to supply it.
+            storage.connection.executeUpdate(
+                """CREATE TABLE IF NOT EXISTS membership_history (
+                    id VARCHAR(36) PRIMARY KEY, player_id VARCHAR(36) NOT NULL, guild_id VARCHAR(36) NOT NULL,
+                    joined_at VARCHAR(64) NOT NULL, departed_at VARCHAR(64), departure_reason VARCHAR(64),
+                    recruit_xp_awarded_at VARCHAR(64)
+                )""".trimIndent(),
+            )
+        }
         val dateType = if (storage.dialect == SqlDialect.MARIADB) "DATETIME(6)" else "TEXT"
         storage.connection.executeUpdate(
             "CREATE TABLE members (player_id VARCHAR(36), guild_id VARCHAR(36), rank_id VARCHAR(36), " +
