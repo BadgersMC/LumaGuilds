@@ -14,6 +14,13 @@
 # mariadb: Production-grade MySQL/MariaDB database (recommended for production)
 database_type: sqlite
 
+# Discord delivery stays off unless enabled here or by the operator environment.
+# Local mode requires SQLite, an owner-only key on POSIX, and the EnthusiaStaff private classifier.
+# Back up webhook-credentials/key securely; existing routes cannot be opened with a different key.
+# Guild owners still have to opt in separately for each destination. Applies on server startup.
+discord-webhooks:
+  enabled: false
+
 # Recruitment board and private in-game applications.
 recruitment:
   maximum_applications: 3

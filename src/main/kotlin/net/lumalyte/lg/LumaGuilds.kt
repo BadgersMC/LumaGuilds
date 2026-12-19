@@ -1,5 +1,8 @@
 package net.lumalyte.lg
 
+import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
+import net.lumalyte.lg.infrastructure.services.LocalGuildWebhookKey
+import net.lumalyte.lg.infrastructure.services.GuildWebhookStartupSettings
 import net.lumalyte.lg.config.GuildEmojiCatalog
 import co.aikar.commands.PaperCommandManager
 import co.aikar.idb.Database
@@ -268,18 +271,19 @@ class LumaGuilds : JavaPlugin() {
         registerNonClaimCommands()
         val webhookSlot = get().get<GuildWebhookRuntimeSlot>()
         guildWebhookRuntimeSlot = webhookSlot
-        val webhookSetup = System.getenv("LUMAGUILDS_WEBHOOK_SETUP_PREVIEW") == "true"
-        val webhookDelivery = System.getenv("LUMAGUILDS_WEBHOOK_DELIVERY_ENABLED") == "true"
-        if (webhookSetup || webhookDelivery) {
+        val webhooks = GuildWebhookStartupSettings.resolve(
+            System::getenv, config.getBoolean("discord-webhooks.enabled", false),
+        ) { localGuildWebhookKey(storage) }
+        if (webhooks.setup || webhooks.delivery) {
             val cipher = net.lumalyte.lg.infrastructure.services.GuildWebhookCredentialCipher
-                .fromBase64(System.getenv("LUMAGUILDS_WEBHOOK_KEY"))
+                .fromBase64(webhooks.key)
             if (cipher == null) {
                 logger.warning("Guild webhook setup preview disabled: missing or invalid external key.")
             } else {
                 val platforms = get().get<net.lumalyte.lg.application.services.PlatformDetectionService>()
                 val management = net.lumalyte.lg.infrastructure.services.GuildWebhookManagement(
                     this, storage, cipher, platforms::isBedrockPlayer,
-                    deliveryActive = { webhookDelivery && webhookSlot.ingress()?.isAvailable() == true },
+                    deliveryActive = { webhooks.delivery && webhookSlot.ingress()?.isAvailable() == true },
                     activityRouteChanged = { guild -> webhookSlot.ingress()?.activityRouteChanged(guild) },
                 )
                 webhookManagement = management
@@ -298,7 +302,7 @@ class LumaGuilds : JavaPlugin() {
         }
 
         registerNonClaimEvents(claimsEnabled)
-        if (webhookDelivery) scheduleGuildWebhookDelivery(storage, webhookSlot)
+        if (webhooks.delivery) scheduleGuildWebhookDelivery(storage, webhookSlot, webhooks)
 
         // Repair Guild.level drift from XP (one-shot at startup; cheap if already in sync).
         try {
@@ -1644,13 +1648,36 @@ class LumaGuilds : JavaPlugin() {
         return get().get()
     }
 
+    private fun localGuildWebhookKey(storage: Storage<Database>): String? {
+        if (storage.dialect != SqlDialect.SQLITE) {
+            logger.warning("Guild webhook local key mode requires the single-server SQLite backend.")
+            return null
+        }
+        return try {
+            LocalGuildWebhookKey.loadOrCreate(dataFolder.toPath()) {
+                storage.connection.connection.use { connection ->
+                    connection.prepareStatement("SELECT 1 FROM guild_discord_webhook_routes LIMIT 1").use { query ->
+                        query.executeQuery().use { !it.next() }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            logger.warning("Guild webhook local key unavailable. Check owner-only permissions or restore the original key.")
+            null
+        }
+    }
+
     /**
      * Let the paired RoseChat provider and classifier initialize before checking channel types.
      * Never claim the moderation bridge or guess that an unknown channel is private.
      */
-    private fun scheduleGuildWebhookDelivery(storage: Storage<Database>, slot: GuildWebhookRuntimeSlot) {
-        val key = System.getenv("LUMAGUILDS_WEBHOOK_KEY")
-        val expectedBridge = System.getenv("LUMAGUILDS_WEBHOOK_CLASSIFIER_OWNER")
+    private fun scheduleGuildWebhookDelivery(
+        storage: Storage<Database>,
+        slot: GuildWebhookRuntimeSlot,
+        webhooks: GuildWebhookStartupSettings,
+    ) {
+        val key = webhooks.key
+        val expectedBridge = webhooks.classifierOwner
         if (expectedBridge.isNullOrBlank() || net.lumalyte.lg.infrastructure.services.GuildWebhookCredentialCipher.fromBase64(key) == null) {
             logger.warning("Guild webhook delivery disabled: no valid external key or approved private classifier configured.")
             return
