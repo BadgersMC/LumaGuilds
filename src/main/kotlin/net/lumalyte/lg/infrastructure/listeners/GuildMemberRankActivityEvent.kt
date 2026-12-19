@@ -13,11 +13,11 @@ internal class GuildMemberRankActivityEvent(
 ) : Event(asynchronous) {
     enum class Direction { PROMOTED, DEMOTED }
 
-    override fun getHandlers(): HandlerList = handlers
+    override fun getHandlers(): HandlerList = Companion.eventHandlers
 
     companion object {
-        private val handlers = HandlerList()
+        private val eventHandlers = HandlerList()
         @JvmStatic
-        fun getHandlerList(): HandlerList = handlers
+        fun getHandlerList(): HandlerList = eventHandlers
     }
 }

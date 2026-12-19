@@ -20,6 +20,7 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 internal class GuildMemberRankActivityTest {
@@ -89,6 +90,15 @@ internal class GuildMemberRankActivityTest {
         } finally {
             unmockkStatic(Bukkit::class)
         }
+    }
+
+    @Test
+    fun eventUsesTheSameBukkitHandlerListForRegistrationAndDispatch() {
+        val event = GuildMemberRankActivityEvent(
+            UUID.randomUUID(), UUID.randomUUID(), GuildMemberRankActivityEvent.Direction.PROMOTED,
+            asynchronous = false,
+        )
+        assertSame(GuildMemberRankActivityEvent.getHandlerList(), event.handlers)
     }
 
     @Test
