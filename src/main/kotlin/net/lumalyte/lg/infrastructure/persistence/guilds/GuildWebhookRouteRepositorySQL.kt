@@ -21,6 +21,12 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
             statement.executeQuery().use { row -> row.next() && row.getInt(1) == 1 }
         }
 
+    /** An admission cache can hold this without retaining the credential or its plaintext URI. */
+    data class RouteStamp(
+        val scope: GuildWebhookCredentialCipher.Scope,
+        val revision: String,
+    )
+
     data class LinkedRoute(
         val scope: GuildWebhookCredentialCipher.Scope,
         val destination: GuildWebhookDestination,
@@ -31,6 +37,38 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
         readEncrypted(connection, scope)?.let { cipher.decrypt(scope, it) }
 
     fun findLinked(connection: Connection, guild: UUID, stream: GuildWebhookStream): LinkedRoute? {
+        val scope = linkedScope(connection, guild, stream) ?: return null
+        val credential = readEncrypted(connection, scope) ?: return null
+        val destination = cipher.decrypt(scope, credential) ?: return null
+        return LinkedRoute(scope, destination, revision(credential))
+    }
+
+    fun findStamp(connection: Connection, guild: UUID, stream: GuildWebhookStream): RouteStamp? {
+        val scope = linkedScope(connection, guild, stream) ?: return null
+        val credential = readEncrypted(connection, scope) ?: return null
+        return RouteStamp(scope, revision(credential))
+    }
+
+    fun resolveStamp(connection: Connection, stamp: RouteStamp): LinkedRoute? {
+        val credential = readEncrypted(connection, stamp.scope) ?: return null
+        if (revision(credential) != stamp.revision) return null
+        val destination = cipher.decrypt(stamp.scope, credential) ?: return null
+        return LinkedRoute(stamp.scope, destination, stamp.revision)
+    }
+
+    fun activityGuilds(connection: Connection): List<UUID> =
+        connection.prepareStatement("SELECT guild_id FROM " + TABLE + " WHERE stream = ?").use { statement ->
+            statement.setString(1, GuildWebhookStream.ACTIVITY.name)
+            statement.executeQuery().use { rows ->
+                buildList {
+                    while (rows.next()) {
+                        runCatching { UUID.fromString(rows.getString(1)) }.getOrNull()?.let(::add)
+                    }
+                }
+            }
+        }
+
+    private fun linkedScope(connection: Connection, guild: UUID, stream: GuildWebhookStream): GuildWebhookCredentialCipher.Scope? {
         val owner = connection.prepareStatement("SELECT owner_id FROM " + TABLE + " WHERE guild_id = ? AND stream = ?")
             .use { statement ->
                 statement.setString(1, guild.toString())
@@ -39,10 +77,7 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
                     if (row.next()) runCatching { UUID.fromString(row.getString(1)) }.getOrNull() else null
                 }
             } ?: return null
-        val scope = GuildWebhookCredentialCipher.Scope(guild, owner, stream)
-        val credential = readEncrypted(connection, scope) ?: return null
-        val destination = cipher.decrypt(scope, credential) ?: return null
-        return LinkedRoute(scope, destination, revision(credential))
+        return GuildWebhookCredentialCipher.Scope(guild, owner, stream)
     }
 
     fun isCurrent(connection: Connection, route: LinkedRoute): Boolean =

@@ -7,6 +7,8 @@ import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -52,6 +54,24 @@ class GuildWebhookEnrollmentGateTest {
         assertEquals(GuildWebhookEnrollmentGate.Status.EXPIRED_OR_NOT_OWNER,
             live.submit(invalidated, scope.owner, url, ::record))
         assertEquals(emptyList(), saved)
+    }
+
+    @Test
+    fun disconnectRevokesOnlyItsPendingFormEvenBeforeItRenders() {
+        val gate = GuildWebhookEnrollmentGate({ true })
+        val pending = assertNotNull(gate.begin(scope))
+        gate.invalidateScope(scope.copy(stream = GuildWebhookStream.GUILD_CHAT))
+        gate.invalidateScope(scope.copy(guild = UUID.randomUUID()))
+        assertTrue(gate.isCurrent(pending))
+
+        gate.invalidateScope(scope)
+        assertFalse(gate.isCurrent(pending))
+        assertEquals(GuildWebhookEnrollmentGate.Status.EXPIRED_OR_NOT_OWNER, gate.submit(pending, scope.owner, url, ::record))
+        assertTrue(saved.isEmpty())
+
+        val reopened = assertNotNull(gate.begin(scope))
+        assertEquals(GuildWebhookEnrollmentGate.Status.SAVED, gate.submit(reopened, scope.owner, url, ::record))
+        assertEquals(listOf(scope), saved)
     }
 
     private fun record(scope: GuildWebhookCredentialCipher.Scope, @Suppress("UNUSED_PARAMETER") route: GuildWebhookDestination): Boolean {

@@ -31,7 +31,7 @@ internal class GuildWebhookRuntime private constructor(
             try {
                 val relay = GuildWebhookRelay(openConnection, GuildWebhookAudienceSQL(clock),
                     GuildWebhookRouteRepositorySQL(cipher), dispatch, clock)
-                return GuildWebhookRuntime(GuildWebhookIngress(relay, policyAllows = privateProviderReady), dispatch)
+                return GuildWebhookRuntime(GuildWebhookIngress(relay, policyAllows = privateProviderReady, clock = clock), dispatch)
             } catch (error: RuntimeException) {
                 dispatch.close()
                 throw error

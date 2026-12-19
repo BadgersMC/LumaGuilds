@@ -6,6 +6,7 @@ import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.sql.DriverManager
+import java.time.Instant
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -89,12 +90,93 @@ class GuildWebhookRelayTest {
     fun committedActivityUsesOnlyItsRouteAndChecksRevocation() {
         fixture { relay, calls, pool ->
             save(source, owner, GuildWebhookStream.GUILD_CHAT, sourceUrl)
-            assertEquals(0, relay.committedActivity(source, "not sent"))
+            assertNull(relay.activityStamp(source))
             save(source, owner, GuildWebhookStream.ACTIVITY, allyUrl)
-            assertEquals(1, relay.committedActivity(source, "activity"))
+            assertEquals(listOf(source), relay.activityGuilds())
+            val admitted = assertNotNull(relay.activityStamp(source))
+            assertEquals(1, relay.committedActivity(admitted, "activity", Instant.now().plusSeconds(30)))
             pool.submit {}.get(5, TimeUnit.SECONDS)
             assertEquals(1, calls.size)
             assertTrue(calls.single().contains("activity"))
+        }
+    }
+
+    @Test
+    fun queuedActivityDoesNotFollowNewOwnerOrRoute() {
+        fixture { relay, calls, pool ->
+            val stream = GuildWebhookStream.ACTIVITY
+            save(source, owner, stream, sourceUrl)
+            val lookup = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
+            GuildWebhookIngress(relay, lookup).use { ingress ->
+                ingress.primeActivityRoutes()
+                lookup.submit {}.get(5, TimeUnit.SECONDS)
+                val hold = CountDownLatch(1)
+                lookup.execute { hold.await(5, TimeUnit.SECONDS) }
+                try {
+                    ingress.committedActivity(source, "old queued activity")
+                    connect().use { c -> GuildWebhookRouteRepositorySQL.clear(c, source) }
+                    exec("DELETE FROM members WHERE player_id = '$owner'")
+                    exec("INSERT INTO members VALUES ('$allyOwner', '$source', 'owner', 'transfer')")
+                    save(source, allyOwner, stream, allyUrl)
+                } finally {
+                    hold.countDown()
+                }
+                lookup.submit {}.get(5, TimeUnit.SECONDS)
+                pool.submit {}.get(5, TimeUnit.SECONDS)
+                assertTrue(calls.isEmpty())
+
+                ingress.committedActivity(source, "new activity after rebinding")
+                lookup.submit {}.get(5, TimeUnit.SECONDS)
+                pool.submit {}.get(5, TimeUnit.SECONDS)
+                assertEquals(1, calls.size)
+                assertTrue(calls.single().contains("new activity after rebinding"))
+            }
+        }
+    }
+
+    @Test
+    fun queuedActivityWithoutKnownBindingCannotFollowNewOptIn() {
+        fixture { relay, calls, pool ->
+            val lookup = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
+            GuildWebhookIngress(relay, lookup).use { ingress ->
+                val hold = CountDownLatch(1)
+                lookup.execute { hold.await(5, TimeUnit.SECONDS) }
+                try {
+                    ingress.committedActivity(source, "older unopted activity")
+                    save(source, owner, GuildWebhookStream.ACTIVITY, sourceUrl)
+                } finally {
+                    hold.countDown()
+                }
+                lookup.submit {}.get(5, TimeUnit.SECONDS)
+                pool.submit {}.get(5, TimeUnit.SECONDS)
+                assertTrue(calls.isEmpty())
+                ingress.committedActivity(source, "new opted-in activity")
+                lookup.submit {}.get(5, TimeUnit.SECONDS)
+                pool.submit {}.get(5, TimeUnit.SECONDS)
+                assertEquals(1, calls.size)
+                assertTrue(calls.single().contains("new opted-in activity"))
+            }
+        }
+    }
+
+    @Test
+    fun durableDisconnectRevokesActivityAlreadyWaitingInDispatcher() {
+        fixture { relay, calls, pool ->
+            val stream = GuildWebhookStream.ACTIVITY
+            save(source, owner, stream, sourceUrl)
+            val admitted = assertNotNull(relay.activityStamp(source))
+            val hold = CountDownLatch(1)
+            pool.execute { hold.await(5, TimeUnit.SECONDS) }
+            try {
+                assertEquals(1, relay.committedActivity(admitted, "must not be delivered", Instant.now().plusSeconds(30)))
+                connect().use { c -> assertTrue(routes.remove(c, admitted.scope)) }
+                // Reconnect with the same owner and URL but a different encrypted row revision.
+                save(source, owner, stream, sourceUrl)
+            } finally {
+                hold.countDown()
+            }
+            pool.submit {}.get(5, TimeUnit.SECONDS)
+            assertTrue(calls.isEmpty())
         }
     }
 

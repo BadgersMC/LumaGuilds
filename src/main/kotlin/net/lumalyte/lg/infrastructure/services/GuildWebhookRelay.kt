@@ -5,7 +5,6 @@ import net.lumalyte.lg.infrastructure.persistence.guilds.GuildWebhookRouteReposi
 import java.sql.Connection
 import java.sql.SQLException
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -62,12 +61,23 @@ internal class GuildWebhookRelay(
         }
     }
 
-    fun committedActivity(guild: UUID, summary: String, enabled: () -> Boolean = { true }): Int {
-        if (summary.isBlank()) return 0
-        val route = read { routes.findLinked(it, guild, GuildWebhookStream.ACTIVITY) } ?: return 0
-        val expires = clock.instant() + Duration.ofSeconds(30)
+    fun activityGuilds(): List<UUID> = read { routes.activityGuilds(it) }.orEmpty()
+
+    fun activityStamp(guild: UUID): GuildWebhookRouteRepositorySQL.RouteStamp? =
+        read { routes.findStamp(it, guild, GuildWebhookStream.ACTIVITY) }
+
+    fun committedActivity(
+        stamp: GuildWebhookRouteRepositorySQL.RouteStamp,
+        summary: String,
+        expiresAt: Instant,
+        enabled: () -> Boolean = { true },
+    ): Int {
+        if (stamp.scope.stream != GuildWebhookStream.ACTIVITY || summary.isBlank() ||
+            !expiresAt.isAfter(clock.instant()) || !enabled()
+        ) return 0
+        val route = read { routes.resolveStamp(it, stamp) } ?: return 0
         return dispatch.publishPrepared(listOf(route.destination), summary) {
-            enabled() && expires.isAfter(clock.instant()) && read { routes.isCurrent(it, route) } == true && enabled()
+            enabled() && expiresAt.isAfter(clock.instant()) && read { routes.isCurrent(it, route) } == true && enabled()
         }
     }
 

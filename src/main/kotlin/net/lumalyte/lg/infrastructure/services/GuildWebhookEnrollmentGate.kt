@@ -35,6 +35,14 @@ internal class GuildWebhookEnrollmentGate(
         if (viewer == ticket.scope.owner) pending.remove(viewer, ticket)
     }
 
+    fun isCurrent(ticket: Ticket): Boolean =
+        pending[ticket.scope.owner] === ticket && ticket.expiresAt.isAfter(clock.instant()) && ownerAllowed(ticket.scope)
+
+    /** Disconnect invalidates only this owner/guild/stream, even when no route was stored. */
+    fun invalidateScope(scope: GuildWebhookCredentialCipher.Scope) {
+        pending.computeIfPresent(scope.owner) { _, ticket -> ticket.takeUnless { it.scope == scope } }
+    }
+
     fun invalidateGuild(guild: UUID) {
         pending.values.removeIf { it.scope.guild == guild }
     }

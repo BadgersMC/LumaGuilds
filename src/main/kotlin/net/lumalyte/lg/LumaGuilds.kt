@@ -280,6 +280,7 @@ class LumaGuilds : JavaPlugin() {
                 val management = net.lumalyte.lg.infrastructure.services.GuildWebhookManagement(
                     this, storage, cipher, platforms::isBedrockPlayer,
                     deliveryActive = { webhookDelivery && webhookSlot.ingress()?.isAvailable() == true },
+                    activityRouteChanged = { guild -> webhookSlot.ingress()?.activityRouteChanged(guild) },
                 )
                 webhookManagement = management
                 server.pluginManager.registerEvents(management, this)
@@ -1676,6 +1677,7 @@ class LumaGuilds : JavaPlugin() {
                             required.keys.all { staff.classifyChannel(it) == ChannelClassification.PRIVATE }
                     }, { GuildDiscordWebhookDispatch(GuildWebhookHttpDelivery()) })
                     if (runtime != null && slot.install(runtime)) {
+                        runtime.ingress.primeActivityRoutes()
                         logger.info("Guild webhook delivery is enabled for explicitly opted-in guild streams.")
                         return@Runnable
                     }

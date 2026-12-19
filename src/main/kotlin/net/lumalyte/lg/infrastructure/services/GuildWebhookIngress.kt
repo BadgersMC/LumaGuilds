@@ -1,6 +1,9 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.infrastructure.persistence.guilds.GuildWebhookRouteRepositorySQL
+import java.time.Clock
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.RejectedExecutionException
@@ -18,7 +21,10 @@ internal class GuildWebhookIngress(
         { task -> Thread(task, "LumaGuilds private chat admission").apply { isDaemon = true } },
     ),
     private val policyAllows: () -> Boolean = { true },
+    private val clock: Clock = Clock.systemUTC(),
 ) : AutoCloseable {
+    private val activityRoutes = ConcurrentHashMap<UUID, GuildWebhookRouteRepositorySQL.RouteStamp>()
+
     fun isAvailable(): Boolean = !lookup.isShutdown && policyAllows()
     fun admission(
         message: UUID,
@@ -56,11 +62,41 @@ internal class GuildWebhookIngress(
         }
     }
 
+    fun primeActivityRoutes() = activityWork {
+        relay.activityGuilds().forEach { guild -> refreshActivityStamp(guild) }
+    }
+
+    fun activityRouteChanged(guild: UUID) {
+        activityRoutes.remove(guild)
+        activityWork { refreshActivityStamp(guild) }
+    }
+
     fun committedActivity(guild: UUID, summary: String) {
-        try {
-            lookup.execute {
-                if (isAvailable()) relay.committedActivity(guild, summary, ::isAvailable)
+        if (summary.isBlank() || lookup.isShutdown) return
+        // This read is nonblocking and precedes queue admission; a late lookup never
+        // chooses the destination for this event. A cold/stale binding is fail closed.
+        val admitted = activityRoutes[guild]
+        val expiresAt = clock.instant().plusSeconds(30)
+        activityWork {
+            val current = refreshActivityStamp(guild)
+            if (admitted != null && admitted == current) {
+                relay.committedActivity(admitted, summary, expiresAt, ::isAvailable)
             }
+        }
+    }
+
+    private fun refreshActivityStamp(guild: UUID): GuildWebhookRouteRepositorySQL.RouteStamp? {
+        if (!isAvailable()) return null
+        val current = relay.activityStamp(guild)
+        if (current == null) activityRoutes.remove(guild)
+        else if (isAvailable()) activityRoutes[guild] = current
+        return current
+    }
+
+    private fun activityWork(action: () -> Unit) {
+        if (lookup.isShutdown) return
+        try {
+            lookup.execute { if (isAvailable()) action() }
         } catch (_: RejectedExecutionException) {
             // Drop rather than backlogging events or blocking the server thread.
         }
@@ -68,5 +104,6 @@ internal class GuildWebhookIngress(
 
     override fun close() {
         lookup.shutdownNow()
+        activityRoutes.clear()
     }
 }

@@ -31,6 +31,7 @@ internal class GuildWebhookManagement(
     cipher: GuildWebhookCredentialCipher,
     private val isBedrock: (Player) -> Boolean,
     private val deliveryActive: () -> Boolean = { false },
+    private val activityRouteChanged: (UUID) -> Unit = {},
 ) : Listener, AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val repository = GuildWebhookRouteRepositorySQL(cipher)
@@ -38,6 +39,12 @@ internal class GuildWebhookManagement(
     private val prompt = GuildWebhookSetupPrompt(plugin, isBedrock, enrollment)
     private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
         { task -> Thread(task, "LumaGuilds webhook settings").apply { isDaemon = true } })
+
+    private data class Settings(
+        val guild: UUID,
+        val enabled: Set<GuildWebhookStream>,
+        val ticket: GuildWebhookEnrollmentGate.Ticket? = null,
+    )
 
     fun open(player: Player, guildCandidates: List<UUID>, streamArgument: String?, action: String?) {
         if (closed.get()) return
@@ -51,22 +58,34 @@ internal class GuildWebhookManagement(
         query(player, { connection ->
             val guild = candidates.filter { repository.isOwner(connection, it, owner) }.singleOrNull()
                 ?: return@query null
-            if (stream != null && action == "disconnect") {
-                repository.remove(connection, GuildWebhookCredentialCipher.Scope(guild, owner, stream))
+            if (stream != null) {
+                val scope = GuildWebhookCredentialCipher.Scope(guild, owner, stream)
+                if (action == "connect") {
+                    // Issue the ticket on this same worker, before handing it to the client thread.
+                    // A later disconnect must also revoke a form that is still waiting to render.
+                    return@query Settings(guild, emptySet(), enrollment.begin(scope))
+                }
+                if (action == "disconnect") {
+                    enrollment.invalidateScope(scope)
+                    repository.remove(connection, scope)
+                    if (stream == GuildWebhookStream.ACTIVITY) activityRouteChanged(guild)
+                }
             }
             val enabled = GuildWebhookStream.entries.filter { candidate ->
                 repository.find(connection, GuildWebhookCredentialCipher.Scope(guild, owner, candidate)) != null
             }.toSet()
-            guild to enabled
+            Settings(guild, enabled)
         }) { result ->
             if (result == null) {
                 tell(player, "Webhook settings require one guild that you currently own.")
             } else if (stream != null && action == "connect") {
-                val scope = GuildWebhookCredentialCipher.Scope(result.first, owner, stream)
-                if (!prompt.open(player, scope) { ticket, raw ->
+                val currentTicket = result.ticket
+                if (currentTicket == null || !prompt.open(player, currentTicket) { ticket, raw ->
                     query(player, { connection ->
                         enrollment.submit(ticket, owner, raw) { requested, destination ->
-                            repository.save(connection, storage.dialect, requested, destination)
+                            repository.save(connection, storage.dialect, requested, destination).also { saved ->
+                                if (saved && requested.stream == GuildWebhookStream.ACTIVITY) activityRouteChanged(requested.guild)
+                            }
                         }
                     }) { status ->
                         when (status) {
@@ -80,7 +99,7 @@ internal class GuildWebhookManagement(
                     }
                 }) tell(player, "This client cannot open the private webhook form. No chat fallback is available.")
             } else {
-                showSettings(player, result.second)
+                showSettings(player, result.enabled)
             }
         }
     }

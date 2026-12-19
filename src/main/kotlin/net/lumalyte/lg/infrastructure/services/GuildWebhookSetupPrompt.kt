@@ -19,11 +19,11 @@ internal class GuildWebhookSetupPrompt(
 ) {
     fun open(
         player: Player,
-        scope: GuildWebhookCredentialCipher.Scope,
+        ticket: GuildWebhookEnrollmentGate.Ticket,
         acceptOnWorker: (GuildWebhookEnrollmentGate.Ticket, String) -> Unit,
     ): Boolean {
-        if (!player.isOnline || player.uniqueId != scope.owner) return false
-        val ticket = gate.begin(scope) ?: return false
+        val scope = ticket.scope
+        if (!player.isOnline || player.uniqueId != scope.owner || !gate.isCurrent(ticket)) return false
         val title = when (scope.stream) {
             GuildWebhookStream.ACTIVITY -> "Guild activity"
             GuildWebhookStream.GUILD_CHAT -> "Guild chat"
@@ -40,7 +40,7 @@ internal class GuildWebhookSetupPrompt(
         }
         fun cancel() = gate.cancel(ticket, player.uniqueId)
         fun submit(raw: String) {
-            if (player.isOnline && raw.length <= 300) acceptOnWorker(ticket, raw) else cancel()
+            if (player.isOnline && raw.length <= 300 && gate.isCurrent(ticket)) acceptOnWorker(ticket, raw) else cancel()
         }
         if (isBedrock(player)) {
             val form = CustomForm.builder().title(title)
@@ -60,7 +60,7 @@ internal class GuildWebhookSetupPrompt(
             RecruitmentPresentation.input(
                 player,
                 RecruitmentTextInput("$title: Discord webhook URL", "", "Confirm and save webhook", "Cancel"),
-                RecruitmentInputActions({ player.isOnline }, ::submit, ::cancel),
+                RecruitmentInputActions({ player.isOnline && gate.isCurrent(ticket) }, ::submit, ::cancel),
             )
             return true
         }
