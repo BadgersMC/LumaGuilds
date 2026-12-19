@@ -8206,5 +8206,5 @@ hall:
 guild_webhook:
   admin_chat:
     unavailable: '<gray>Guild admin chat is unavailable for your guild rank or channel.'
-    on: '<gold>Guild Admin Chat <dark_gray>› <gray>Enabled. Run /guild adminchat to return.'
-    off: '<gold>Guild Admin Chat <dark_gray>› <gray>Disabled.'
+    'on': '<gold>Guild Admin Chat <dark_gray>› <gray>Enabled. Run /guild adminchat to return.'
+    'off': '<gold>Guild Admin Chat <dark_gray>› <gray>Disabled.'
