@@ -3,6 +3,7 @@ package net.lumalyte.lg.infrastructure.persistence.guilds
 import co.aikar.idb.Database
 import net.lumalyte.lg.application.errors.DatabaseOperationException
 import net.lumalyte.lg.application.persistence.AuditedMembers
+import net.lumalyte.lg.application.persistence.CommittedMemberRankChanges
 import net.lumalyte.lg.domain.entities.DepartureReason
 import java.sql.Connection
 import net.lumalyte.lg.application.results.OwnerRecoveryPreview
@@ -18,12 +19,33 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-class MemberRepositorySQLite(private val storage: Storage<Database>) : AuditedMembers {
+class MemberRepositorySQLite(private val storage: Storage<Database>) : AuditedMembers, CommittedMemberRankChanges {
     private val logger = LoggerFactory.getLogger(MemberRepositorySQLite::class.java)
 
     private fun persistedJoinedAt(instant: Instant): Any =
         if (storage.dialect == SqlDialect.MARIADB) java.sql.Timestamp.from(instant) else instant.toString()
     
+    // MariaDB's membership column can be native DATETIME(0) or DATETIME(6).
+    // Compare at its actual precision (fresh in-memory memberships can retain nanoseconds).
+    private val rankChangeJoinedAtParameter: String by lazy {
+        if (storage.dialect != SqlDialect.MARIADB) "?"
+        else storage.connection.connection.use { db ->
+            db.prepareStatement(
+                "SELECT DATETIME_PRECISION FROM INFORMATION_SCHEMA.COLUMNS " +
+                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'members' AND COLUMN_NAME = 'joined_at'",
+            ).use { statement ->
+                statement.executeQuery().use { result ->
+                    if (!result.next()) throw SQLException("Missing native membership timestamp column")
+                    val precision = result.getInt(1)
+                    if (result.wasNull() || precision !in 0..6) {
+                        throw SQLException("Unsupported native membership timestamp precision")
+                    }
+                    "CAST(? AS DATETIME($precision))"
+                }
+            }
+        }
+    }
+
     private val members = ConcurrentHashMap<Pair<UUID, UUID>, Member>() // (playerId, guildId) -> Member
     
     init {
@@ -252,6 +274,46 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : AuditedMe
         }
     }
     
+    @Synchronized
+    override fun changeNonOwnerRank(
+        expectedMember: Member,
+        expectedPriority: Int,
+        newRankId: UUID,
+        newPriority: Int,
+    ): Boolean {
+        if (expectedPriority <= 0 || newPriority <= 0 || expectedPriority == newPriority ||
+            expectedMember.rankId == newRankId
+        ) return false
+        return try {
+            val joinedAt = rankChangeJoinedAtParameter
+            val sql = """
+            UPDATE members SET rank_id = ?
+            WHERE player_id = ? AND guild_id = ? AND rank_id = ? AND joined_at = $joinedAt
+                AND EXISTS (
+                    SELECT 1 FROM ranks old_rank
+                    WHERE old_rank.id = members.rank_id AND old_rank.guild_id = members.guild_id
+                        AND old_rank.priority = ?
+                )
+                AND EXISTS (
+                    SELECT 1 FROM ranks new_rank
+                    WHERE new_rank.id = ? AND new_rank.guild_id = members.guild_id
+                        AND new_rank.priority = ?
+                )
+            """.trimIndent()
+            val committed = storage.connection.executeUpdate(
+                sql, newRankId.toString(), expectedMember.playerId.toString(), expectedMember.guildId.toString(),
+                expectedMember.rankId.toString(), persistedJoinedAt(expectedMember.joinedAt), expectedPriority,
+                newRankId.toString(), newPriority,
+            ) == 1
+            if (committed) {
+                members[expectedMember.playerId to expectedMember.guildId] = expectedMember.copy(rankId = newRankId)
+            }
+            committed
+        } catch (_: SQLException) {
+            false
+        }
+    }
+
     @Synchronized
     override fun remove(playerId: UUID, guildId: UUID): Boolean =
         removeWithReason(playerId, guildId, DepartureReason.KICKED)

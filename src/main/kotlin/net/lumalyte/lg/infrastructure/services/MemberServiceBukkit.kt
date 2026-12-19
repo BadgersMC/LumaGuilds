@@ -2,6 +2,7 @@ package net.lumalyte.lg.infrastructure.services
 
 import net.lumalyte.lg.application.persistence.GuildRepository
 import net.lumalyte.lg.application.persistence.AuditedMembers
+import net.lumalyte.lg.application.persistence.CommittedMemberRankChanges
 import net.lumalyte.lg.application.persistence.MemberRepository
 import net.lumalyte.lg.application.persistence.MembershipHistoryRepository
 import net.lumalyte.lg.application.persistence.RankRepository
@@ -12,10 +13,12 @@ import net.lumalyte.lg.application.services.AdminOverrideService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.domain.entities.DepartureReason
 import net.lumalyte.lg.domain.entities.Member
+import net.lumalyte.lg.domain.entities.Rank
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.api.events.GuildMemberJoinEvent
 import net.lumalyte.lg.api.events.GuildMemberRemovedEvent
 import net.lumalyte.lg.api.events.GuildOwnershipTransferEvent
+import net.lumalyte.lg.infrastructure.listeners.GuildMemberRankActivityEvent
 import org.bukkit.Bukkit
 import org.slf4j.LoggerFactory
 import java.time.Instant
@@ -249,7 +252,19 @@ class MemberServiceBukkit(
         return result
     }
     
-    override fun changeMemberRank(playerId: UUID, guildId: UUID, newRankId: UUID, actorId: UUID): Boolean {
+    override fun changeMemberRank(playerId: UUID, guildId: UUID, newRankId: UUID, actorId: UUID): Boolean =
+        changeMemberRank(playerId, guildId, newRankId, actorId, announce = true)
+
+    override fun reassignMemberBeforeRankDeletion(playerId: UUID, guildId: UUID, newRankId: UUID, actorId: UUID): Boolean =
+        changeMemberRank(playerId, guildId, newRankId, actorId, announce = false)
+
+    private fun changeMemberRank(
+        playerId: UUID,
+        guildId: UUID,
+        newRankId: UUID,
+        actorId: UUID,
+        announce: Boolean,
+    ): Boolean {
         val isOverride = adminOverrideService.hasOverride(actorId)
         if (actorId != playerId && adminOverrideService.hasOverride(playerId)) return false
 
@@ -310,8 +325,7 @@ class MemberServiceBukkit(
             logger.info("Admin override: $actorId changing rank for $playerId to '${newRank.name}' (priority ${newRank.priority}) in guild $guildId")
         }
 
-        val updatedMember = member.copy(rankId = newRankId)
-        val result = memberRepository.update(updatedMember)
+        val result = writeMemberRank(member, currentRank, newRank, announce)
         if (result) {
             invalidateClaimPermissionCache(playerId)
             logger.info("Player $playerId rank changed to '${newRank.name}' in guild $guildId by $actorId")
@@ -403,8 +417,7 @@ class MemberServiceBukkit(
             return false
         }
 
-        val updatedMember = member.copy(rankId = nextRank.id)
-        val result = memberRepository.update(updatedMember)
+        val result = writeMemberRank(member, currentRank, nextRank, announce = true)
         if (result) {
             invalidateClaimPermissionCache(playerId)
             logger.info("Player $playerId promoted from '${currentRank.name}' to '${nextRank.name}' in guild $guildId by $actorId")
@@ -451,13 +464,32 @@ class MemberServiceBukkit(
         }
 
         val nextRank = guildRanks[currentIndex + 1]
-        val updatedMember = member.copy(rankId = nextRank.id)
-        val result = memberRepository.update(updatedMember)
+        val result = writeMemberRank(member, currentRank, nextRank, announce = true)
         if (result) {
             invalidateClaimPermissionCache(playerId)
             logger.info("Player $playerId demoted from '${currentRank.name}' to '${nextRank.name}' in guild $guildId by $actorId")
         }
         return result
+    }
+
+    private fun writeMemberRank(member: Member, current: Rank, next: Rank, announce: Boolean): Boolean {
+        val committedRanks = memberRepository as? CommittedMemberRankChanges
+        if (!announce || committedRanks == null || current.id == next.id || current.priority == next.priority ||
+            current.priority <= 0 || next.priority <= 0
+        ) return memberRepository.update(member.copy(rankId = next.id))
+
+        if (!committedRanks.changeNonOwnerRank(member, current.priority, next.id, next.priority)) return false
+        val direction = if (next.priority < current.priority) GuildMemberRankActivityEvent.Direction.PROMOTED
+            else GuildMemberRankActivityEvent.Direction.DEMOTED
+        try {
+            Bukkit.getPluginManager().callEvent(
+                GuildMemberRankActivityEvent(member.guildId, member.playerId, direction, !Bukkit.isPrimaryThread()),
+            )
+        } catch (_: IllegalStateException) {
+            // A plugin shutdown or invalid event context cannot undo the committed rank change.
+            logger.debug("Committed guild membership rank activity event was not dispatched")
+        }
+        return true
     }
 
     override fun transferOwnership(guildId: UUID, currentOwnerId: UUID, newOwnerId: UUID): Boolean {
