@@ -255,6 +255,7 @@ class GuildRankManagementMenu(private val menuNavigator: MenuNavigator, private 
 
                 net.lumalyte.lg.domain.entities.RankPermission.SEND_ANNOUNCEMENTS,
                 net.lumalyte.lg.domain.entities.RankPermission.SEND_PINGS,
+                net.lumalyte.lg.domain.entities.RankPermission.GUILD_ADMIN_CHAT,
                 net.lumalyte.lg.domain.entities.RankPermission.MODERATE_CHAT -> lang.raw("menu.rank_management.category.communication")
 
                 net.lumalyte.lg.domain.entities.RankPermission.MANAGE_CLAIMS,

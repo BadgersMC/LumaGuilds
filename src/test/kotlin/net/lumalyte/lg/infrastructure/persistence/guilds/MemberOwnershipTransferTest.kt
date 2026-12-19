@@ -72,6 +72,31 @@ internal class MemberOwnershipTransferTest {
         assertFalse(MemberRepositorySQLite(f.storage).isPlayerInGuild(newcomer.playerId, f.guild))
     }
 
+    @Test fun committedTransferInvalidatesOldWebhookAndFailedTransferPreservesIt() = fixture { f ->
+        val db = f.storage.connection
+        db.executeUpdate(
+            "INSERT INTO guild_discord_webhook_routes VALUES (?, ?, ?, ?)",
+            f.guild.toString(), "GUILD_CHAT", f.owner.playerId.toString(), "fixture-only",
+        )
+        fun count() = db.getFirstRow(
+            "SELECT COUNT(*) AS n FROM guild_discord_webhook_routes WHERE guild_id = ?", f.guild.toString(),
+        )!!.getInt("n")
+        val other = UUID.randomUUID()
+        db.executeUpdate(
+            "INSERT INTO guild_discord_webhook_routes VALUES (?, ?, ?, ?)",
+            other.toString(), "ACTIVITY", f.owner.playerId.toString(), "fixture-only",
+        )
+        assertFalse(f.repo.transferOwnership(f.owner, f.next, UUID.randomUUID()))
+        assertEquals(1, count())
+        assertTrue(f.repo.transferOwnership(f.owner, f.next, f.lowerRank))
+        assertEquals(0, count())
+        assertEquals(1, db.getFirstRow(
+            "SELECT COUNT(*) AS n FROM guild_discord_webhook_routes WHERE guild_id = ?", other.toString(),
+        )!!.getInt("n"))
+        assertTrue(f.repo.transferOwnership(f.next.copy(rankId = f.ownerRank), f.owner.copy(rankId = f.lowerRank), f.lowerRank))
+        assertEquals(0, count(), "Returning to the old owner cannot reactivate the old destination")
+    }
+
     @Test fun commitsBothRanks() {
         fixture { f ->
             assertTrue(f.repo.transferOwnership(f.owner, f.next, f.lowerRank))

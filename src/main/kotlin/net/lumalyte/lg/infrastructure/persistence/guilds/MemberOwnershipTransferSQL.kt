@@ -15,6 +15,7 @@ internal class MemberOwnershipTransferSQL(
             storage.connection.connection.use { connection ->
                 connection.committingTransaction {
                     if (!updatePair(connection, current, next, demotedRank)) throw TransferRejected()
+                    GuildWebhookRouteRepositorySQL.clear(connection, current.guildId)
                     true
                 }
             }

@@ -139,7 +139,43 @@ class GuildChatListener : Listener, KoinComponent {
         return enterModChat(player, modChannel, current)
     }
 
-    /** REQ-209: guild, ally and mod chat turn party chat off. */
+    internal fun canUseAdminChat(player: Player): Boolean {
+        val channel = adapter.getChannel(ChatChannelIds.ADMINCHAT) as? net.lumalyte.lg.infrastructure.services.LumaGuildsChannel
+            ?: return false
+        return channel.channelType == net.lumalyte.lg.infrastructure.services.LumaGuildsChannelType.ADMINCHAT &&
+            channel.canJoinByCommand(dev.rosewood.rosechat.message.RosePlayer(player))
+    }
+
+    /** Guild-admin chat is separate from moderator and network staff chat. */
+    internal fun adminChat(player: Player, quickText: String?): Boolean? {
+        val channel = adapter.getChannel(ChatChannelIds.ADMINCHAT) as? net.lumalyte.lg.infrastructure.services.LumaGuildsChannel
+        val current = adapter.getCurrentChannel(player)
+        if (quickText == null && current?.id == ChatChannelIds.ADMINCHAT) {
+            leaveAndRestore(player)
+            return false
+        }
+        if (channel == null || channel.channelType != net.lumalyte.lg.infrastructure.services.LumaGuildsChannelType.ADMINCHAT ||
+            !channel.canJoinByCommand(dev.rosewood.rosechat.message.RosePlayer(player))
+        ) return null
+
+        val guild = guildService.getPlayerGuilds(player.uniqueId).singleOrNull() ?: return null
+        if (penaltyService.isGuildMuted(guild.id)) {
+            player.sendMessage(lang.msg("notification.guild_chat.guild_muted"))
+            return null
+        }
+        if (quickText != null) {
+            if (quickText.isBlank()) return null
+            adapter.quickChat(player, channel, quickText)
+        } else {
+            val currentId = current?.id
+            if (currentId != null && canCachePrevious(currentId)) previousChannelId[player.uniqueId] = currentId
+            adapter.switchChannel(player, channel)
+            turnPartyChatOff(player)
+        }
+        return true
+    }
+
+    /** REQ-209: entering a guild channel turns party chat off. */
     private fun turnPartyChatOff(player: Player) {
         if (partyPreferences.getByPlayerId(player.uniqueId) == null) return
         partyPreferences.removeByPlayerId(player.uniqueId)
@@ -208,7 +244,7 @@ class GuildChatListener : Listener, KoinComponent {
     private fun canCachePrevious(channelId: String): Boolean {
         return channelId != ChatChannelIds.GUILD &&
             channelId != ChatChannelIds.ALLY &&
-            channelId != ChatChannelIds.MODCHAT
+            channelId != ChatChannelIds.MODCHAT && channelId != ChatChannelIds.ADMINCHAT
     }
 
     fun isInGuildChatMode(playerId: UUID): Boolean {

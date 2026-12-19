@@ -28,6 +28,7 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : AuditedMe
     
     init {
         createMemberTable()
+        storage.connection.connection.use(GuildWebhookRouteRepositorySQL::create)
         MembershipHistoryRepositorySQLite(storage).ensureInitialized()
         storage.connection.executeUpdate("""CREATE TABLE IF NOT EXISTS guild_roster_removals (
             stint_id VARCHAR(36) PRIMARY KEY, actor_id VARCHAR(36) NOT NULL)""")

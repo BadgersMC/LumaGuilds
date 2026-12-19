@@ -17,8 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     env:
-      ROSECHAT_UPSTREAM_REF: 179483128fa2020f3ad8b0e4192ada3d0a251c49
+      ROSECHAT_PAIRED_REF: 298c6434dff25d791f4782b163d484e4c4f0b31b
       COMBATLOGX_API_REF: 4812e85af1264ebb27da481b9d9cbf8de0956e53
       ENTHUSIASTAFF_API_REF: 8539bb8c77d7ecaf083546dda7ca8ccbfa8064e6 # Staff PR #408 lifecycle API
 
@@ -62,7 +63,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: libs/RoseChat-RC-2.jar
-          key: rosechat-jar-official-${{ env.ROSECHAT_UPSTREAM_REF }}
+          key: rosechat-jar-verified-v1-${{ env.ROSECHAT_PAIRED_REF }}
 
       - name: Cache CombatLogX API jar
         id: combatlogx-cache
@@ -91,18 +92,12 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      - name: Build official RoseChat 26.2 dependency
+      - name: Prepare pinned RoseChat companion
         if: steps.rosechat-cache.outputs.cache-hit != 'true'
-        run: |
-          git clone https://github.com/Rosewood-Development/RoseChat.git "$RUNNER_TEMP/rosechat"
-          cd "$RUNNER_TEMP/rosechat"
-          git checkout "$ROSECHAT_UPSTREAM_REF"
-          chmod +x gradlew
-          ./gradlew -I "$GITHUB_WORKSPACE/ci/rosechat/simpleclans.init.gradle" shadowJar --no-daemon
-          ROSE_JAR=$(find build/libs -maxdepth 1 -name 'RoseChat-*.jar'             ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -1)
-          test -n "$ROSE_JAR"
-          mkdir -p "$GITHUB_WORKSPACE/libs"
-          cp "$ROSE_JAR" "$GITHUB_WORKSPACE/libs/RoseChat-RC-2.jar"
+        timeout-minutes: 12
+        env:
+          ROSECHAT_ARTIFACT_TOKEN: ${{ github.token }}
+        run: bash ci/rosechat/prepare-paired.sh
 
       # Run the full test suite, including the Koin graph smoke test. The v2.1.23
       # release shipped a jar whose Koin graph referenced an unregistered type — a
