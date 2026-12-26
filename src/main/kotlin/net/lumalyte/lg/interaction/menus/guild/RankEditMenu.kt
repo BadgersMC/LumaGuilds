@@ -423,31 +423,25 @@ class RankEditMenu(private val menuNavigator: MenuNavigator, private val player:
 
             // Migrate members to another rank if this rank is in use
             val membersWithRank = memberService.getMembersByRank(guild.id, rank.id)
-            if (membersWithRank.isNotEmpty()) {
-                // Find the lowest-priority rank that isn't this one
-                val targetRank = allRanks
-                    .filter { it.id != rank.id }
-                    .maxByOrNull { it.priority }
-
-                if (targetRank == null) {
+            val target = allRanks.filter { it.id != rank.id && it.priority > 0 }.maxByOrNull { it.priority }
+            val result = when {
+                membersWithRank.isEmpty() -> rankService.deleteRank(rank.id, player.uniqueId)
+                target == null -> {
                     player.sendMessage(lang.msg("menu.rank_edit.feedback.no_target_rank"))
                     return@GuiItem
                 }
-
-                for (member in membersWithRank) {
-                    memberService.changeMemberRank(member.playerId, guild.id, targetRank.id, player.uniqueId)
-                }
-                player.sendMessage(
-                    lang.msg(
-                        "menu.rank_edit.feedback.members_moved",
-                        "count" to membersWithRank.size,
-                        "rank" to RankNameContent.miniMessage(targetRank.name),
-                    ),
-                )
+                else -> rankService.migrateAndDeleteRank(rank.id, target.id, player.uniqueId, membersWithRank.toSet())
             }
-
-            val result = rankService.deleteRank(rank.id, player.uniqueId)
             if (result) {
+                if (membersWithRank.isNotEmpty() && target != null) {
+                    player.sendMessage(
+                        lang.msg(
+                            "menu.rank_edit.feedback.members_moved",
+                            "count" to membersWithRank.size,
+                            "rank" to RankNameContent.miniMessage(target.name),
+                        ),
+                    )
+                }
                 player.sendMessage(
                     lang.msg(
                         "menu.rank_edit.feedback.deleted",

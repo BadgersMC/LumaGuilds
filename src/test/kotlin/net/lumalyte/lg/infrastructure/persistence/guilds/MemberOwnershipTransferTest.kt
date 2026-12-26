@@ -26,6 +26,64 @@ internal class MemberOwnershipTransferTest {
         }
     }
 
+    @Test fun lifetimeRosterSurvivesRemovalAndRejoin() = fixture { f ->
+        val history = MembershipHistoryRepositorySQLite(f.storage)
+        fun records() = history.getByGuild(f.guild).filter { it.playerId == f.next.playerId }
+        assertEquals(1, records().size)
+        assertTrue(f.repo.remove(f.next.playerId, f.guild))
+        assertFalse(records().single().isOpen)
+        val kicked = records().single().id
+        assertTrue(history.note(f.guild, kicked, f.owner.playerId, "Repeated griefing"))
+        assertFalse(history.note(UUID.randomUUID(), kicked, f.owner.playerId, "Wrong guild"))
+        assertTrue(history.notes(UUID.randomUUID(), kicked).isEmpty())
+        assertEquals("Repeated griefing", history.notes(f.guild, kicked).single().text)
+        assertTrue(f.repo.add(f.next.copy(joinedAt = Instant.now())))
+        MemberRepositorySQLite(f.storage)
+        assertEquals(2, records().size)
+        // The roster index must page players, not individual visits.
+        assertEquals(2, net.lumalyte.lg.interaction.menus.RosterIndex.players(
+            history.getByGuild(f.guild), setOf(f.owner.playerId, f.next.playerId), emptySet(), Instant.now()
+        ) { it.toString() }.size)
+        assertEquals(1, records().count { it.isOpen })
+        assertFalse(history.note(f.guild, records().single { it.isOpen }.id, f.owner.playerId, "Invalid"))
+        assertTrue(f.repo.removeWithReason(f.next.playerId, f.guild, net.lumalyte.lg.domain.entities.DepartureReason.BANNED, f.owner.playerId))
+        val ban = history.getByGuild(f.guild).single { it.departureReason?.name == "BANNED" }
+        assertEquals(f.owner.playerId, history.removedBy(f.guild, ban.id))
+        assertEquals(null, history.removedBy(UUID.randomUUID(), ban.id))
+        assertTrue(history.note(f.guild, ban.id, f.owner.playerId, "Ban reason"))
+        assertEquals("Repeated griefing", history.notes(f.guild, kicked).single().text)
+    }
+
+    @Test fun backfillAndRollbackKeepRosterConsistent() = fixture { f ->
+        val db = f.storage.connection
+        val history = MembershipHistoryRepositorySQLite(f.storage)
+        db.executeUpdate("DELETE FROM membership_history WHERE player_id = ?", f.next.playerId.toString())
+        val restarted = MemberRepositorySQLite(f.storage)
+        val restored = history.getByPlayer(f.next.playerId).single()
+        assertEquals(f.next.joinedAt, restored.joinedAt)
+        assertTrue(restored.recruitXpAwardedAt != null)
+        db.executeUpdate("CREATE TRIGGER refuse_history BEFORE UPDATE ON membership_history BEGIN SELECT RAISE(ABORT, 'blocked'); END")
+        assertFalse(restarted.remove(f.next.playerId, f.guild))
+        assertTrue(MemberRepositorySQLite(f.storage).isPlayerInGuild(f.next.playerId, f.guild))
+        assertTrue(history.getByPlayer(f.next.playerId).single().isOpen)
+        db.executeUpdate("CREATE TRIGGER refuse_join BEFORE INSERT ON membership_history BEGIN SELECT RAISE(ABORT, 'blocked'); END")
+        val newcomer = f.next.copy(playerId = UUID.randomUUID())
+        assertFalse(restarted.add(newcomer))
+        assertFalse(MemberRepositorySQLite(f.storage).isPlayerInGuild(newcomer.playerId, f.guild))
+    }
+
+    @Test fun directMembershipChangesRecordOneVisitPerJoin() = fixture { f ->
+        val history = MembershipHistoryRepositorySQLite(f.storage)
+        fun visits() = history.getByGuild(f.guild).filter { it.playerId == f.next.playerId }
+        assertEquals(1, visits().count { it.isOpen })
+        assertTrue(f.repo.remove(f.next.playerId, f.guild))
+        assertFalse(visits().single().isOpen)
+        assertTrue(f.repo.add(f.next.copy(joinedAt = Instant.now())))
+        MemberRepositorySQLite(f.storage)
+        assertEquals(2, visits().size)
+        assertEquals(1, visits().count { it.isOpen })
+    }
+
     @Test fun commitsBothRanks() {
         fixture { f ->
             assertTrue(f.repo.transferOwnership(f.owner, f.next, f.lowerRank))
@@ -71,6 +129,37 @@ internal class MemberOwnershipTransferTest {
             f.assertRanks(f.ownerRank, f.lowerRank)
             assertFalse(f.repo.transferOwnership(f.owner, f.owner, f.lowerRank))
         }
+    }
+
+    @Test fun committedRankMovementRequiresMatchingMembershipAndBothStoredPriorities() = fixture { f ->
+        assertFalse(f.repo.changeNonOwnerRank(f.owner, 0, f.lowerRank, 1))
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.ownerRank, 0))
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.lowerRank, 1))
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, UUID.randomUUID(), 2))
+        assertFalse(f.repo.changeNonOwnerRank(f.next.copy(joinedAt = Instant.EPOCH.plusSeconds(1)), 1, f.thirdRank, 2))
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 3))
+        assertTrue(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 2))
+        f.assertRanks(f.ownerRank, f.thirdRank)
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 2))
+        assertEquals(f.next.joinedAt, f.repo.getByPlayerAndGuild(f.next.playerId, f.guild)?.joinedAt)
+        assertTrue(f.repo.changeNonOwnerRank(f.next.copy(rankId = f.thirdRank), 2, f.lowerRank, 1))
+        f.assertRanks(f.ownerRank, f.lowerRank)
+    }
+
+    @Test fun concurrentRankDefinitionEditCannotTurnAConfirmedPromotionIntoAnotherMovement() = fixture { f ->
+        f.storage.connection.executeUpdate(
+            "UPDATE ranks SET priority = 3 WHERE id = ?", f.lowerRank.toString(),
+        )
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 2))
+        f.assertRanks(f.ownerRank, f.lowerRank)
+    }
+
+    @Test fun rejectedRankWriteLeavesStoredAndCachedMembershipUnchanged() = fixture { f ->
+        f.storage.connection.executeUpdate(
+            "CREATE TRIGGER reject_rank_change BEFORE UPDATE ON members BEGIN SELECT RAISE(ABORT, 'fixture fault'); END",
+        )
+        assertFalse(f.repo.changeNonOwnerRank(f.next, 1, f.thirdRank, 2))
+        f.assertRanks(f.ownerRank, f.lowerRank)
     }
 
     private class Fixture(val storage: VirtualThreadSQLiteStorage) {

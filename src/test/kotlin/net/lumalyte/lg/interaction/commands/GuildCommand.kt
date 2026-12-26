@@ -90,6 +90,13 @@ class GuildCommand internal constructor(
     fun onEmoji(player: Player, @Optional emoji: String?) = handlers.onEmoji(player, emoji)
 
 
+    @Subcommand("roster")
+    @CommandCompletion("1|2")
+    fun onRoster(player: Player, @Optional page: String?) = handlers.onRoster(player, page)
+
+    @Subcommand("rosternote")
+    fun onRosterNote(player: Player, stint: String, text: String) = handlers.onRosterNote(player, stint, text)
+
     @Subcommand("history")
     @CommandPermission("lumaguilds.guild.history")
     @CommandCompletion("@players")

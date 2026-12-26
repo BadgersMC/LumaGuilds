@@ -5,7 +5,14 @@ import net.lumalyte.lg.domain.entities.MembershipHistory
 import java.util.UUID
 import java.time.Instant
 
+data class RosterNote(val author: UUID, val text: String, val createdAt: Instant)
+
 interface MembershipHistoryRepository {
+    fun removedBy(guildId: UUID, stint: UUID): UUID? = null
+
+    fun note(guildId: UUID, stint: UUID, actor: UUID, text: String): Boolean = false
+    fun notes(guildId: UUID, stint: UUID): List<RosterNote> = emptyList()
+
 
     /**
      * Opens a new history stint when a player joins a guild.

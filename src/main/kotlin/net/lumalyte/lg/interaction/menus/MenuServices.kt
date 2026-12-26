@@ -76,6 +76,7 @@ class MenuServices internal constructor(
     val guildKillLog: Lazy<net.lumalyte.lg.application.persistence.GuildKillLog>,
     val guildPrestigeStandings: Lazy<net.lumalyte.lg.application.services.GuildPrestigeStandings>,
     val guildBanService: Lazy<net.lumalyte.lg.application.services.GuildBanService>,
+    val membershipHistory: Lazy<net.lumalyte.lg.application.persistence.MembershipHistoryRepository>,
     val diplomacyLog: Lazy<net.lumalyte.lg.application.services.DiplomacyLog>,
     val prestigeHistory: Lazy<net.lumalyte.lg.application.persistence.PrestigeHistory>,
     val langService: Lazy<net.badgersmc.nexus.i18n.LangService>,

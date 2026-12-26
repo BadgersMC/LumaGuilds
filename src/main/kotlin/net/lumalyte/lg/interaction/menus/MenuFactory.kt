@@ -87,6 +87,10 @@ class MenuFactory(
      * Determines if Bedrock menus should be used for a player based on configuration and platform detection
      * Includes enhanced error handling and logging
      */
+    fun createLifetimeRoster(navigator: MenuNavigator, player: Player,
+                             guild: net.lumalyte.lg.domain.entities.Guild, page: Int = 0): Menu =
+        LifetimeRosterMenu(navigator, player, guild, page, shouldUseBedrockMenus(player), menuServices, this)
+
     internal fun shouldUseBedrockMenus(player: Player): Boolean {
         return try {
             val config = configService.loadConfig()

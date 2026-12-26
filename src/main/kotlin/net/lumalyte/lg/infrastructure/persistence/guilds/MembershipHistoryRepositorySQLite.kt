@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory
 import java.sql.SQLException
 import java.time.Instant
 import java.util.UUID
+import net.lumalyte.lg.application.persistence.RosterNote
 
 class MembershipHistoryRepositorySQLite(
     private val storage: Storage<Database>
@@ -20,7 +21,7 @@ class MembershipHistoryRepositorySQLite(
     private val logger = LoggerFactory.getLogger(MembershipHistoryRepositorySQLite::class.java)
     private var isInitialized = false
 
-    private fun ensureInitialized() {
+    internal fun ensureInitialized() {
         if (!isInitialized) {
             createTable()
             isInitialized = true
@@ -50,6 +51,41 @@ class MembershipHistoryRepositorySQLite(
         } catch (e: SQLException) {
             throw DatabaseOperationException("Failed to create membership_history table", e)
         }
+    }
+
+    override fun removedBy(guildId: UUID, stint: UUID): UUID? =
+        storage.connection.getResults(
+            """SELECT r.actor_id FROM guild_roster_removals r JOIN membership_history h ON r.stint_id=h.id
+               WHERE h.guild_id=? AND h.id=?""", guildId.toString(), stint.toString()
+        ).firstOrNull()?.let { UUID.fromString(it.getString("actor_id")) }
+
+    private val noteTable by lazy {
+        storage.connection.executeUpdate("""CREATE TABLE IF NOT EXISTS guild_roster_notes (
+            stint_id VARCHAR(36) NOT NULL, created_at VARCHAR(64) NOT NULL,
+            author_id VARCHAR(36) NOT NULL, body VARCHAR(180) NOT NULL,
+            PRIMARY KEY (stint_id, created_at, author_id))""")
+    }
+
+    override fun note(guildId: UUID, stint: UUID, actor: UUID, text: String): Boolean {
+        if (text.isBlank() || text.length > 180 || text.any { it.isISOControl() || it == '\u00A7' }) return false
+        ensureInitialized()
+        noteTable
+        return storage.connection.executeUpdate(
+            """INSERT INTO guild_roster_notes (stint_id, created_at, author_id, body)
+               SELECT id, ?, ?, ? FROM membership_history
+               WHERE guild_id = ? AND id = ? AND departure_reason IN ('KICKED','BANNED') AND departed_at IS NOT NULL""",
+            Instant.now().toString(), actor.toString(), text, guildId.toString(), stint.toString()
+        ) == 1
+    }
+
+    override fun notes(guildId: UUID, stint: UUID): List<RosterNote> {
+        ensureInitialized()
+        noteTable
+        return storage.connection.getResults(
+            """SELECT n.author_id, n.created_at, n.body FROM guild_roster_notes n
+               JOIN membership_history h ON h.id = n.stint_id WHERE h.guild_id = ? AND h.id = ?
+               ORDER BY n.created_at""", guildId.toString(), stint.toString()
+        ).map { RosterNote(UUID.fromString(it.getString("author_id")), it.getString("body"), it.getInstantNotNull("created_at")) }
     }
 
     override fun openStint(playerId: UUID, guildId: UUID): Boolean {

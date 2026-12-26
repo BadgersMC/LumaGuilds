@@ -75,6 +75,7 @@ internal fun NexusContext.nexusMenuServices(factory: MenuFactory): MenuServices 
     guildKillLog = lazy { getBean<net.lumalyte.lg.application.persistence.GuildKillLog>() },
     guildPrestigeStandings = lazy { getBean<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     guildBanService = lazy { getBean<net.lumalyte.lg.application.services.GuildBanService>() },
+    membershipHistory = lazy { getBean<net.lumalyte.lg.application.persistence.MembershipHistoryRepository>() },
     diplomacyLog = lazy { getBean<net.lumalyte.lg.application.services.DiplomacyLog>() },
     prestigeHistory = lazy { getBean<net.lumalyte.lg.application.persistence.PrestigeRepository>() as net.lumalyte.lg.application.persistence.PrestigeHistory },
     langService = lazy { getBean<net.badgersmc.nexus.i18n.LangService>() },

@@ -46,6 +46,9 @@ interface RankService {
      */
     fun deleteRank(rankId: UUID, actorId: UUID): Boolean
 
+    fun migrateAndDeleteRank(rankId: UUID, targetId: UUID, actorId: UUID,
+                             expected: Set<net.lumalyte.lg.domain.entities.Member>): Boolean = false
+
     /**
      * Sets the permissions for a rank.
      *

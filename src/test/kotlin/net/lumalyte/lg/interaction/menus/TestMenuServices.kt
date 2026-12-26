@@ -81,6 +81,7 @@ internal fun testMenuServices(
         guildKillLog = lazy { io.mockk.mockk<net.lumalyte.lg.application.persistence.GuildKillLog>(relaxed = true) },
         guildPrestigeStandings = lazy { io.mockk.mockk<net.lumalyte.lg.application.services.GuildPrestigeStandings>(relaxed = true) },
         guildBanService = lazy { io.mockk.mockk<net.lumalyte.lg.application.services.GuildBanService>(relaxed = true) },
+        membershipHistory = lazy { io.mockk.mockk<net.lumalyte.lg.application.persistence.MembershipHistoryRepository>(relaxed = true) },
         diplomacyLog = lazy { io.mockk.mockk<net.lumalyte.lg.application.services.DiplomacyLog>(relaxed = true) },
         prestigeHistory = lazy { io.mockk.mockk<net.lumalyte.lg.application.persistence.PrestigeHistory>(relaxed = true) },
         langService = pick(net.badgersmc.nexus.i18n.LangService::class) { mockk(relaxed = true) },

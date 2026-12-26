@@ -158,6 +158,16 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
         @Arg("emoji", required = false) @Greedy @Suggests(UNLOCKED_EMOJIS) emoji: String? = null,
     ) = handlers.onEmoji(player, emoji)
 
+    @Subcommand("roster")
+    @PlayerOnly
+    fun roster(@Context player: Player, @Arg("page", required = false) @Greedy @Suggests(ALLY_SLOTS) page: String? = null) =
+        handlers.onRoster(player, page)
+
+    @Subcommand("rosternote")
+    @PlayerOnly
+    fun rosterNote(@Context player: Player, @Arg("stint") stint: String, @Arg("text") @Greedy text: String) =
+        handlers.onRosterNote(player, stint, text)
+
     @Subcommand("history")
     @Permission("lumaguilds.guild.history")
     @PlayerOnly

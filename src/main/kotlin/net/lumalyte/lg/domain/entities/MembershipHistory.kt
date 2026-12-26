@@ -3,7 +3,7 @@ package net.lumalyte.lg.domain.entities
 import java.time.Instant
 import java.util.UUID
 
-enum class DepartureReason { LEFT, KICKED, DISBANDED }
+enum class DepartureReason { LEFT, KICKED, DISBANDED, BANNED }
 
 data class MembershipHistory(
     val id: UUID,

@@ -83,6 +83,9 @@ class NexusGuildCommandDispatchTest {
         Case("ranks chat", "guild ranks chat on") { onRanksChat(it, "on") },
         Case("emoji", "guild emoji") { onEmoji(it, null) },
         Case("emoji", "guild emoji :fire:") { onEmoji(it, ":fire:") },
+        Case("roster", "guild roster") { onRoster(it, null) },
+        Case("roster", "guild roster 2") { onRoster(it, "2") },
+        Case("rosternote", "guild rosternote stint-id sample departure note") { onRosterNote(it, "stint-id", "sample departure note") },
         Case("history", "guild history Some Player") { onHistory(it, "Some Player") },
         Case("chatsettings", "guild chatsettings") { onChatSettings(it) },
         Case("chat", "guild chat") { onGuildChat(it) },
@@ -150,7 +153,7 @@ class NexusGuildCommandDispatchTest {
 
     @Test
     fun `cases cover legacy and fork guild routes`() {
-        assertEquals(68 + 1, cases.map { it.path }.toSet().size)
+        assertEquals(70 + 1, cases.map { it.path }.toSet().size)
     }
 
     @Test
