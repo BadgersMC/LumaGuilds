@@ -9,6 +9,7 @@ import net.lumalyte.lg.infrastructure.i18n.bedrock
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.interaction.menus.guild.RecruitmentResponseSession
 import net.lumalyte.lg.interaction.menus.guild.GuildLeaderboardSource
+import net.lumalyte.lg.interaction.menus.guild.LeaderboardBadges
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
@@ -81,10 +82,12 @@ internal class BedrockGuildLeaderboardMenu(
                 tab = index; page = 0; open()
             }
         }
+        val badges = LeaderboardBadges.forPage(snapshot, services)
         snapshot.rows.forEach { row ->
-            action("#${row.rank} ${row.guild.name}${if (row.guild.id == own?.id) " (you)" else ""}\n" +
+            val name = "#${row.rank} ${row.guild.name}${if (row.guild.id == own?.id) " (you)" else ""}"
+            action(badges.bedrockName(name, row.prestige) + "\n" +
                 "${row.score} ${labels[tab]} · ${row.members} ${lang.bedrock("dialog_v2.members")}" +
-                (if (row.prestige > 0) " · Prestige ${net.lumalyte.lg.domain.values.PrestigeNumeral.of(row.prestige)}" else "")) {
+                (if (row.prestige > 0) " · Prestige ${row.prestigeDetail(tab, labels.first())}" else "")) {
                 menuNavigator.openMenu(BedrockGuildRecruitmentMenu(menuNavigator, player, logger, row.guild.id, dependencies = bedrockDependencies))
             }
         }

@@ -26,6 +26,7 @@ internal fun testListenerLumaGuildsExpansionDependencies(): net.lumalyte.lg.infr
         questService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.QuestService>() },
         storage = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         seasonalElo = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator>() },
+        prestigeHistory = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.persistence.PrestigeHistory>() },
         prestigeStandings = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     )
 

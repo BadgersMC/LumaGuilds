@@ -75,6 +75,7 @@ internal fun Scope.legacyLumaGuildsExpansionDependencies(): net.lumalyte.lg.infr
         questService = lazy { get<net.lumalyte.lg.application.services.QuestService>() },
         storage = lazy { get<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         seasonalElo = lazy { get<net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator>() },
+        prestigeHistory = lazy { get<net.lumalyte.lg.application.persistence.PrestigeHistory>() },
         prestigeStandings = lazy { get<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     )
 

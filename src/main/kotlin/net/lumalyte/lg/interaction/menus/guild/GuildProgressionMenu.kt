@@ -455,7 +455,9 @@ class GuildProgressionMenu(
             meta.displayName(lang.gui("menu.guild_progression.rank.name"))
             // REQ-285: the guild's actual place, matching the leaderboard's level standings.
             val standing = runCatching {
-                GuildLeaderboardSource(guildService, memberService, services.questService.value).levelStanding(guild.id)
+                GuildLeaderboardSource(guildService, memberService, services.questService.value) {
+                    services.prestigeHistory.value.standings().associate { it.guildId to it.prestige }
+                }.levelStanding(guild.id)
             }.getOrNull()
             meta.lore(listOfNotNull(
                 standing?.let { (rank, total) -> lang.gui("menu.guild_progression.rank.standing", "rank" to rank, "total" to total) },

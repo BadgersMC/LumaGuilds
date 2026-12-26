@@ -75,6 +75,7 @@ internal fun NexusContext.nexusLumaGuildsExpansionDependencies(): net.lumalyte.l
         questService = lazy { getBean<net.lumalyte.lg.application.services.QuestService>() },
         storage = lazy { getBean<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         seasonalElo = lazy { getBean<net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator>() },
+        prestigeHistory = lazy { getBean<net.lumalyte.lg.application.persistence.PrestigeHistory>() },
         prestigeStandings = lazy { getBean<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     )
 

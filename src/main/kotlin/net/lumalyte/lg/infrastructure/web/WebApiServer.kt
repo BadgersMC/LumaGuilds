@@ -123,7 +123,7 @@ class WebApiServer(
                 respondJson(exchange, 401, mapOf("error" to "unauthorized")); return
             }
             val feed = prestigeFeed ?: run { respondJson(exchange, 503, mapOf("error" to "prestige_unavailable")); return }
-            val bytes = net.lumalyte.lg.infrastructure.web.handlers.PrestigeHallFeed.GSON.toJson(feed.build())
+            val bytes = net.lumalyte.lg.infrastructure.web.handlers.PrestigeHallFeed.json(feed.build())
                 .toByteArray(StandardCharsets.UTF_8)
             exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
             exchange.responseHeaders.add("Cache-Control", "no-store")

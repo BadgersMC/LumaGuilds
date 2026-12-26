@@ -165,7 +165,9 @@ data class WebApiConfig(
     var bearerToken: String = "",
     var leaderboardLimitMax: Int = 50,
     var leaderboardLimitDefault: Int = 10,
-    var topMembersPerGuild: Int = 5
+    var topMembersPerGuild: Int = 5,
+    /** REQ-309: send each guild's Hall statue outfit in the prestige feed. */
+    var prestigeStatues: Boolean = false
 )
 
 data class GuildConfig(

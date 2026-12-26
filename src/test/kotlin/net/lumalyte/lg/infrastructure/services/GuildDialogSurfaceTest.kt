@@ -62,6 +62,17 @@ internal class GuildDialogSurfaceTest {
         assertNull(GuildDialogSurface.resolve(GuiTheme.ENTHUSIA) { null })
     }
 
+    @Test fun prestigeCardsKeepTheirDialogBackground() {
+        val icon = Component.text("\uB025").font(Key.key("nexo:default"))
+        val cards = assertNotNull(GuildDialogCards.resolve({ id ->
+            ResolvedNexoGlyph("\uE500", "lumaguilds:dialogs", false, id)
+        }, "enthusia"))
+        val panel = assertNotNull(cards.renderColumns(
+            listOf(Component.text("#1 Everlights ").append(icon), Component.text("23 members · Prestige I · Level 60")),
+            listOf(Component.text("160"), Component.text("LEVEL"))))
+        assertEquals(44, GuildDialogSurface.bodyHeight(message(panel)))
+    }
+
     @Test fun itemInsetsAndUnknownDescriptionsAreNotGuessed() {
         val item = mockk<ItemDialogBody> {
             every { height() } returns 16

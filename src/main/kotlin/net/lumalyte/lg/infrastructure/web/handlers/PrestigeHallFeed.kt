@@ -7,16 +7,24 @@ import net.lumalyte.lg.application.persistence.PrestigeAdministration
 import net.lumalyte.lg.application.persistence.PrestigeHistory
 import net.lumalyte.lg.config.PrestigeConfig
 import net.lumalyte.lg.domain.rewards.AppliedPrestige
+import net.lumalyte.lg.domain.rewards.HallArmorMaterial
+import net.lumalyte.lg.domain.rewards.HallArmorPart
+import net.lumalyte.lg.domain.rewards.HallArmorPiece
+import net.lumalyte.lg.domain.rewards.HallDisplay
 import net.lumalyte.lg.domain.rewards.HallRanking
+import net.lumalyte.lg.domain.rewards.HallSlot
 import net.lumalyte.lg.domain.rewards.RewardCatalog
 import net.lumalyte.lg.domain.values.PrestigeRolePlan
 import net.lumalyte.lg.infrastructure.web.dto.BannerDto
+import net.lumalyte.lg.infrastructure.web.dto.PrestigeArmorPieceDto
 import net.lumalyte.lg.infrastructure.web.dto.PrestigeGuildDto
 import net.lumalyte.lg.infrastructure.web.dto.PrestigeGuildRefDto
 import net.lumalyte.lg.infrastructure.web.dto.PrestigeHistoryDto
 import net.lumalyte.lg.infrastructure.web.dto.PrestigeRecentDto
 import net.lumalyte.lg.infrastructure.web.dto.PrestigeRewardDto
 import net.lumalyte.lg.infrastructure.web.dto.PrestigeSnapshotDto
+import net.lumalyte.lg.infrastructure.web.dto.PrestigeStatueArmorDto
+import net.lumalyte.lg.infrastructure.web.dto.PrestigeStatueDto
 import net.lumalyte.lg.infrastructure.web.dto.PrestigeTierDto
 import net.lumalyte.lg.infrastructure.web.dto.PrestigeTotalsDto
 import java.security.MessageDigest
@@ -40,6 +48,8 @@ class PrestigeHallFeed(
     /** Whether the Tier III extra market stall is live (it needs EnthusiaMarket). */
     private val stallsLive: () -> Boolean,
     private val clock: () -> Instant = Instant::now,
+    /** REQ-309: off until the website accepts the `statue` field. */
+    private val statues: () -> Boolean = { false },
 ) {
     /** The guild details the feed shows, behind one seam so tests need no Bukkit services. */
     interface Guilds {
@@ -49,6 +59,10 @@ class PrestigeHallFeed(
         /** Current members with when they joined. */
         fun members(guildId: UUID): Map<UUID, Instant>
         fun banner(guildId: UUID): BannerDto?
+        /** REQ-309: what the guild's Hall statue wears, or null if it cannot be read. */
+        fun display(guildId: UUID): HallDisplay?
+        fun owner(guildId: UUID): UUID?
+        fun playerName(playerId: UUID): String?
     }
 
     fun build(): PrestigeSnapshotDto {
@@ -128,6 +142,26 @@ class PrestigeHallFeed(
             memberCount = members.size,
             banner = guilds.banner(guildId)?.let { it.copy(patterns = it.patterns.take(16)) },
             history = timeline,
+            statue = if (statues()) guilds.display(guildId)?.let { statue(guildId, it, current) } else null,
+        )
+    }
+
+    /** REQ-309: the same choices and defaults the in-game statue is built from. */
+    private fun statue(guildId: UUID, display: HallDisplay, tier: Int): PrestigeStatueDto {
+        val skin = display.skin ?: guilds.owner(guildId)
+        fun theme(slot: HallSlot) = display.wearing(slot)?.name?.lowercase()
+        fun piece(part: HallArmorPart) = (display.armor[part] ?: HallArmorPiece(HallArmorMaterial.forTier(tier))).let {
+            PrestigeArmorPieceDto(it.material.name.lowercase(), it.trimPattern, it.trimMaterial, it.dye, it.assetName)
+        }
+        return PrestigeStatueDto(
+            skinId = skin?.toString(),
+            skin = skin?.let(guilds::playerName)?.take(32),
+            title = theme(HallSlot.TITLE),
+            color = theme(HallSlot.NAMEPLATE),
+            plinth = theme(HallSlot.PLINTH),
+            armor = PrestigeStatueArmorDto(
+                piece(HallArmorPart.HEAD), piece(HallArmorPart.CHEST), piece(HallArmorPart.LEGS), piece(HallArmorPart.FEET),
+            ),
         )
     }
 
@@ -146,7 +180,7 @@ class PrestigeHallFeed(
     private fun time(at: Instant): String = at.truncatedTo(ChronoUnit.SECONDS).toString()
 
     private fun revision(body: PrestigeSnapshotDto): String =
-        MessageDigest.getInstance("SHA-256").digest(GSON.toJson(body).toByteArray(Charsets.UTF_8))
+        MessageDigest.getInstance("SHA-256").digest(json(body).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
     companion object {
@@ -157,5 +191,14 @@ class PrestigeHallFeed(
         const val MAX_CREDITED = 100
         /** Nulls are part of the contract, so they are written out. */
         val GSON = GsonBuilder().disableHtmlEscaping().serializeNulls().create()
+
+        /** The response body. REQ-309: `statue` is dropped rather than written as null, as its absence is the contract. */
+        fun json(snapshot: PrestigeSnapshotDto): String {
+            val body = GSON.toJsonTree(snapshot).asJsonObject
+            body.getAsJsonArray("guilds").map { it.asJsonObject }
+                .filter { it.get("statue").isJsonNull }
+                .forEach { it.remove("statue") }
+            return GSON.toJson(body)
+        }
     }
 }

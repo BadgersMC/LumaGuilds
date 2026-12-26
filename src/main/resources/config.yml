@@ -137,6 +137,10 @@ web_api:
   # How many member UUIDs to include per guild (for player-head rotation
   # on the site if it doesn't render the banner).
   top_members_per_guild: 5
+  # Add each guild's Hall statue outfit to /api/community/prestige (REQ-309).
+  # Turn this on only once the website accepts it: a website that does not know
+  # the field rejects the whole feed.
+  prestige_statues: false
 
 # =====================================
 # Guild System Configuration

@@ -134,7 +134,8 @@ class ConfigServiceBukkit(private val configProvider: () -> FileConfiguration): 
             bearerToken = config.getString("web_api.bearer_token", "") ?: "",
             leaderboardLimitMax = config.getInt("web_api.leaderboard_limit_max", 50),
             leaderboardLimitDefault = config.getInt("web_api.leaderboard_limit_default", 10),
-            topMembersPerGuild = config.getInt("web_api.top_members_per_guild", 5)
+            topMembersPerGuild = config.getInt("web_api.top_members_per_guild", 5),
+            prestigeStatues = config.getBoolean("web_api.prestige_statues", false)
         )
     }
 

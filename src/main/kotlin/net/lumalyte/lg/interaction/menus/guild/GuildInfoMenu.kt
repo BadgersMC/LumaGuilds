@@ -106,9 +106,10 @@ class GuildInfoMenu(private val menuNavigator: MenuNavigator, private val player
         page = page.coerceIn(0, pages - 1)
 
         pane.addItem(descriptionItem(), 2, 0)
-        pane.addItem(levelItem(), 3, 0)
-        pane.addItem(guildCard(members, entries.count { it.online }), 4, 0)
-        pane.addItem(prestigeItem(), 5, 0)
+        val prestige = GuildInfoPrestige.of(prestigeHistory, guild.id)
+        pane.addItem(levelItem(prestige), 3, 0)
+        pane.addItem(guildCard(members, entries.count { it.online }, prestige), 4, 0)
+        pane.addItem(prestigeItem(prestige), 5, 0)
         pane.addItem(relationsItem(), 6, 0)
 
         val contributions = if (isMember) runCatching { bankService.getMemberContributions(guild.id) }.getOrDefault(emptyList())
@@ -180,19 +181,19 @@ class GuildInfoMenu(private val menuNavigator: MenuNavigator, private val player
         return GuiItem(item) { player.sendMessage(lang.msg("menu.guild_info.description.chat_prefix").append(rendered)) }
     }
 
-    private fun levelItem(): GuiItem = GuiItem(
+    private fun levelItem(prestige: GuildInfoPrestige): GuiItem = GuiItem(
         NexoItemProvider.getItemStackOrFallback("lg_level") { ItemStack.of(Material.EXPERIENCE_BOTTLE) }
-            .name(lang.gui("guild_page.level.name", "level" to guild.level))
+            .name(lang.gui("guild_page.level.name", "level" to prestige.displayedLevel(guild.level)))
             .lore(lang.gui("guild_page.level.members", "limit" to memberService.getMemberLimit(guild.id))),
     )
 
-    private fun guildCard(members: Set<Member>, online: Int): GuiItem {
+    private fun guildCard(members: Set<Member>, online: Int, prestige: GuildInfoPrestige): GuiItem {
         val leaderRank = rankService.listRanks(guild.id).minByOrNull { it.priority }
         val leader = members.firstOrNull { it.rankId == leaderRank?.id }?.let { Bukkit.getOfflinePlayer(it.playerId).name }
             ?: lang.raw("menu.guild_info.fallback.unknown_player")
         val item = NexoItemProvider.getItemStackOrFallback("lg_nav_info") { ItemStack.of(Material.NAME_TAG) }
             .name(lang.gui("guild_page.card.name", "guild" to guild.name))
-        prestigeLine()?.let(item::lore)
+        item.lore(prestigeLine(prestige))
         guild.tag?.let { item.lore(lang.gui("menu.guild_info.overview.tag", "tag" to ColorCodeUtils.toMiniMessage(it))) }
         guild.emoji?.let { item.lore(lang.gui("menu.guild_info.overview.emoji", "emoji" to nexoEmojiService.emojiToFontTag(it))) }
         item.lore(lang.gui("guild_page.card.leader", "leader" to leader))
@@ -210,10 +211,9 @@ class GuildInfoMenu(private val menuNavigator: MenuNavigator, private val player
     }
 
     /** REQ-237: the prestige badge, tier and level under the guild's name; level alone before any prestige. */
-    private fun prestigeLine(): net.kyori.adventure.text.Component? {
-        val prestige = GuildInfoPrestige.of(prestigeHistory, guild.id) as? GuildInfoPrestige.Prestiged
-            ?: return lang.gui("menu.guild_info.overview.level_only", "level" to guild.level)
-        val line = lang.gui("menu.guild_info.overview.prestige", "tier" to PrestigeNumeral.of(prestige.current), "level" to guild.level)
+    private fun prestigeLine(prestige: GuildInfoPrestige): net.kyori.adventure.text.Component {
+        if (prestige !is GuildInfoPrestige.Prestiged) return lang.gui("menu.guild_info.overview.level_only", "level" to prestige.displayedLevel(guild.level))
+        val line = lang.gui("menu.guild_info.overview.prestige", "tier" to PrestigeNumeral.of(prestige.current), "level" to prestige.displayedLevel(guild.level))
         return withBadge(prestige.current, line)
     }
 
@@ -256,8 +256,7 @@ class GuildInfoMenu(private val menuNavigator: MenuNavigator, private val player
         }
     }
 
-    private fun prestigeItem(): GuiItem {
-        val prestige = GuildInfoPrestige.of(prestigeHistory, guild.id)
+    private fun prestigeItem(prestige: GuildInfoPrestige): GuiItem {
         val item = PrestigeIcon.item((prestige as? GuildInfoPrestige.Prestiged)?.current ?: 0)
             .name(lang.gui("menu.guild_info.prestige.name"))
         when (prestige) {

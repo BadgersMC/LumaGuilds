@@ -38,7 +38,16 @@ data class GuildLeaderboardEntryDto(
     val peaceful: Boolean? = null,
     val seasonalElo: Int? = null,
     // Only the authenticated directory supplies the roster; public leaderboard responses omit it.
-    val memberUuids: List<String>? = null
+    val memberUuids: List<String>? = null,
+    // Directory only, like the roster. Null when the ranks could not be read.
+    val memberRanks: List<GuildRankMembersDto>? = null
+)
+
+/** One guild rank, highest first, and the members who hold it. */
+data class GuildRankMembersDto(
+    val name: String,
+    val priority: Int,
+    val memberUuids: List<String>
 )
 
 data class BannerDto(

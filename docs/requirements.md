@@ -1103,3 +1103,12 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-307
 **Event-driven.** WHEN a guild member clicks Custom Deposit or Custom Withdraw in the guild bank menu THE SYSTEM SHALL close the menu, ask for the amount in chat, consume the next chat line instead of posting it publicly, apply the deposit or withdrawal with the same checks as the preset buttons when the line is a positive whole number (commas and underscores allowed), reject anything else with a message, treat `cancel` as cancelling, and reopen the bank menu afterwards.
+
+### REQ-308
+**Event-driven.** WHEN a hologram requests the level leaderboard THE SYSTEM SHALL use the same capped cumulative levels and tie order as the guild menu. The existing `top_level_<rank>_name` SHALL append the configured prestige icon for completed tiers, `raw_name` SHALL return the original name, and `level` and `value` SHALL show the cumulative level. Other categories SHALL keep their names and scores.
+
+### REQ-309
+**Event-driven.** WHEN the website requests the Hall of Prestige feed (REQ-301) and `web_api.prestige_statues` is true, THE SYSTEM SHALL add to each guild a `statue` showing what its Hall statue wears: the skin's player UUID and name (the chosen member, else the guild owner), the title, nameplate and plinth themes, and all four armor pieces with trim, leather dye and custom texture, using the tier default for any piece the guild has not picked. It SHALL leave `statue` out, not write it as null, while the setting is false (the default) or when that guild's display cannot be read, because the website rejects a feed with fields it does not know.
+
+### REQ-310
+**Event-driven.** WHEN the website requests `GET /api/community/guild-directory` with the web API bearer token, THE SYSTEM SHALL list each guild's ranks from highest to lowest (visible name without color codes, priority, and the UUIDs of the members holding it), including ranks nobody holds. It SHALL leave out a member whose rank no longer exists, SHALL send no ranks for a guild whose ranks can't be read or whose roster is over 200 while still serving the rest of the directory, and SHALL never add ranks to the public leaderboard.

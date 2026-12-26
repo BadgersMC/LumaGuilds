@@ -11,8 +11,11 @@ private val CARD_SPACING = Key.key("lumaguilds:dialog_spacing_v2")
 internal class GuildDialogCards(private val parts: Map<String, Component>) {
     /** Separate measured columns keep statuses out of long guild names/descriptions. */
     fun renderColumns(left: List<Component>, right: List<Component>): Component? {
-        val lhs = left.flatMap { GuildDialogText.rows(it, 306) ?: return null }
+
         val rhs = right.flatMap { GuildDialogText.rows(it, 180) ?: return null }
+        // Reserve the measured score column and a 6px gap so prestige details can use the rest.
+        val available = 498 - 12 - (rhs.maxOfOrNull { it.second } ?: 0)
+        val lhs = left.flatMap { GuildDialogText.rows(it, available) ?: return null }
         val result = Component.text().append(parts.getValue("card_top")).append(Component.newline())
         for (index in 0 until maxOf(lhs.size, rhs.size)) {
             val l = lhs.getOrNull(index) ?: (Component.empty() to 0)
