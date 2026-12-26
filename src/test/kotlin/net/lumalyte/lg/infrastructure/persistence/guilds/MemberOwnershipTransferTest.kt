@@ -84,6 +84,45 @@ internal class MemberOwnershipTransferTest {
         assertEquals(1, visits().count { it.isOpen })
     }
 
+    @Test fun committedTransferInvalidatesOldWebhookAndFailedTransferPreservesIt() = fixture { f ->
+        val db = f.storage.connection
+        db.executeUpdate(
+            "INSERT INTO guild_discord_webhook_routes VALUES (?, ?, ?, ?)",
+            f.guild.toString(), "GUILD_CHAT", f.owner.playerId.toString(), "fixture-only",
+        )
+        fun count() = db.getFirstRow(
+            "SELECT COUNT(*) AS n FROM guild_discord_webhook_routes WHERE guild_id = ?", f.guild.toString(),
+        )!!.getInt("n")
+        val other = UUID.randomUUID()
+        db.executeUpdate(
+            "INSERT INTO guild_discord_webhook_routes VALUES (?, ?, ?, ?)",
+            other.toString(), "ACTIVITY", f.owner.playerId.toString(), "fixture-only",
+        )
+        val bindings = listOf("guild_discord_inbox", "guild_discord_mod_inbox", "guild_discord_admin_inbox")
+        for (table in bindings) {
+            db.executeUpdate("INSERT INTO $table VALUES (?, ?, ?, ?)", f.guild.toString(), "rev", "123", "gen")
+        }
+        db.executeUpdate("INSERT INTO guild_discord_companion VALUES (?, ?, ?, ?, ?)",
+            "123", f.guild.toString(), f.owner.playerId.toString(), "rev", 1)
+        fun checkBindings(expected: Int) {
+            for (table in bindings + "guild_discord_companion") {
+                assertEquals(expected, db.getFirstRow("SELECT COUNT(*) AS n FROM $table WHERE guild_id = ?",
+                    f.guild.toString())!!.getInt("n"), table)
+            }
+        }
+        assertFalse(f.repo.transferOwnership(f.owner, f.next, UUID.randomUUID()))
+        assertEquals(1, count())
+        checkBindings(1)
+        assertTrue(f.repo.transferOwnership(f.owner, f.next, f.lowerRank))
+        assertEquals(0, count())
+        checkBindings(0)
+        assertEquals(1, db.getFirstRow(
+            "SELECT COUNT(*) AS n FROM guild_discord_webhook_routes WHERE guild_id = ?", other.toString(),
+        )!!.getInt("n"))
+        assertTrue(f.repo.transferOwnership(f.next.copy(rankId = f.ownerRank), f.owner.copy(rankId = f.lowerRank), f.lowerRank))
+        assertEquals(0, count(), "Returning to the old owner cannot reactivate the old destination")
+    }
+
     @Test fun commitsBothRanks() {
         fixture { f ->
             assertTrue(f.repo.transferOwnership(f.owner, f.next, f.lowerRank))

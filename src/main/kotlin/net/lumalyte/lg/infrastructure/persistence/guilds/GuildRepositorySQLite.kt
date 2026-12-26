@@ -119,6 +119,7 @@ class GuildRepositorySQLite(
         storage.connection.connection.use {
             it.ensureGuildVaultSchema()
             GuildChatReconnectSettingsSchema.create(it)
+            GuildDiscordBindings.create(it)
             GuildDescriptionSchema.ensure(it)
         }
         createGuildHomesTable()
@@ -859,6 +860,7 @@ class GuildRepositorySQLite(
             }
             connection.deleteGuildRelations(guildId)
             GuildChatReconnectSettingsSchema.delete(connection, guildId)
+            GuildDiscordBindings.clear(connection, guildId)
             // REQ-163: keep a prestiged guild's name before its reward account goes.
             net.lumalyte.lg.infrastructure.persistence.migrations.PrestigeTombstoneSchema
                 .recordIfPrestiged(connection, guildId, deletedAt)
@@ -1316,6 +1318,7 @@ class GuildRepositorySQLite(
                 try {
                     lockGuildBeforeDeletion(connection, guildId)
                     GuildChatReconnectSettingsSchema.delete(connection, guildId)
+                    GuildDiscordBindings.clear(connection, guildId)
                     deleteRewardOwnershipState(connection, guildId)
                     connection.prepareStatement("DELETE FROM guild_progression WHERE guild_id = ?").use {
                         it.setString(1, guildId.toString())
