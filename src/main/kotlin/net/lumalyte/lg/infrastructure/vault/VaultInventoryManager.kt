@@ -7,6 +7,7 @@ import net.lumalyte.lg.application.utilities.ValuableItemChecker
 import net.lumalyte.lg.config.VaultConfig
 import net.lumalyte.lg.interaction.inventory.VaultInventoryHolder
 import org.bukkit.Bukkit
+import org.bukkit.entity.HumanEntity
 import org.bukkit.entity.Player
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.ItemStack
@@ -358,6 +359,18 @@ class VaultInventoryManager(
     fun getViewersForVault(guildId: UUID): List<ViewerSession> {
         return viewerSessions.values.filter { it.guildId == guildId }
     }
+
+    /**
+     * Gets everyone who really has the shared vault inventory open.
+     *
+     * Viewer sessions are dropped when idle, so they can miss a player whose vault is still open.
+     * Must be called on the server thread.
+     *
+     * @param guildId The guild ID.
+     * @return A copy of the current viewers, safe to iterate while closing them.
+     */
+    fun getOpenViewers(guildId: UUID): List<HumanEntity> =
+        sharedInventories[guildId]?.viewers?.toList().orEmpty()
 
     /**
      * Checks if a player is currently viewing a vault.
