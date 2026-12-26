@@ -1028,6 +1028,7 @@ class LumaGuilds : JavaPlugin() {
         server.pluginManager.registerEvents(ToolRemovalListener(), this)
         server.pluginManager.registerEvents(WorldClaimProtectionListener(), this)
         server.pluginManager.registerEvents(CloseInventoryListener(), this)
+        server.pluginManager.registerEvents(net.lumalyte.lg.interaction.listeners.MenuDragProtectionListener(), this)
     }
 
     /**

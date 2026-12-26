@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Menus no longer swallow items
+
+- Dragging a stack across empty slots in a menu, which lost the items when the menu closed, is now blocked. The same
+  applies to the gold withdraw window, which also lost shift-clicked items.
+
 ### Hall statues on the website
 
 - The Hall of Prestige feed can include what each guild's Hall statue wears (REQ-309): skin, title, nameplate, plinth

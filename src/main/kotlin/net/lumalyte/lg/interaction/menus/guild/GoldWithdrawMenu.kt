@@ -16,6 +16,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryCloseEvent
+import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.ItemStack
@@ -194,8 +195,12 @@ class GoldWithdrawMenu(
     @EventHandler
     fun onInventoryClick(event: InventoryClickEvent) {
         if (event.whoClicked.uniqueId != player.uniqueId) return
-        if (event.clickedInventory != inventory) return
         if (!isOpen) return
+        if (event.clickedInventory != inventory) {
+            // A shift-click would move the item into this window, which discards it on close.
+            if (event.view.topInventory == inventory && event.isShiftClick) event.isCancelled = true
+            return
+        }
 
         event.isCancelled = true
 
@@ -227,6 +232,13 @@ class GoldWithdrawMenu(
     }
 
     @EventHandler
+    fun onInventoryDrag(event: InventoryDragEvent) {
+        if (event.whoClicked.uniqueId != player.uniqueId) return
+        if (event.view.topInventory != inventory) return
+        if (event.rawSlots.any { it < inventory.size }) event.isCancelled = true
+    }
+
+    @EventHandler
     fun onInventoryClose(event: InventoryCloseEvent) {
         if (event.player.uniqueId != player.uniqueId) return
         if (event.inventory != inventory) return
@@ -250,6 +262,7 @@ class GoldWithdrawMenu(
     private fun unregisterListeners() {
         InventoryClickEvent.getHandlerList().unregister(this)
         InventoryCloseEvent.getHandlerList().unregister(this)
+        InventoryDragEvent.getHandlerList().unregister(this)
         PlayerQuitEvent.getHandlerList().unregister(this)
     }
 }
