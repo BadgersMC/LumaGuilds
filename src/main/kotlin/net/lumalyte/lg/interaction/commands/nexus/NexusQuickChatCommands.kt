@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.commands.nexus
 
+import net.lumalyte.lg.interaction.commands.GuildCommandHandlers
 import net.badgersmc.nexus.commands.annotations.Arg
 import net.badgersmc.nexus.commands.annotations.Command
 import net.badgersmc.nexus.commands.annotations.Context
@@ -24,14 +25,15 @@ import org.bukkit.entity.Player
  *
  * ACF exposed two @Default handlers per root (no-args usage and vararg message).
  * Nexus gets exactly ONE default route per root with an optional greedy message:
- * null/blank shows the legacy usage text, anything else dispatches via RoseChat.
+ * Bare /gc and /gac toggle their channel. Messages still dispatch via RoseChat.
  */
 
 private const val QUICK_CHAT_PERMISSION = "lumaguilds.guild.chat"
 
 /** `/gc [message]` — one-shot guild chat without changing the player's channel. */
 @Command(name = "gc")
-class NexusQuickGuildChatCommand(
+internal class NexusQuickGuildChatCommand(
+    private val handlers: GuildCommandHandlers,
     private val lang: LangService,
     private val guildService: GuildService,
     private val penaltyService: PenaltyService,
@@ -46,10 +48,7 @@ class NexusQuickGuildChatCommand(
         if (!player.requireGuildMembership(guildService, lang)) return
 
         if (message.isNullOrBlank()) {
-            player.sendMessage(lang.msg("command.migrated.quick_guild_chat.default.quick_guild_chat"))
-            player.sendMessage(lang.msg("command.migrated.quick_guild_chat.default.use_gc_message_to_send_a_single"))
-            player.sendMessage(lang.msg("command.migrated.quick_ally_chat.default.your_chat_channel_won_t_change_you"))
-            player.sendMessage(lang.msg("command.migrated.quick_guild_chat.default.to_toggle_permanent_guild_chat_mode_use"))
+            handlers.onGuildChat(player)
             return
         }
 
@@ -71,7 +70,8 @@ class NexusQuickGuildChatCommand(
 
 /** `/gac [message]` — one-shot ally chat without changing the player's channel. */
 @Command(name = "gac")
-class NexusQuickAllyChatCommand(
+internal class NexusQuickAllyChatCommand(
+    private val handlers: GuildCommandHandlers,
     private val lang: LangService,
     private val guildService: GuildService,
 ) {
@@ -85,10 +85,7 @@ class NexusQuickAllyChatCommand(
         if (!player.requireGuildMembership(guildService, lang)) return
 
         if (message.isNullOrBlank()) {
-            player.sendMessage(lang.msg("command.migrated.quick_ally_chat.default.quick_ally_chat"))
-            player.sendMessage(lang.msg("command.migrated.quick_ally_chat.default.use_gac_message_to_send_a_single"))
-            player.sendMessage(lang.msg("command.migrated.quick_ally_chat.default.your_chat_channel_won_t_change_you"))
-            player.sendMessage(lang.msg("command.migrated.quick_ally_chat.default.to_toggle_permanent_ally_chat_mode_use"))
+            handlers.onAllyChat(player)
             return
         }
 
