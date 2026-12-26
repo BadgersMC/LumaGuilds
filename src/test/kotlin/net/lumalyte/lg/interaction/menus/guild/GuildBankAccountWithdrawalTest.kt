@@ -63,6 +63,8 @@ internal class GuildBankAccountWithdrawalTest {
     private var lastTransaction: UUID? = null
     private val balance get() = sql.getBalance(guildId)
 
+    private lateinit var chat: net.lumalyte.lg.interaction.listeners.ChatInputListener
+
     @BeforeEach fun setup() {
         server = MockBukkit.mock()
         val plugin = MockBukkit.createMockPlugin("Vault")
@@ -131,7 +133,9 @@ internal class GuildBankAccountWithdrawalTest {
             every { raw(any()) } returns "localized"
         }
         stopKoin()
+        chat = net.lumalyte.lg.interaction.listeners.ChatInputListener(configService)
         startKoin { modules(module {
+            single { chat }
             single { manager }; single { lang }; single { members }; single { physical }
             single<BankService> { bank }; single<GuildService> { mockk(relaxed = true) }
             single<MenuFactory> { mockk(relaxed = true) }
@@ -145,6 +149,33 @@ internal class GuildBankAccountWithdrawalTest {
         stopKoin()
         unmockkAll()
         MockBukkit.unmock()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun submitWithdrawal(line: String) {
+        menu = spyk(menu)
+        every { menu.open() } just Runs
+        GuildBankMenu::class.java.getDeclaredMethod("openCustomAmountDialog", TransactionType::class.java)
+            .apply { isAccessible = true }.invoke(menu, TransactionType.WITHDRAWAL)
+        assertTrue(chat.isInInputMode(player))
+        val event = org.bukkit.event.player.AsyncPlayerChatEvent(true, player, line, mutableSetOf())
+        chat.onPlayerChatFallbackHighest(event)
+        assertTrue(event.isCancelled)
+        assertFalse(chat.isInInputMode(player))
+        server.scheduler.performTicks(2)
+        verify(exactly = 1) { menu.open() }
+    }
+
+    @Test fun customWithdrawalUsesAccountOnce() {
+        submitWithdrawal("1,000")
+        assertEquals(0, balance)
+        assertEquals(1_000.0, personalGold)
+    }
+
+    @Test fun cancellingCustomWithdrawalLeavesBalancesUntouched() {
+        submitWithdrawal("cancel")
+        assertEquals(1_000, balance)
+        assertEquals(0.0, personalGold)
     }
 
     @Test fun creditsFullInventoryAccount() {

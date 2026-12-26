@@ -90,6 +90,7 @@ internal class GuildListenerRegistration(
         listen(graph.spawnBannerListener)
         listen(net.lumalyte.lg.interaction.listeners.GuildVaultCraftingPreventionListener())
         listen(GuildVaultFuelPreventionListener())
+        listen(net.lumalyte.lg.interaction.listeners.MenuDragProtectionListener())
 
         val progressionEventListener = graph.progressionEventListener
         // Cancels/joins only its child flush job, then drains pending XP before the context closes.
