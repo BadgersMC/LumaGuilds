@@ -11,6 +11,24 @@ class GuildInboxRegistrationTest {
     @TempDir lateinit var root: File
     private var allowed = true
 
+    @Test fun paperDiscoversCleanupListenersWithoutBedrockLibraries() {
+        val target = GuildWebhookManagement::class.java.name
+        val isolated = object : ClassLoader(javaClass.classLoader) {
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                if (name.startsWith("org.geysermc.")) throw ClassNotFoundException(name)
+                if (name != target) return super.loadClass(name, resolve)
+                findLoadedClass(name)?.let { return it }
+                val bytes = parent.getResourceAsStream(name.replace('.', '/') + ".class")!!.use { it.readBytes() }
+                return defineClass(name, bytes, 0, bytes.size).also { if (resolve) resolveClass(it) }
+            }
+        }
+        // Paper inspects every declared method, including Kotlin's synthetic form callbacks.
+        val events = isolated.loadClass(target).declaredMethods
+            .filter { it.isAnnotationPresent(org.bukkit.event.EventHandler::class.java) }
+            .map { it.parameterTypes.single().simpleName }.toSet()
+        assertTrue(events.containsAll(setOf("GuildOwnershipTransferEvent", "GuildDisbandedEvent")))
+    }
+
     private fun management(): GuildWebhookManagement {
         val plugin = mockk<Plugin>()
         every { plugin.dataFolder } returns root

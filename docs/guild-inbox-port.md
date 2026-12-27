@@ -127,3 +127,13 @@ records 165 passes and five POSIX skips on Windows. All five passed separately
 with synthetic credentials on Jimfs (token-posix26.log). Native Linux file
 permissions still require verification on the target filesystem.
 The final registration selection passed 83 tests with no skips and both packaging checks.
+
+## Paper 26.4.1 local integration
+
+Keep webhook cleanup available on Java-only servers. Verify a migration twice on a healthy schema and recover missing claim tables without disturbing sibling rows. Run with synthetic data and no external delivery.
+
+At b43aa265 Paper build 90 skipped GuildWebhookManagement because a synthetic callback required CustomFormResponse. GuildInboxRegistrationTest reproduced NoClassDefFoundError with Geyser libraries hidden. The form callback now lives outside the listener. The first corrected trial passed all nine checks but logged a needless SQLite repair. ClaimVerificationTest reproduced two false warnings. Validation now uses the same canonical claim table list for detection and repair, creates missing tables with idempotent DDL and leaves party_requests to its repository. The test drops each permissions table in turn and checks that an unrelated flag survives. Recreating an absent table cannot recover lost rows.
+
+The final run passed 179 tests with no skips, both packaging gates and verifyProductionCommandCutover. The offline schema rehearsal used a SQLite backup of the first disposable boot. The second probe used the existing local database with no missing-table warning or LumaGuilds error. Both Paper and disposable SQL exited cleanly. Local review JAR SHA-256 ac0d72e9605cf93fc7ae5b8e8607d11260a8c1172b6db2ac199e6a486fbb0751.
+
+With LuckPerms, RoseChat RC-4 and EnthusiaStaff in shadow migration, the probe saw one transfer and one disband cleanup registration. It checked four channel classifications, cancellation and empty audiences for synthetic legacy and Paper input, one next-tick delivery and replacement revocation. It called registered Guilds and RoseChat handlers in order on the main thread. This does not cover actual async player traffic, Staff interception, Discord delivery or Floodgate forms. External update and hash lookups failed in isolation. No production or client changes.

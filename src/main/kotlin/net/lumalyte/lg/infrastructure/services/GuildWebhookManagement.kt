@@ -190,14 +190,11 @@ internal class GuildWebhookManagement(
             if (!closed.get() && player.isOnline && input.isNotBlank() && input.length <= 256 && canSend()) send(input)
         }
         if (isBedrock(player)) {
-            val form = org.geysermc.cumulus.form.CustomForm.builder()
-                .title("Guild Admin Chat")
-                .input("Message", "Send one private message")
-                .validResultHandler { response ->
-                    val input = response.asInput(0).orEmpty()
-                    Bukkit.getScheduler().runTask(plugin, Runnable { submit(input) })
-                }.build()
-            return org.geysermc.floodgate.api.FloodgateApi.getInstance().sendForm(player.uniqueId, form)
+            return try {
+                BedrockAdminChatPrompt.open(plugin, player, ::submit)
+            } catch (_: LinkageError) {
+                false
+            }
         }
         if (!RecruitmentPresentation.supportsDialog(player)) return false
         RecruitmentPresentation.input(
@@ -304,5 +301,19 @@ internal class GuildWebhookManagement(
             GuildWebhookStream.ADMIN_CHAT to "Guild admin chat",
             GuildWebhookStream.ALLY_CHAT to "Ally chat",
         )
+    }
+}
+
+// Paper reflects every listener method, including synthetic callbacks. Keep Cumulus optional.
+private object BedrockAdminChatPrompt {
+    fun open(plugin: Plugin, player: Player, submit: (String) -> Unit): Boolean {
+        val form = org.geysermc.cumulus.form.CustomForm.builder()
+            .title("Guild Admin Chat")
+            .input("Message", "Send one private message")
+            .validResultHandler { response ->
+                val input = response.asInput(0).orEmpty()
+                Bukkit.getScheduler().runTask(plugin, Runnable { submit(input) })
+            }.build()
+        return org.geysermc.floodgate.api.FloodgateApi.getInstance().sendForm(player.uniqueId, form)
     }
 }
