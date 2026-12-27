@@ -31,6 +31,8 @@ data class AchievementRecord(
     val rewarded: Set<String> = emptySet(),
     val receipts: Set<String> = emptySet(),
     val tracked: String? = null,
+    /** Eligible intents not yet admitted to shared SQL; absent in pre-outbox player data. */
+    val pendingGuildXp: Set<GuildXpIntent> = emptySet(),
 )
 
 data class AchievementChange(val record: AchievementRecord, val completed: List<GuildAchievement>)

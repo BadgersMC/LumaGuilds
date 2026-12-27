@@ -157,6 +157,7 @@ internal fun NexusContext.registerProgressionBindings() {
             guildXp = { guild, amount, payout -> getBean<ProgressionService>()
                 .awardSystemExperienceOnce(guild, amount, net.lumalyte.lg.domain.values.ExperienceSource.GUILD_ADVANCEMENT, payout) },
             playtimeStore = net.lumalyte.lg.infrastructure.persistence.guilds.MemberPlaytimeStoreSQL(progressionStorage()),
+            outbox = net.lumalyte.lg.infrastructure.persistence.guilds.GuildXpOutboxSQL(progressionStorage()),
             xpEligibility = net.lumalyte.lg.infrastructure.services.AdvancementXpConnections.check(
                 { getBean<ConfigService>().loadConfig().advancementXp }, getBean(),
             ),

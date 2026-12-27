@@ -65,6 +65,12 @@ class PermanentExperienceService(
     private fun awardEligible(request: ExperienceAwardRequest, policy: ExperiencePolicy): ExperienceAwardResult {
         val requestedXp =
             requestedXp(request, policy) ?: return ExperienceAwardResult.Rejected(AwardRejection.INVALID_UNITS)
+        // Explicitly configured dated boosts can include GUILD_ADVANCEMENT. Refuse rather
+        // than overpay the one contractual, fixed-value WinterFell transaction.
+        if (request.transactionId == net.lumalyte.lg.domain.achievements.WinterFellOpeningXp.slot &&
+            (request.source != ExperienceSource.GUILD_ADVANCEMENT || request.actorId != null ||
+                request.units !in setOf(47_500, 50_000) || requestedXp != request.units || policy.isCapped)
+        ) return ExperienceAwardResult.Rejected(AwardRejection.INELIGIBLE)
         return repository.awardAtomically(request, policy, requestedXp, policy.windowContaining(request.occurredAt))
     }
 

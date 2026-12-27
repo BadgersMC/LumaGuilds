@@ -777,6 +777,7 @@ fun progressionModule() = module {
         guildXp = { guild, amount, payout -> get<net.lumalyte.lg.application.services.ProgressionService>()
             .awardSystemExperienceOnce(guild, amount, net.lumalyte.lg.domain.values.ExperienceSource.GUILD_ADVANCEMENT, payout) },
         playtimeStore = net.lumalyte.lg.infrastructure.persistence.guilds.MemberPlaytimeStoreSQL(get()),
+        outbox = net.lumalyte.lg.infrastructure.persistence.guilds.GuildXpOutboxSQL(get()),
         xpEligibility = net.lumalyte.lg.infrastructure.services.AdvancementXpConnections.check(
             { get<ConfigService>().loadConfig().advancementXp }, get())) }
     single { net.lumalyte.lg.application.services.GuildActionCoordinator() }
