@@ -1066,17 +1066,26 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
 
     internal var webhookManagement: net.lumalyte.lg.infrastructure.services.GuildWebhookManagement? = null
 
-    fun onAdminChat(player: Player, action: String?) {
+    private fun openAdminQuick(player: Player): Boolean {
+        val management = webhookManagement ?: return false
+        fun currentGuild() = guildService.getPlayerGuilds(player.uniqueId).singleOrNull()?.id
+        val originalGuild = currentGuild() ?: return false
         val chats = guildChatListener
+        // A player may also have admin access in a different guild when the form returns.
+        return management.openAdminQuick(player, {
+            currentGuild() == originalGuild && chats.canUseAdminChat(player)
+        }) {
+            if (chats.adminChat(player, it) == null) player.sendMessage(lang.msg("guild_webhook.admin_chat.unavailable"))
+        }
+    }
+
+    fun onAdminChat(player: Player, action: String?) {
         if (action != null) {
-            val opened = action.equals("quick", ignoreCase = true) &&
-                webhookManagement?.openAdminQuick(player, { chats.canUseAdminChat(player) }) {
-                    if (chats.adminChat(player, it) == null) player.sendMessage(lang.msg("guild_webhook.admin_chat.unavailable"))
-                } == true
+            val opened = action.equals("quick", ignoreCase = true) && openAdminQuick(player)
             if (!opened) player.sendMessage(lang.msg("guild_webhook.admin_chat.unavailable"))
             return
         }
-        player.sendMessage(when (chats.adminChat(player, null)) {
+        player.sendMessage(when (guildChatListener.adminChat(player, null)) {
             true -> lang.msg("guild_webhook.admin_chat.on")
             false -> lang.msg("guild_webhook.admin_chat.off")
             null -> lang.msg("guild_webhook.admin_chat.unavailable")
