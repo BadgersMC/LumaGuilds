@@ -26,6 +26,8 @@ class ExperienceAwardRepositorySQL(
         createTables()
     }
 
+    private val timestamps = XpTimestampStorage(storage)
+
     override fun awardAtomically(
         request: ExperienceAwardRequest,
         policy: ExperiencePolicy,
@@ -40,7 +42,8 @@ class ExperienceAwardRepositorySQL(
         return storage.connection.connection.use { connection ->
             connection.committingTransaction {
                 reserveWriter(connection, request.guildId)
-                ExperienceAwardTransaction(connection, mariaDb, curve).award(request, policy, requestedXp, window)
+                ExperienceAwardTransaction(connection, mariaDb, curve, timestamps)
+                    .award(request, policy, requestedXp, window)
             }
         }
     }
@@ -65,7 +68,7 @@ class ExperienceAwardRepositorySQL(
         policy: ExperiencePolicy,
         requestedXp: Int,
     ): ExperienceAwardResult {
-        val transaction = ExperienceAwardTransaction(connection, mariaDb, curveProvider())
+        val transaction = ExperienceAwardTransaction(connection, mariaDb, curveProvider(), timestamps)
         return transaction.award(request, policy, requestedXp, policy.windowContaining(request.occurredAt))
     }
 

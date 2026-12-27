@@ -39,3 +39,13 @@ The local Paper 26.4.1 comparison failed the old cave vine assertion in paper27-
 Guilds uses ChannelClassification and AcceptedPrivateChat. All three upstream workflows pinned official RoseChat 17948312, which has neither type. The earlier local build used a paired dependency instead. The red source comparison is in rose36-red.log. Apply the fork's paired dependency steps to the current Nexus workflows, retain Java 21 for the dependency fallback and Java 25 for Guilds. Restore the documented discord-webhooks.enabled switch with a disabled default.
 
 Verified the paired archive against its pinned SHA-256 and GitHub source 298c6434, an ancestor of RoseChat PR 12. The harness extracted a byte-identical JAR and rejected a corrupt fixture, intercepting the fallback before a source build. The exact dependency passed 257 selected tests with six conditional skips, both packaging checks and the production command gate. See pinned36.csv and bash36.log. Remote CI and the fallback source build remain unverified. This is a compile dependency only. The RoseChat server hold remains in force.
+
+## Integration review for PR 264
+
+Keep a delayed admin quick-chat reply bound to the guild that opened the prompt. Recheck access at submission even if the client bypasses the validation callback. AdminQuickChatPromptTest reproduced an unintended send after switching guilds. The isolated fix passed 18 checks including a same-ID rename and permission revocation.
+
+Use the physical timestamp type of each XP table. A migrated MariaDB fixture rejected an epoch value for last_level_up and failed to read an existing DATETIME receipt. A direct progression save also failed on SQLite-specific syntax. GuildXpOutboxSQLTest covers replay, subsecond receipts, existing history and cleanup. ProgressionRewardRepositorySQLTest covers the direct save path and the recent level-up boundary. Keep the original creation timestamp across awards.
+
+Before deployment, rehearse on a protected copy of the target database. Back up the ledger and measure the lock and disk impact of widening the original MariaDB experience_transactions.timestamp from DATETIME to DATETIME(3). This ALTER may rebuild the table. The migration preserves existing seconds but cannot recover previously discarded milliseconds. Verify historic and recent receipts before enabling payouts. Existing integer ledgers and SQLite keep epoch milliseconds.
+
+CI runs the reward SQL suite once and retains its reports. Both claims modes run in the production command startup check. A dependency pin used to compile private chat does not authorize a RoseChat server update.

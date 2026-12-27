@@ -229,6 +229,7 @@ class MariaDBMigrations(private val plugin: JavaPlugin, private val connection: 
                 updateDatabaseVersion(GuildHomeAccessGrantSchema.VERSION)
                 currentDbVersion = GuildHomeAccessGrantSchema.VERSION
             }
+            ensureXpReceiptPrecision()
             GuildDescriptionSchema.ensure(connection)
             RelationsSchemaRepair.ensure(connection)
             LegacyAllyHomeRewardSchema.create(connection, mariaDb = true)
@@ -258,6 +259,25 @@ class MariaDBMigrations(private val plugin: JavaPlugin, private val connection: 
             // Do not accidentally commit when rollback itself failed.
             // The caller closes the failed connection instead.
             if (migrationSucceeded) connection.autoCommit = true
+        }
+    }
+
+    /**
+     * Opening payout proofs compare receipt times to millisecond event boundaries. Widen only the original
+     * DATETIME(0) definition. Existing seconds remain intact, and epoch ledgers and higher precision are untouched.
+     * This one-time ALTER may rebuild and lock the ledger. Rehearse on a production-sized copy before rollout.
+     */
+    private fun ensureXpReceiptPrecision() {
+        val legacy = """
+            SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'experience_transactions' AND COLUMN_NAME = 'timestamp'
+              AND DATA_TYPE = 'datetime' AND DATETIME_PRECISION = 0
+              AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA = '' AND COLUMN_COMMENT = ''
+        """.trimIndent()
+        connection.createStatement().use { statement ->
+            if (statement.executeQuery(legacy).use { it.next() }) {
+                statement.execute("ALTER TABLE experience_transactions MODIFY COLUMN timestamp DATETIME(3) NOT NULL")
+            }
         }
     }
 
@@ -499,7 +519,7 @@ class MariaDBMigrations(private val plugin: JavaPlugin, private val connection: 
                 source VARCHAR(255) NOT NULL,
                 description TEXT,
                 actor_id VARCHAR(36),
-                timestamp DATETIME NOT NULL,
+                timestamp DATETIME(3) NOT NULL,
                 FOREIGN KEY (guild_id) REFERENCES guilds(id) ON DELETE CASCADE,
                 INDEX idx_experience_transactions_guild_id (guild_id),
                 INDEX idx_experience_transactions_timestamp (timestamp),
