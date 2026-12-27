@@ -26,6 +26,43 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class GuildLeaderboardProjectionServiceTest {
+    @Test fun stoppedProjectionCannotPublishIntoANewSchedule() {
+        val plugin = mockk<LumaGuilds>(relaxed = true)
+        every { plugin.isEnabled } returns true
+        val scheduler = plugin.server.scheduler
+        val timers = mutableListOf<Runnable>()
+        val workers = mutableListOf<Runnable>()
+        val publishes = mutableListOf<Runnable>()
+        every { scheduler.runTaskTimer(plugin, capture(timers), any(), any()) } returns mockk(relaxed = true)
+        every { scheduler.runTaskAsynchronously(plugin, capture(workers)) } returns mockk(relaxed = true)
+        every { scheduler.runTask(plugin, capture(publishes)) } returns mockk(relaxed = true)
+        val projector = io.mockk.spyk(GuildLeaderboardProjectionService(
+            plugin, guilds, members, claims, gold, kills, leaderboards,
+        ))
+        val snapshot = mockk<GuildLeaderboardProjectionService.Snapshot>()
+        every { projector.captureSnapshot() } returns snapshot
+        every { projector.reconcile(snapshot) } returns GuildLeaderboardProjectionResult(
+            setOf(GuildLeaderboardProjectionKey(ExtendedLeaderboardType.entries.first(), LeaderboardPeriod.entries.first())),
+            1, 0, mapOf(UUID.randomUUID() to 1),
+        )
+        val deliveries = mutableListOf<String>()
+        fun start() = projector.start({ deliveries += "XP" }) { deliveries += "banner" }
+        start()
+        timers.single().run()
+        workers.single().run()
+        projector.stop()
+        start()
+        publishes.single().run()
+        assertTrue(deliveries.isEmpty(), "Stale publication reached the replacement schedule")
+        timers.first().run()
+        assertEquals(1, workers.size)
+        timers.last().run()
+        workers.last().run()
+        publishes.last().run()
+        assertEquals(listOf("banner", "XP"), deliveries)
+        projector.stop()
+    }
+
     private val guilds = mockk<GuildRepository>()
     private val members = mockk<MemberRepository>()
     private val claims = mockk<ClaimRepository>()

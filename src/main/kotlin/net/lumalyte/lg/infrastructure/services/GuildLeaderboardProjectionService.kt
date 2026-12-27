@@ -45,7 +45,7 @@ class GuildLeaderboardProjectionService(
     private val leaderboardRepository: LeaderboardRepository,
 ) {
     private val logger = LoggerFactory.getLogger(GuildLeaderboardProjectionService::class.java)
-    private val running = AtomicBoolean(false)
+    @Volatile private var active: Any? = null
     private var task: BukkitTask? = null
 
     fun start(
@@ -53,27 +53,32 @@ class GuildLeaderboardProjectionService(
         onChanged: (Set<GuildLeaderboardProjectionKey>) -> Unit = {},
     ) {
         if (task != null) return
+        val schedule = Any()
+        val running = AtomicBoolean(false)
+        active = schedule
         task = plugin.server.scheduler.runTaskTimer(
             plugin,
             Runnable {
-                if (!running.compareAndSet(false, true)) return@Runnable
+                if (active !== schedule || !running.compareAndSet(false, true)) return@Runnable
                 val snapshot = runCatching { captureSnapshot() }.getOrElse { error ->
                     running.set(false)
                     logger.error("Failed to capture guild leaderboard projection snapshot", error)
                     return@Runnable
                 }
-                plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable worker@{
                     try {
+                        if (active !== schedule || !plugin.isEnabled) return@worker
                         val result = reconcile(snapshot)
                         if ((result.changedBoards.isNotEmpty() || result.masteryRanks.isNotEmpty()) && plugin.isEnabled) {
-                            plugin.server.scheduler.runTask(plugin, Runnable {
+                            plugin.server.scheduler.runTask(plugin, Runnable publish@{
+                                if (active !== schedule || !plugin.isEnabled) return@publish
                                 try {
                                     if (result.changedBoards.isNotEmpty()) onChanged(result.changedBoards)
                                 } catch (error: Exception) {
                                     logger.error("Failed to refresh guild leaderboard displays", error)
                                 }
                                 try {
-                                    if (result.masteryRanks.isNotEmpty()) onMasteryRanks(result.masteryRanks)
+                                    if (active === schedule && plugin.isEnabled && result.masteryRanks.isNotEmpty()) onMasteryRanks(result.masteryRanks)
                                 } catch (error: Exception) {
                                     logger.error("Failed to publish guild leaderboard mastery standings", error)
                                 }
@@ -92,6 +97,7 @@ class GuildLeaderboardProjectionService(
     }
 
     fun stop() {
+        active = null
         task?.cancel()
         task = null
     }

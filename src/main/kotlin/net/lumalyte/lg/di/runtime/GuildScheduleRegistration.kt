@@ -78,6 +78,7 @@ internal class GuildScheduleRegistration(
         val spawnBanners = graph.spawnBannerService
         val projection = graph.guildLeaderboardProjectionService
         val mastery = graph.guildAchievementRuntime
+        shutdown.register(ShutdownStage.INTEGRATIONS, "guild leaderboard projection") { projection.stop() }
         projection.start(onMasteryRanks = { ranks ->
             if (plugin.server.onlinePlayers.isNotEmpty()) {
                 ranks.forEach { (guildId, rank) ->
@@ -87,9 +88,8 @@ internal class GuildScheduleRegistration(
         }) { changed ->
             changed.forEach { key -> spawnBanners.refreshLeaderboard(key.type, key.period) }
         }
-        shutdown.register(ShutdownStage.INTEGRATIONS, "guild leaderboard projection") { projection.stop() }
-        spawnBanners.start()
         shutdown.register(ShutdownStage.INTEGRATIONS, "spawn banner refresh") { spawnBanners.stop() }
+        spawnBanners.start()
 
         val bannermanRenderer = graph.bannermanRenderService
         bannermanRenderer.sweepOrphans()

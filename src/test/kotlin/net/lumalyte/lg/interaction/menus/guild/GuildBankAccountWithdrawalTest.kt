@@ -186,6 +186,43 @@ internal class GuildBankAccountWithdrawalTest {
         verify(exactly = 1) { menu.open() }
     }
 
+    @Suppress("DEPRECATION")
+    private fun queuedWithdrawal(): org.bukkit.event.player.AsyncPlayerChatEvent {
+        menu = spyk(menu)
+        every { menu.open() } just Runs
+        GuildBankMenu::class.java.getDeclaredMethod("openCustomAmountDialog", TransactionType::class.java)
+            .apply { isAccessible = true }.invoke(menu, TransactionType.WITHDRAWAL)
+        val event = org.bukkit.event.player.AsyncPlayerChatEvent(true, player, "500", mutableSetOf<org.bukkit.entity.Player>(server.addPlayer()))
+        chat.onPlayerChatFallbackLowest(event)
+        assertTrue(event.isCancelled)
+        return event
+    }
+
+    @Test fun replacementPromptDiscardsAlreadyQueuedWithdrawal() {
+        queuedWithdrawal()
+        val replacement = mockk<net.lumalyte.lg.interaction.listeners.ChatInputHandler>()
+        chat.startInputMode(player, replacement)
+        server.scheduler.performTicks(2)
+        assertEquals(1_000, balance)
+        assertEquals(0.0, personalGold)
+        assertTrue(chat.stopInputMode(player, replacement))
+        verify(exactly = 0) { menu.open() }
+    }
+
+    @Test fun legacyAndPaperDeliveryStayPrivateAndExecuteOnlyOnce() {
+        val legacy = queuedWithdrawal()
+        val paper = mockk<io.papermc.paper.event.player.AsyncChatEvent>(relaxed = true)
+        every { paper.player } returns player
+        every { paper.message() } returns Component.text("500")
+        chat.onPlayerChat(paper)
+        verify { paper.isCancelled = true }
+        assertTrue(legacy.recipients.isEmpty())
+        server.scheduler.performTicks(2)
+        assertEquals(500, balance)
+        assertEquals(500.0, personalGold)
+        verify(exactly = 1) { menu.open() }
+    }
+
     @Test fun customWithdrawalUsesAccountOnce() {
         submitWithdrawal("1,000")
         assertEquals(0, balance)

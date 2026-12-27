@@ -1004,12 +1004,11 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
             if (!opened) player.sendMessage(lang.msg("guild_webhook.admin_chat.unavailable"))
             return
         }
-        val result = when (chats.adminChat(player, null)) {
-            true -> "on"
-            false -> "off"
-            null -> "unavailable"
-        }
-        player.sendMessage(lang.msg("guild_webhook.admin_chat.$result"))
+        player.sendMessage(when (chats.adminChat(player, null)) {
+            true -> lang.msg("guild_webhook.admin_chat.on")
+            false -> lang.msg("guild_webhook.admin_chat.off")
+            null -> lang.msg("guild_webhook.admin_chat.unavailable")
+        })
     }
 
     fun onWebhook(player: Player, stream: String?, action: String?) {

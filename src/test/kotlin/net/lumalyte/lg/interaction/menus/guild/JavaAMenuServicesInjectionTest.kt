@@ -302,7 +302,7 @@ class JavaAMenuServicesInjectionTest {
 
         invoke(menu, "finishDeposit", true)
 
-        verify(exactly = 1) { physical.withDepositInventory<Any?>(player.uniqueId, any(), setOf(13, 22), any()) }
+        verify(exactly = 1) { physical.withDepositInventory<Any?>(player.uniqueId, any(), setOf(11, 13, 22), any()) }
     }
 
     @Test

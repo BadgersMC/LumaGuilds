@@ -49,133 +49,72 @@ class ChatInputListener(
         }
     }
 
-    // Track players who are in input mode with their handlers
-    private val inputModePlayers = java.util.concurrent.ConcurrentHashMap<UUID, ChatInputHandler>()
+    private class Prompt(val player: Player, val handler: ChatInputHandler) {
+        val queued = java.util.concurrent.atomic.AtomicBoolean()
+    }
 
-    /** Disconnecting discards private input so the next session cannot submit an old form. */
+    private val prompts = java.util.concurrent.ConcurrentHashMap<UUID, Prompt>()
+
+    private fun prompt(player: Player) = prompts[player.uniqueId]?.takeIf { it.player === player }
+
     @EventHandler
-    fun onQuit(event: PlayerQuitEvent) {
-        stopInputMode(event.player)
-    }
+    fun onQuit(event: PlayerQuitEvent) = stopInputMode(event.player)
 
-    /**
-     * Registers a player as being in input mode with a handler
-     */
     fun startInputMode(player: Player, handler: ChatInputHandler) {
-        inputModePlayers[player.uniqueId] = handler
+        prompts[player.uniqueId] = Prompt(player, handler)
     }
 
-    /**
-     * Removes a player from input mode
-     */
     fun stopInputMode(player: Player) {
-        inputModePlayers.remove(player.uniqueId)
+        val current = prompt(player) ?: return
+        prompts.remove(player.uniqueId, current)
     }
 
-    /** Cancels only the expected prompt; an old timeout cannot remove a newer prompt. */
     fun stopInputMode(player: Player, handler: ChatInputHandler): Boolean {
-        val removed = inputModePlayers.remove(player.uniqueId, handler)
-        return removed
+        val current = prompt(player) ?: return false
+        return current.handler === handler && prompts.remove(player.uniqueId, current)
     }
 
-    /**
-     * Checks if a player is in input mode
-     */
-    fun isInInputMode(player: Player): Boolean {
-        return inputModePlayers.containsKey(player.uniqueId)
-    }
+    fun isInInputMode(player: Player): Boolean = prompt(player)?.queued?.get() == false
 
-    @EventHandler(priority = EventPriority.HIGHEST) // Note: Priority configurable via party.chat_input_listener_priority in config.yml
+    // Legacy chat and Paper chat may both see the same line before the next tick.
+    fun ownsChat(player: Player): Boolean = prompt(player) != null
+
+    @EventHandler(priority = EventPriority.LOWEST)
     fun onPlayerChat(event: AsyncChatEvent) {
-        val player = event.player
-        if (inputModePlayers.containsKey(player.uniqueId)) {
-            handleChatInput(event)
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    fun onPlayerChatMonitor(event: AsyncChatEvent) {
-        val player = event.player
-        if (inputModePlayers.containsKey(player.uniqueId)) {
-            // Monitor cancelled status for debugging if needed
-        }
-    }
-
-    // Fallback for older server versions or plugins that don't use AsyncChatEvent
-    // Using deprecated AsyncPlayerChatEvent intentionally for broader compatibility
-    @Suppress("DEPRECATION")
-    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
-    fun onPlayerChatFallbackHighest(event: org.bukkit.event.player.AsyncPlayerChatEvent) {
-        val player = event.player
-        if (inputModePlayers.containsKey(player.uniqueId)) {
-            handleChatInputFallback(event)
-        }
+        val current = prompt(event.player) ?: return
+        event.isCancelled = true
+        event.viewers().clear()
+        enqueue(current) { PlainTextComponentSerializer.plainText().serialize(event.message()) }
     }
 
     @Suppress("DEPRECATION")
-    @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.LOWEST)
     fun onPlayerChatFallbackLowest(event: org.bukkit.event.player.AsyncPlayerChatEvent) {
-        val player = event.player
-        if (inputModePlayers.containsKey(player.uniqueId)) {
-            handleChatInputFallback(event)
-        }
+        val current = prompt(event.player) ?: return
+        event.isCancelled = true
+        event.recipients.clear()
+        enqueue(current) { event.message }
     }
 
     @Suppress("DEPRECATION")
-    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
-    fun onPlayerChatFallbackMonitor(event: org.bukkit.event.player.AsyncPlayerChatEvent) {
-        val player = event.player
-        if (inputModePlayers.containsKey(player.uniqueId)) {
-            // Monitor cancelled status for debugging if needed
-        }
-    }
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun onPlayerChatFallbackHighest(event: org.bukkit.event.player.AsyncPlayerChatEvent) =
+        onPlayerChatFallbackLowest(event)
 
-    private fun handleChatInput(event: AsyncChatEvent) {
-        val player = event.player
-        val handler = inputModePlayers[player.uniqueId]
-
-        // Cancel the chat event to prevent it from being sent to other players
-        event.isCancelled = true
-
-        // Convert Adventure Component to plain text for processing
-        val plainTextSerializer = PlainTextComponentSerializer.plainText()
-        val input = plainTextSerializer.serialize(event.message()).trim()
-
-        processChatInput(player, handler, input)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun handleChatInputFallback(event: org.bukkit.event.player.AsyncPlayerChatEvent) {
-        val player = event.player
-        val handler = inputModePlayers[player.uniqueId]
-
-        // Cancel the chat event to prevent it from being sent to other players
-        event.isCancelled = true
-
-        // Get plain text from the message
-        val input = event.message.trim()
-
-        processChatInput(player, handler, input)
-    }
-
-    private fun processChatInput(player: Player, handler: ChatInputHandler?, input: String) {
-        if (handler == null || !inputModePlayers.remove(player.uniqueId, handler)) return
-        // Check if player wants to cancel
-        if (input.equals("cancel", ignoreCase = true)) {
-
-            // Schedule cancel callback on main thread (in case it opens GUIs)
+    private fun enqueue(current: Prompt, text: () -> String) {
+        if (!current.queued.compareAndSet(false, true)) return
+        val player = current.player
+        try {
+            val input = text().trim()
             org.bukkit.Bukkit.getScheduler().runTask(net.lumalyte.lg.common.PluginKeys.getPlugin(), Runnable {
-                if (player.isOnline) handler.onCancel(player)
+                // A replacement prompt (even with the same handler) or disconnect revokes the callback.
+                if (!prompts.remove(player.uniqueId, current) || !player.isOnline) return@Runnable
+                if (input.equals("cancel", ignoreCase = true)) current.handler.onCancel(player)
+                else current.handler.onChatInput(player, input)
             })
-            return
+        } catch (error: RuntimeException) {
+            prompts.remove(player.uniqueId, current)
+            throw error
         }
-
-        // Process the input using the handler
-        // IMPORTANT: Schedule on main thread because handlers often reopen GUIs
-        org.bukkit.Bukkit.getScheduler().runTask(net.lumalyte.lg.common.PluginKeys.getPlugin(), Runnable {
-            if (player.isOnline) handler.onChatInput(player, input)
-        })
-
-        // Remove from input mode
     }
 }

@@ -975,8 +975,7 @@ class GuildBankMenu(
                 }
             }
 
-            // Play success sound
-            player.playSound(player.location, SUCCESS_SOUND, 1.0f, 1.0f)
+            // Each transaction handler already emits its own success or failure feedback.
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             player.sendMessage(lang.msg("menu.bank.feedback.processing_error", "reason" to e.message))
@@ -1012,7 +1011,12 @@ class GuildBankMenu(
 
     companion object CustomAmount {
         /** REQ-307: "5000", "5,000" or "5_000"; anything else (or zero/negative) is rejected. */
-        internal fun parseCustomAmount(input: String): Int? =
-            input.trim().replace(",", "").replace("_", "").toIntOrNull()?.takeIf { it > 0 }
+        internal fun parseCustomAmount(input: String): Int? {
+            val value = input.trim()
+            if (!amountPattern.matches(value)) return null
+            return value.replace(",", "").replace("_", "").toIntOrNull()?.takeIf { it > 0 }
+        }
+
+        private val amountPattern = Regex("[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,3}(?:_[0-9]{3})+")
     }
 }
