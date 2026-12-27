@@ -29,3 +29,7 @@ The combined34 run reproduced one rejected-write cache failure on SQLite and the
 An unsafe terrain confirmation must never grant access to another destination. Preserve the original source guild, host, slot, world and block, isolate the prompt from set-home and verify access at confirmation and after countdown. The ten-second override must still be valid at arrival. Late confirmations can therefore expire during travel. Safe visits also recheck the destination. Review confirmed the menu separately compares the selected home and applies the service policy. The command uses block coordinates for centered destinations.
 
 The isolated Nexus harness recorded 16 failing dispatch tests and two further lookup failure cases (ally33-red.log and ally33-lookup-red.log). All 115 isolated checks passed afterward in ally33-green-c.log.
+
+## REQ-176 quest discovery
+
+The local Paper 26.4.1 comparison failed the old cave vine assertion in paper27-quest28b.log. Only kelp among these four tips is a farm crop under REQ-176. The corrected Paper probe in paper27-quest28c.log passed all four tip and segment checks. Align the two test expectations with the specified list. The three discovery and enchantment cases still require Paper item component support missing from MockBukkit. No quest generation changes.
