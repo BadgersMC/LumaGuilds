@@ -1111,6 +1111,7 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
                 entry.isOpen -> lang.msg("command.migrated.guild.history.current")
                 entry.departureReason == DepartureReason.LEFT -> lang.msg("command.migrated.guild.history.left")
                 entry.departureReason == DepartureReason.KICKED -> lang.msg("command.migrated.guild.history.kicked")
+                entry.departureReason == DepartureReason.BANNED -> lang.msg("command.migrated.guild.history.banned")
                 entry.departureReason == DepartureReason.DISBANDED -> lang.msg("command.migrated.guild.history.guild_disbanded")
                 else -> null
             }

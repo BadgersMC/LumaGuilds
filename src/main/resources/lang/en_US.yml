@@ -1913,6 +1913,7 @@ command:
         joined_date: ' <dark_gray>— <gray>joined <yellow><join_date>'
         joined_prefix: ' <dark_gray><index>. '
         kicked: '<red>● Kicked'
+        banned: '<red>● Banned'
         left: '<gray>● Left'
         player_has_never_played_on_this_server: '<red>Player ''<gold><target_player_name><red>'' has never played on this server.'
         status_separator: ' <dark_gray>· '
