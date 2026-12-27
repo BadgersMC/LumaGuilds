@@ -35,9 +35,13 @@ import org.bukkit.Location
 import org.bukkit.command.Command
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
+import java.time.Clock
 import java.util.UUID
 
-internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
+internal class GuildCommandHandlers @JvmOverloads constructor(
+    dependencies: GuildCommandDependencies,
+    private val clock: Clock = Clock.systemUTC(),
+) {
 
     private val lang: LangService by dependencies.lang
     private val relationService: net.lumalyte.lg.application.services.RelationService by dependencies.relationService
@@ -85,7 +89,10 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
         player: Player, target: Location, confirmCommand: String,
         guildId: UUID? = null, homeName: String? = null,
     ): Boolean {
-        val result = GuildHomeSafety.checkAndRemember(player, target, guildId, homeName)
+        return reportHomeSafety(player, GuildHomeSafety.checkAndRemember(player, target, guildId, homeName), confirmCommand)
+    }
+
+    private fun reportHomeSafety(player: Player, result: GuildHomeSafety.SafetyResult, confirmCommand: String): Boolean {
         if (result.safe) return true
 
         val reason = when (requireNotNull(result.issue)) {
@@ -748,13 +755,28 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
         }
     }
 
+    private data class AllyHomeVisit(
+        val source: UUID,
+        val host: UUID,
+        val slot: Int,
+        val location: Location,
+        val expiresAt: Long? = null,
+    )
+
+    // Only the shared, synchronous guild command handler owns these single-use prompts.
+    private val pendingAllyHomes = mutableMapOf<UUID, AllyHomeVisit>()
+
     fun onAllyHome(player: Player, guildName: String, confirm: String?) {
-        if (guildName.lowercase() == "confirm" || confirm?.lowercase() == "confirm") {
-            handleAllyHomeConfirm(player)
+        val action = confirm?.trim()?.lowercase()
+        if (guildName.equals("confirm", ignoreCase = true) && action.isNullOrEmpty()) {
+            handleAllyHomeConfirm(player, null, null)
             return
         }
         // REQ-180: "/g allyhome <guild> 2" uses that guild's second allied home.
-        val slot = when (confirm?.trim()) {
+        val slot = when (action) {
+            "confirm" -> return handleAllyHomeConfirm(player, guildName, null)
+            "1 confirm" -> return handleAllyHomeConfirm(player, guildName, 1)
+            "2 confirm" -> return handleAllyHomeConfirm(player, guildName, 2)
             null, "", "1" -> 1
             "2" -> 2
             else -> {
@@ -772,26 +794,45 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
         val targetGuild = resolveAllyTarget(player, guildName, ownGuild) ?: return
         val targetLocation = resolveAllyHomeLocation(player, ownGuild, targetGuild, slot) ?: return
 
-        val config = configService.loadConfig()
-        if (config.guild.homeTeleportSafetyCheck &&
-            !checkHomeSafety(player, targetLocation, "/guild allyhome ${targetGuild.id} confirm")) {
-            return
+        val visit = AllyHomeVisit(ownGuild.id, targetGuild.id, slot, targetLocation)
+        if (configService.loadConfig().guild.homeTeleportSafetyCheck) {
+            val safety = GuildHomeSafety.evaluateSafety(targetLocation)
+            if (!safety.safe) {
+                val now = clock.millis()
+                pendingAllyHomes.values.removeIf { it.expiresAt != null && now >= it.expiresAt }
+                pendingAllyHomes[player.uniqueId] = visit.copy(expiresAt = now + GuildHomeSafety.CONFIRM_TTL_MS)
+                reportHomeSafety(player, safety, "/guild allyhome ${visit.host} $slot confirm")
+                return
+            }
         }
 
+        pendingAllyHomes.remove(player.uniqueId)
         teleportationService.startHomeTeleport(
-            player, targetLocation, stillAllowed = allyHomeStillAllowed(player, ownGuild.id, targetGuild.id, slot),
+            player, targetLocation, stillAllowed = { mayCompleteAllyHome(player, visit) },
         ) {
             player.sendMessage(lang.msg("command.migrated.guild.allyhome.teleported_to_s_ally_home", "guild" to targetGuild.name))
         }
     }
 
-    private fun handleAllyHomeConfirm(player: Player) {
-        val pendingLocation = GuildHomeSafety.consumePending(player)
-        if (pendingLocation == null) {
+    private fun handleAllyHomeConfirm(player: Player, guildName: String?, slot: Int?) {
+        val visit = pendingAllyHomes[player.uniqueId]
+        if (visit == null || (slot != null && slot != visit.slot) ||
+            (guildName != null && !guildName.equals(visit.host.toString(), ignoreCase = true) &&
+                runCatching { guildService.getGuildByName(guildName)?.id }.getOrNull() != visit.host)
+        ) {
             player.sendMessage(lang.msg("command.migrated.guild.home.no_pending_unsafe_teleport_to_confirm_or"))
             return
         }
-        teleportationService.startHomeTeleport(player, pendingLocation)
+        if (teleportationService.hasActiveTeleport(player.uniqueId)) {
+            player.sendMessage(lang.msg("command.migrated.guild.home.you_already_have_a_teleport_in_progress"))
+            return
+        }
+        pendingAllyHomes.remove(player.uniqueId)
+        if (!mayCompleteAllyHome(player, visit)) {
+            player.sendMessage(lang.msg("notification.teleport.no_longer_allowed"))
+            return
+        }
+        teleportationService.startHomeTeleport(player, visit.location, stillAllowed = { mayCompleteAllyHome(player, visit) })
     }
 
     private fun resolveAllyTarget(
@@ -818,12 +859,26 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
         return targetGuild
     }
 
-    /** REQ-182: the same access check again when the countdown ends. */
-    private fun allyHomeStillAllowed(
-        player: Player, ownGuildId: java.util.UUID, targetGuildId: java.util.UUID, slot: Int,
-    ): () -> Boolean = {
-        if (ownGuildId == targetGuildId) guildService.canUseOwnAllyHome(player.uniqueId, ownGuildId, slot)
-        else guildService.canUseAllyHome(player.uniqueId, ownGuildId, targetGuildId, slot)
+    /** REQ-182: confirming terrain risk never grants access to a moved or revoked home. */
+    private fun mayCompleteAllyHome(player: Player, visit: AllyHomeVisit): Boolean {
+        if (visit.expiresAt != null && clock.millis() >= visit.expiresAt) return false
+        return try {
+            if (!player.hasPermission("lumaguilds.guild.allyhome") ||
+                guildService.getPlayerGuilds(player.uniqueId).firstOrNull()?.id != visit.source
+            ) return false
+            val saved = guildService.getAllyHome(visit.host, visit.slot) ?: return false
+            val world = player.server.getWorld(saved.worldId) ?: return false
+            if (world !== visit.location.world || saved.position != visit.location.toPosition3D()) return false
+            if (visit.source == visit.host) {
+                guildService.canUseOwnAllyHome(player.uniqueId, visit.source, visit.slot)
+            } else {
+                guildService.canUseAllyHome(player.uniqueId, visit.source, visit.host, visit.slot)
+            }
+        } catch (failure: Exception) {
+            player.server.logger.log(java.util.logging.Level.WARNING,
+                "Could not recheck ally home for guild ${visit.host}, slot ${visit.slot}", failure)
+            false
+        }
     }
 
     private fun resolveAllyHomeLocation(

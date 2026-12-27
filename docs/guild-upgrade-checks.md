@@ -23,3 +23,9 @@ Use the shared timestamp reader for both MariaDB DATETIME values and legacy SQLi
 ## Persisting claim settings
 
 The combined34 run reproduced one rejected-write cache failure on SQLite and the same failure plus three ON CONFLICT syntax failures on MariaDB. Two more tests per engine exposed premature removal of cached settings on rejected deletes. Treat duplicate settings as a no-op, propagate other errors and publish changes only after a successful SQL update. Review covered UUID text binding and all seven delete paths across two players and two claims. The isolated final tests passed 11/11 on each engine (migration32-delete-green-*.log).
+
+## REQ-182 ally-home confirmations
+
+An unsafe terrain confirmation must never grant access to another destination. Preserve the original source guild, host, slot, world and block, isolate the prompt from set-home and verify access at confirmation and after countdown. The ten-second override must still be valid at arrival. Late confirmations can therefore expire during travel. Safe visits also recheck the destination. Review confirmed the menu separately compares the selected home and applies the service policy. The command uses block coordinates for centered destinations.
+
+The isolated Nexus harness recorded 16 failing dispatch tests and two further lookup failure cases (ally33-red.log and ally33-lookup-red.log). All 115 isolated checks passed afterward in ally33-green-c.log.
