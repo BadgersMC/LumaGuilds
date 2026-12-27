@@ -189,10 +189,12 @@ internal class DiscordSrvGuildInbox(
     }
 
     private fun relay(channel: TextChannel, generation: String, account: String, text: String, received: Long) {
-        val links = DiscordSRV.getPlugin().accountLinkManager
+        val srv = DiscordSRV.getPlugin()
+        val links = srv.accountLinkManager
         val sender = links.getUuid(account) ?: return
         fun current() = !worker.isShutdown && System.currentTimeMillis() - received < 10000 &&
-            channels[channel.id] == generation && safe(channel)
+            channels[channel.id] == generation && safe(channel) &&
+            DiscordSRV.getPlugin() === srv && srv.accountLinkManager === links
         if (!current() || links.getDiscordId(sender) != account) return
         val admitted = connection().use { inbox.admit(it, channel.id, sender) } ?: return
         if (admitted.generation != generation) return
@@ -235,28 +237,30 @@ internal class DiscordSrvGuildInbox(
         }).get(2, TimeUnit.SECONDS) ?: return
         if (!approved.second.toCompletableFuture().get(4, TimeUnit.SECONDS)) return
         if (!GuildSanctions.permits(approved.third, sender)) return
-        if (!current() || links.getUuid(account) != sender || links.getDiscordId(sender) != account ||
+        if (!current() || links.getUuidBypassCache(account) != sender ||
+            links.getDiscordIdBypassCache(sender) != account ||
             connection().use { inbox.admit(it, channel.id, sender) } != admitted
         ) return
-        Bukkit.getScheduler().runTask(plugin, Runnable {
-            if (!current() || !active() || !eligible(sender, guild, stream)) return@Runnable
-            val api = RoseChatAPI.getInstance()
-            val player = Bukkit.getOfflinePlayer(sender)
-            if (!approved.third.isEnabled || Bukkit.getPluginManager().getPlugin("EnthusiaStaff") !== approved.third ||
-                !authorized(player)) return@Runnable
-            val line = Component.text("[$label] ", TextColor.color(0xFFCF1F))
-                .append(Component.text("[Discord] ", TextColor.color(0x98AAFF)))
-                .append(Component.text(approved.first + ": " + text, TextColor.color(0xFFF6E0)))
-            // Literal, recipient-only delivery. Never publish to a public channel or the outbound echo.
-            for (member in members.getGuildMembers(guild)) {
-                val target = Bukkit.getPlayer(member.playerId) ?: continue
-                if (!eligible(target.uniqueId, guild, stream)) continue
+        val line = Component.text("[$label] ", TextColor.color(0xFFCF1F))
+            .append(Component.text("[Discord] ", TextColor.color(0x98AAFF)))
+            .append(Component.text(approved.first + ": " + text, TextColor.color(0xFFF6E0)))
+        // No database-backed account queries on the server thread. Cache misses drop the message.
+        val delivery = GuildInboxDelivery(
+            sender, account, links::getUuidFromCache, links::getDiscordIdFromCache,
+            current = { current() && active() && approved.third.isEnabled &&
+                Bukkit.getPluginManager().getPlugin("EnthusiaStaff") === approved.third },
+            authorized = { eligible(sender, guild, stream) && authorized(Bukkit.getOfflinePlayer(sender)) },
+            roster = { members.getGuildMembers(guild).map { it.playerId } },
+            recipient = recipient@{ target ->
+                if (Bukkit.getPlayer(target) == null || !eligible(target, guild, stream)) return@recipient false
                 if (stream == GuildWebhookStream.GUILD_CHAT &&
-                    !settings.getVisibilitySettings(target.uniqueId).guildChatVisible) continue
-                val data = api.getPlayerData(target.uniqueId)
-                if (!data.isChannelHidden(id) && sender !in data.ignoringPlayers) target.sendMessage(line)
-            }
-        })
+                    !settings.getVisibilitySettings(target).guildChatVisible) return@recipient false
+                val data = RoseChatAPI.getInstance().getPlayerData(target)
+                !data.isChannelHidden(id) && sender !in data.ignoringPlayers
+            },
+            sendPrivate = { target -> Bukkit.getPlayer(target)?.sendMessage(line) },
+        )
+        Bukkit.getScheduler().runTask(plugin, delivery)
     }
 
     @Synchronized
