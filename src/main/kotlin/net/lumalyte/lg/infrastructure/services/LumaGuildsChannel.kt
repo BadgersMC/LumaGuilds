@@ -146,6 +146,7 @@ class LumaGuildsChannel(
     override fun send(options: ChannelMessageOptions) {
         if (channelType == LumaGuildsChannelType.DENIED) return
         if (channelType == LumaGuildsChannelType.ADMINCHAT) {
+            if (!isPrivateAdminChannel()) return
             val sender = options.sender()?.asPlayer() ?: return
             val source = guildService.getPlayerGuilds(sender.uniqueId).singleOrNull() ?: return
             if (options.messageId() != null || options.wrapper() != null || options.isJson() ||
@@ -352,4 +353,13 @@ class LumaGuildsChannel(
             ChatChannelIds.ALLY to LumaGuildsChannelType.ALLY,
         )
     }
+}
+
+/** Older RoseChat versions cannot guarantee private local delivery. */
+internal fun LumaGuildsChannel.isPrivateAdminChannel(): Boolean = try {
+    hasPrivateClassification() && forcesPrivateLocalDelivery()
+} catch (_: LinkageError) {
+    false
+} catch (_: RuntimeException) {
+    false
 }

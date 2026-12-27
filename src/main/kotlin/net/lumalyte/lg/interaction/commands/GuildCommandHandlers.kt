@@ -994,6 +994,24 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
 
     internal var webhookManagement: net.lumalyte.lg.infrastructure.services.GuildWebhookManagement? = null
 
+    fun onAdminChat(player: Player, action: String?) {
+        val chats = guildChatListener
+        if (action != null) {
+            val opened = action.equals("quick", ignoreCase = true) &&
+                webhookManagement?.openAdminQuick(player, { chats.canUseAdminChat(player) }) {
+                    if (chats.adminChat(player, it) == null) player.sendMessage(lang.msg("guild_webhook.admin_chat.unavailable"))
+                } == true
+            if (!opened) player.sendMessage(lang.msg("guild_webhook.admin_chat.unavailable"))
+            return
+        }
+        val result = when (chats.adminChat(player, null)) {
+            true -> "on"
+            false -> "off"
+            null -> "unavailable"
+        }
+        player.sendMessage(lang.msg("guild_webhook.admin_chat.$result"))
+    }
+
     fun onWebhook(player: Player, stream: String?, action: String?) {
         val management = webhookManagement
         if (management == null) {

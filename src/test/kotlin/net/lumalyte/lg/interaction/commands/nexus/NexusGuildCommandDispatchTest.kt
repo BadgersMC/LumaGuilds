@@ -46,6 +46,13 @@ class NexusGuildCommandDispatchTest {
     }
 
     @Test
+    fun guildAdminChatRequiresChatPermission() {
+        val route = "g adminchat quick"
+        assertThrows<CommandSyntaxException> { guild.dispatcher.execute(route, source(player())) }
+        assertEquals(1, guild.dispatcher.execute(route, source(player("lumaguilds.guild.chat"))))
+    }
+
+    @Test
     fun webhookRequiresGuildChatPermission() {
         val route = "g webhook guild connect"
         assertThrows<com.mojang.brigadier.exceptions.CommandSyntaxException> {
@@ -93,6 +100,8 @@ class NexusGuildCommandDispatchTest {
         Case("ranks chat", "guild ranks chat on") { onRanksChat(it, "on") },
         Case("emoji", "guild emoji") { onEmoji(it, null) },
         Case("emoji", "guild emoji :fire:") { onEmoji(it, ":fire:") },
+        Case("adminchat", "guild adminchat") { onAdminChat(it, null) },
+        Case("adminchat", "guild adminchat quick") { onAdminChat(it, "quick") },
         Case("webhook", "guild webhook") { onWebhook(it, null, null) },
         Case("webhook", "guild webhook activity") { onWebhook(it, "activity", null) },
         Case("webhook", "guild webhook activity disconnect") { onWebhook(it, "activity", "disconnect") },
@@ -166,7 +175,7 @@ class NexusGuildCommandDispatchTest {
 
     @Test
     fun `cases cover legacy and fork guild routes`() {
-        assertEquals(71 + 1, cases.map { it.path }.toSet().size)
+        assertEquals(72 + 1, cases.map { it.path }.toSet().size)
     }
 
     @Test

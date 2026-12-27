@@ -158,6 +158,12 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
         @Arg("emoji", required = false) @Greedy @Suggests(UNLOCKED_EMOJIS) emoji: String? = null,
     ) = handlers.onEmoji(player, emoji)
 
+    @Subcommand("adminchat")
+    @PlayerOnly
+    @Permission("lumaguilds.guild.chat")
+    fun adminChat(@Context player: Player, @Arg("action", required = false) @Greedy action: String? = null) =
+        handlers.onAdminChat(player, action)
+
     @Subcommand("webhook")
     @PlayerOnly
     @Permission("lumaguilds.guild.chat")

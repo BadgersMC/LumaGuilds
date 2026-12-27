@@ -9,6 +9,9 @@ import net.lumalyte.lg.application.services.PenaltyService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.values.ChatChannelIds
+import net.lumalyte.lg.infrastructure.services.LumaGuildsChannel
+import net.lumalyte.lg.infrastructure.services.LumaGuildsChannelType
+import net.lumalyte.lg.infrastructure.services.isPrivateAdminChannel
 import net.lumalyte.lg.infrastructure.services.RealRoseChatAdapter
 import net.lumalyte.lg.infrastructure.services.RoseChatAdapter
 import org.bukkit.Bukkit
@@ -137,6 +140,40 @@ class GuildChatListener(
         return enterModChat(player, modChannel, current)
     }
 
+    private fun authorizedAdminChannel(player: Player): LumaGuildsChannel? {
+        if (!player.hasPermission("lumaguilds.guild.chat")) return null
+        val channel = adapter.getChannel(ChatChannelIds.ADMINCHAT) as? LumaGuildsChannel ?: return null
+        if (channel.channelType != LumaGuildsChannelType.ADMINCHAT || !channel.isPrivateAdminChannel()) return null
+        return channel.takeIf { it.canJoinByCommand(dev.rosewood.rosechat.message.RosePlayer(player)) }
+    }
+
+    internal fun canUseAdminChat(player: Player): Boolean = authorizedAdminChannel(player) != null
+
+    /** Leaving stays available even after a rank change or a provider outage. */
+    internal fun adminChat(player: Player, quickText: String?): Boolean? {
+        val current = adapter.getCurrentChannel(player)
+        if (quickText == null && current?.id == ChatChannelIds.ADMINCHAT) {
+            leaveAndRestore(player)
+            return false
+        }
+        val channel = authorizedAdminChannel(player) ?: return null
+        val guild = guildService.getPlayerGuilds(player.uniqueId).singleOrNull() ?: return null
+        if (penaltyService.isGuildMuted(guild.id)) {
+            player.sendMessage(lang.msg("notification.guild_chat.guild_muted"))
+            return null
+        }
+        if (quickText != null) {
+            if (quickText.isBlank()) return null
+            adapter.quickChat(player, channel, quickText)
+        } else {
+            val currentId = current?.id
+            if (currentId != null && canCachePrevious(currentId)) previousChannelId[player.uniqueId] = currentId
+            adapter.switchChannel(player, channel)
+            turnPartyChatOff(player)
+        }
+        return true
+    }
+
     /** REQ-209: guild, ally and mod chat turn party chat off. */
     private fun turnPartyChatOff(player: Player) {
         if (partyPreferences.getByPlayerId(player.uniqueId) == null) return
@@ -206,7 +243,7 @@ class GuildChatListener(
     private fun canCachePrevious(channelId: String): Boolean {
         return channelId != ChatChannelIds.GUILD &&
             channelId != ChatChannelIds.ALLY &&
-            channelId != ChatChannelIds.MODCHAT
+            channelId != ChatChannelIds.MODCHAT && channelId != ChatChannelIds.ADMINCHAT
     }
 
     fun isInGuildChatMode(playerId: UUID): Boolean {

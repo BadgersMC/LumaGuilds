@@ -44,8 +44,8 @@ class NexusGuildCommandParityTest {
     @Test
     fun `ACF guild command exposes 61 handlers and 70 alias-expanded routes`() {
         val handlers = acfHandlers()
-        assertEquals(62, handlers.size, "ACF handler count")
-        assertEquals(71, acfRoutes().size, "ACF alias-expanded route count (including default)")
+        assertEquals(63, handlers.size, "ACF handler count")
+        assertEquals(72, acfRoutes().size, "ACF alias-expanded route count (including default)")
     }
 
     @Test

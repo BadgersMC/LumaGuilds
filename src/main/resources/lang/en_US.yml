@@ -1625,6 +1625,10 @@ send_transfer_condition:
   exist: This claim could not be found.
   owner: This player already owns this claim.
 guild_webhook:
+  admin_chat:
+    unavailable: '<gray>Guild admin chat is unavailable for your rank or channel.'
+    'on': '<gold>Guild Admin Chat <dark_gray>› <gray>Enabled. Run /guild adminchat to return.'
+    'off': '<gold>Guild Admin Chat <dark_gray>› <gray>Disabled.'
   unavailable: '<gray>Guild webhook setup is disabled on this server.'
 
 command:
