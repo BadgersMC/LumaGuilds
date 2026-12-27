@@ -53,7 +53,7 @@ internal class DiscordSrvGuildInbox(
     @Volatile private var channels = emptyMap<String, String>()
 
     @Volatile private var client: JDA? = null
-    private var companionBot: DiscordGuildCompanion? = null
+    private val lifecycle = GuildInboxLifecycle()
     @Volatile private var invite: String? = null
 
     override fun inviteUrl(): String? = invite?.takeIf {
@@ -63,8 +63,8 @@ internal class DiscordSrvGuildInbox(
     override fun start() = submit {
         var candidate: JDA? = null
         try {
-            val token = System.getenv("LUMAGUILDS_DISCORD_BOT_TOKEN")?.trim()
-                ?: plugin.dataFolder.resolve("guild-chat-bot.token").takeIf { it.isFile }?.readText()?.trim()
+            if (client != null || worker.isShutdown) return@submit
+            val token = GuildInboxToken.read(plugin.dataFolder.toPath(), System.getenv("LUMAGUILDS_DISCORD_BOT_TOKEN"))
                 ?: return@submit
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90)
             while (!DiscordSRV.isReady && System.nanoTime() < deadline) Thread.sleep(500)
@@ -96,8 +96,7 @@ internal class DiscordSrvGuildInbox(
             synchronized(this) {
                 if (worker.isShutdown) return@submit
                 val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection) { services }
-                companion.start()
-                companionBot = companion
+                if (!lifecycle.install(companion, companion::start)) return@submit
                 client = session
                 invite = url
                 candidate = null
@@ -267,11 +266,9 @@ internal class DiscordSrvGuildInbox(
     override fun close() {
         worker.shutdownNow()
         channels = emptyMap()
-        companionBot?.close()
-        companionBot = null
         invite = null
         val session = client
         client = null
-        session?.shutdownNow()
+        lifecycle.close { session?.shutdownNow() }
     }
 }

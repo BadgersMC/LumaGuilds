@@ -47,3 +47,19 @@ GuildInboxDeliveryTest uses fake links, audience, provider and private transport
 Still verify the real scheduler and provider lifecycle in isolation. In particular,
 a database change outside this process after the worker check can be invisible to
 local caches. Cache checks cannot promise atomicity across servers.
+
+## Dedicated bot credentials and lifecycle
+
+Use LUMAGUILDS_DISCORD_BOT_TOKEN or guild-chat-bot.token in the plugin data
+directory. Explicit environment input takes priority, even when invalid.
+The file must be a regular file with mode 0400 or 0600 and the same owner
+as the data directory. The directory cannot be a symlink or writable by
+group or others. Use the environment variable on non-POSIX filesystems.
+Input is limited to 4096 bytes for files and 4096 characters for environment
+values. Only a single printable ASCII token is accepted after trimming
+surrounding spaces and line endings. Keep it distinct from the network bot.
+
+The inbox serializes startup and shutdown. A partially started companion
+is closed on failure. An active notice sink cannot be replaced. Client
+shutdown still runs when cleanup fails. The lifecycle tests use fake resources
+and token tests use synthetic data. Live JDA registration remains unverified.

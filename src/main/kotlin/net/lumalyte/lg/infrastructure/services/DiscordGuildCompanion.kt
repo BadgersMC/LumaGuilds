@@ -73,7 +73,7 @@ internal class DiscordGuildCompanion(
             session.upsertCommand(command).queue({}, { plugin.logger.warning("Guild bot command registration failed.") })
         }
         sync.start()
-        GuildNotices.sink.set(sink)
+        check(GuildNotices.sink.compareAndSet(null, sink)) { "Guild notice provider already registered" }
         Bukkit.getScheduler().runTask(plugin, Runnable {
             if (!queue.isShutdown) {
                 Bukkit.getPluginManager().registerEvents(presence, plugin)
@@ -297,9 +297,15 @@ internal class DiscordGuildCompanion(
         GuildNotices.sink.compareAndSet(sink, null)
         timer.shutdownNow()
         queue.shutdownNow()
-        org.bukkit.event.HandlerList.unregisterAll(presence)
-        koth.close()
         sync.close()
-        session.removeEventListener(this)
+        try {
+            org.bukkit.event.HandlerList.unregisterAll(presence)
+        } finally {
+            try {
+                koth.close()
+            } finally {
+                session.removeEventListener(this)
+            }
+        }
     }
 }
