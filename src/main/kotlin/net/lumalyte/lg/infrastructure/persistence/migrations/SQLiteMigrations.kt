@@ -1622,6 +1622,13 @@ class SQLiteMigrations(private val plugin: JavaPlugin, private val connection: C
             }
         }
 
+        // Recreating claims with v2 DDL (including on a previous startup) leaves out v3 ownership.
+        // Reapply only its additive changes so personal claims and permissions survive repair.
+        if (claimsEnabled) {
+            if (!hasColumn("claims", "team_id")) executeSql("ALTER TABLE claims ADD COLUMN team_id TEXT")
+            executeSql("CREATE INDEX IF NOT EXISTS idx_claims_team_id ON claims(team_id)")
+        }
+
         // v20 columns can go missing if guild_homes is recreated via v19 above, or if a prior
         // run was interrupted between updateDatabaseVersion(20) and persistent column writes.
         // Always reapply v20 — it's fully idempotent (ALTER TABLE wrapped in duplicate-column catch,

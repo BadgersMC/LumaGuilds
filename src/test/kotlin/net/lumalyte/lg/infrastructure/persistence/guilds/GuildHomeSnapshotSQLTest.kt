@@ -46,6 +46,26 @@ class GuildHomeSnapshotSQLTest : RewardSqlTestFixture() {
         assertEquals(GuildHomes.EMPTY, GuildRepositorySQLite(storage).getById(old.id)!!.homes)
     }
 
+    @Test fun `reopening and editing named homes ignores an obsolete legacy world and repairs its mirror`() {
+        val storage = openStorage()
+        migrateProductionSchema(storage)
+        assertTrue(GuildRepositorySQLite(storage).add(old.copy(homes = homes)))
+        storage.connection.executeUpdate("UPDATE guilds SET home_world = 'old_world' WHERE id = ?", old.id.toString())
+
+        migrateProductionSchema(storage)
+        val repo = GuildRepositorySQLite(storage)
+        assertEquals(homes, repo.getById(old.id)!!.homes)
+        val moved = main.copy(position = Position3D(-12, 65, 240))
+        val updated = homes.withHome("main", moved)
+        assertTrue(repo.updateHomes(old.id, homes, updated))
+        assertEquals(updated, GuildRepositorySQLite(storage).getById(old.id)!!.homes)
+        val mirror = storage.connection.getFirstRow(
+            "SELECT home_world, home_x, home_y, home_z FROM guilds WHERE id = ?", old.id.toString()
+        )!!
+        assertEquals(moved.worldId.toString(), mirror.getString("home_world"))
+        assertEquals(moved.position, Position3D(mirror.getInt("home_x"), mirror.getInt("home_y"), mirror.getInt("home_z")))
+    }
+
     @Test fun `failed home insert rolls back the legacy fallback and cache`() {
         val storage = openStorage()
         migrateProductionSchema(storage)

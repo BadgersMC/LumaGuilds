@@ -1,11 +1,13 @@
 package net.lumalyte.lg.infrastructure.persistence.guilds
 
+import co.aikar.idb.Database
 import io.mockk.mockk
 import io.mockk.verify
 import net.lumalyte.lg.application.persistence.GuildRepository
 import net.lumalyte.lg.domain.recruitment.RecruitmentMode
 import net.lumalyte.lg.domain.recruitment.RecruitmentProfile
 import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
+import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -45,6 +47,32 @@ internal class GuildRecruitmentAccessSQLTest : RewardSqlTestFixture() {
         assertTrue(requireNotNull(repository.getById(guild)).isOpen)
         assertEquals(RecruitmentMode.JOIN_IMMEDIATELY, profiles.profile(guild)?.mode)
         assertTrue(requireNotNull(GuildRepositorySQLite(database).getById(guild)).isOpen)
+    }
+
+    @Test
+    fun accessRefreshKeepsLevelPublishedWhileReadingTheAccessFlag() {
+        val database = openStorage()
+        migrateProductionSchema(database)
+        var beforeRead: (() -> Unit)? = null
+        val interleaved = object : Storage<Database> by database {
+            override val connection: Database
+                get() {
+                    val action = beforeRead
+                    beforeRead = null
+                    action?.invoke()
+                    return database.connection
+                }
+        }
+        val repository = GuildRepositorySQLite(interleaved)
+        assertTrue(repository.add(openGuild()))
+        database.connection.executeUpdate("UPDATE guilds SET is_open = 0, level = 37 WHERE id = ?", guild.toString())
+        // A progression callback publishes the committed level while the access read is pending.
+        beforeRead = { repository.refreshCachedLevel(guild) }
+        repository.refreshCachedAccess(guild)
+        val refreshed = requireNotNull(repository.getById(guild))
+        assertFalse(refreshed.isOpen)
+        assertTrue(repository.update(refreshed.copy(description = "Updated")))
+        assertEquals(37, requireNotNull(GuildRepositorySQLite(database).getById(guild)).level)
     }
 
     @Test
