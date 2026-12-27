@@ -39,6 +39,7 @@ internal class DiscordGuildCompanion(
     private val db: GuildCompanionSQL,
     private val connect: () -> Connection,
     gateway: GuildInboxConnection,
+    private val active: () -> Boolean,
     services: () -> CompanionServices,
 ) : ListenerAdapter(), AutoCloseable {
     private val queue = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
@@ -65,7 +66,7 @@ internal class DiscordGuildCompanion(
     private val activity = CompanionActions(plugin, db, connect, services, ::linked, ::ready, channels)
     internal data class Panel(val text: String, val buttons: List<Button> = emptyList())
 
-    private fun ready() = !queue.isShutdown && session.status == JDA.Status.CONNECTED && DiscordSRV.isReady &&
+    private fun ready() = !queue.isShutdown && active() && session.status == JDA.Status.CONNECTED && DiscordSRV.isReady &&
         DiscordSRV.getPlugin().isEnabled && session.selfUser.id != DiscordSRV.getPlugin().jda.selfUser.id
 
     fun start() {

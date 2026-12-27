@@ -19,7 +19,15 @@ internal class PrivateChannelGuard(
     private val revoked = AtomicBoolean(false)
     fun active() = !revoked.get()
     fun verify(): Boolean {
-        if (original.isEmpty() || original.any { (id, channel) -> current(id) !== channel }) revoked.set(true)
+        if (!active()) return false
+        val matches = try {
+            original.isNotEmpty() && original.all { (id, channel) -> current(id) === channel }
+        } catch (_: RuntimeException) {
+            false
+        } catch (_: LinkageError) {
+            false
+        }
+        if (!matches) revoked.set(true)
         return active()
     }
 }
@@ -29,6 +37,7 @@ internal fun startPrivateRelay(
     settings: GuildWebhookStartupSettings,
     slot: GuildWebhookRuntimeSlot,
     connection: () -> Connection,
+    onReady: (RoseChat, () -> Boolean) -> Unit,
 ): Boolean {
     val expected = settings.classifierOwner?.takeIf { it.isNotBlank() } ?: return false
     val rose = plugin.server.pluginManager.getPlugin("RoseChat") as? RoseChat ?: return false
@@ -70,5 +79,9 @@ internal fun startPrivateRelay(
     } ?: return false
     if (!slot.install(runtime)) return false
     runtime.ingress.primeActivityRoutes()
+    onReady(rose) {
+        runtime.ingress.isAvailable() && rose.staffService === staff &&
+            (!org.bukkit.Bukkit.isPrimaryThread() || guard.verify())
+    }
     return true
 }

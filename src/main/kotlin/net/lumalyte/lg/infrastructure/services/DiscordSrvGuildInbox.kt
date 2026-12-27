@@ -57,9 +57,10 @@ internal class DiscordSrvGuildInbox(
     private val gateway = GuildInboxConnection()
     private val lifecycle = GuildInboxLifecycle()
     @Volatile private var invite: String? = null
+    @Volatile private var providerReady: () -> Boolean = { false }
 
     override fun inviteUrl(): String? = invite?.takeIf {
-        !worker.isShutdown && DiscordSRV.isReady && client?.status == JDA.Status.CONNECTED
+        !worker.isShutdown && providerReady() && client?.status == JDA.Status.CONNECTED
     }
 
     override fun start() = submit {
@@ -71,7 +72,12 @@ internal class DiscordSrvGuildInbox(
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90)
             while (!DiscordSRV.isReady && System.nanoTime() < deadline) Thread.sleep(500)
             if (!DiscordSRV.isReady || worker.isShutdown) return@submit
-            val primary = DiscordSRV.getPlugin().jda
+            val network = DiscordSRV.getPlugin()
+            val primary = network.jda
+            val links = network.accountLinkManager
+            fun currentProvider() = active() && DiscordSRV.isReady && DiscordSRV.getPlugin() === network &&
+                network.jda === primary && network.accountLinkManager === links && network.isEnabled
+            if (!currentProvider()) return@submit
             if (!GuildBot.allowed(token, primary.token)) return@submit
 
             // DiscordSRV shades JDA 4, whose enum predates the MESSAGE_CONTENT gateway bit.
@@ -97,8 +103,9 @@ internal class DiscordSrvGuildInbox(
                 override fun onGuildMessageReceived(event: GuildMessageReceivedEvent) = receive(event)
             })
             synchronized(this) {
-                if (worker.isShutdown) return@submit
-                val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection, gateway) { services }
+                if (worker.isShutdown || !currentProvider()) return@submit
+                providerReady = ::currentProvider
+                val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection, gateway, ::currentProvider) { services }
                 if (!lifecycle.install(companion, companion::start)) return@submit
                 client = session
                 invite = url
@@ -137,7 +144,7 @@ internal class DiscordSrvGuildInbox(
     private fun safe(channel: TextChannel): Boolean {
         val srv = DiscordSRV.getPlugin()
         val session = client ?: return false
-        return DiscordSRV.isReady && srv.isEnabled && session.status == JDA.Status.CONNECTED &&
+        return providerReady() && srv.isEnabled && session.status == JDA.Status.CONNECTED &&
             session === channel.jda && session.getTextChannelById(channel.id) === channel &&
             session.selfUser.id != srv.jda.selfUser.id &&
             srv.consoleChannel?.id != channel.id &&
@@ -277,6 +284,7 @@ internal class DiscordSrvGuildInbox(
         worker.shutdownNow()
         channels = emptyMap()
         invite = null
+        providerReady = { false }
         val session = client
         client = null
         lifecycle.close { session?.shutdownNow() }

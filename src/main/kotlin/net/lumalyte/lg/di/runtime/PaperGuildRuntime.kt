@@ -152,7 +152,24 @@ internal class PaperGuildRuntime(
         if (settings.delivery) {
             plugin.server.scheduler.runTaskLater(plugin, Runnable {
                 try {
-                    if (startPrivateRelay(plugin, settings, slot) { context.storage.connection.connection }) {
+                    val connect = { context.storage.connection.connection }
+                    if (startPrivateRelay(plugin, settings, slot, connect) { rose, active ->
+                        val management = handlers.webhookManagement ?: return@startPrivateRelay
+                        management.tryStartInbox(
+                            System.getenv("LUMAGUILDS_DISCORD_INBOX_ENABLED"),
+                            available = { active() && plugin.server.pluginManager.isPluginEnabled("DiscordSRV") },
+                            create = {
+                                val members = context.graph.memberService
+                                net.lumalyte.lg.infrastructure.services.DiscordSrvGuildInbox(
+                                    plugin, rose, management.inbox, connect, members, beans.getBean(), active,
+                                    net.lumalyte.lg.infrastructure.services.CompanionServices(
+                                        members, beans.getBean(), beans.getBean(),
+                                    ),
+                                )
+                            },
+                            unavailable = { plugin.logger.warning("Guild inbox unavailable. Check DiscordSRV and bot configuration.") },
+                        )
+                    }) {
                         plugin.logger.info("Guild webhook delivery enabled for opted-in streams.")
                         return@Runnable
                     }

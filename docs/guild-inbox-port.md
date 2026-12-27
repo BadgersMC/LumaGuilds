@@ -1,6 +1,6 @@
 # Guild Discord inbox port
 
-Local reconciliation of submission e48e991e onto Nexus. Runtime registration remains disabled.
+Local reconciliation of submission e48e991e onto Nexus. Runtime registration defaults to off.
 Do not start a real bot during local tests.
 
 ## Required behavior
@@ -87,8 +87,8 @@ Only send notices after accepted applications, persisted invites, applied bank
 transfers and level-up effects. Never include application answers, transaction
 descriptions, invitee identity or moderation reasons. Member and progress events
 can reach an active Companion sink with ordinary webhooks disabled. Webhook
-delivery still requires its own configured runtime. Inbound Discord and Companion
-startup remain disconnected. These handlers alone never start a bot.
+delivery still requires its own configured runtime. Only explicit registration can start the inbox and
+Companion. These event handlers alone never start a bot.
 
 All five new tests failed before wiring. After wiring they passed with an
 intentionally failing sink, including denied and failed writes, a rejected
@@ -97,3 +97,33 @@ local run passed 127 tests and both packaging checks. Four tests required
 separate MariaDB or Market fixtures. See the local notices-green26 report.
 Verify opt-in private channel routing and real provider failure in isolation
 before enabling delivery.
+
+## Local Nexus registration and rollout gates
+
+The optional inbox requires both management and delivery, a working private
+channel classifier, DiscordSRV and exactly `LUMAGUILDS_DISCORD_INBOX_ENABLED=true`.
+Leave this switch unset during rollout until isolated provider testing is
+complete. Webhook setup alone does not attempt to load the inbox. A successful
+registration schedules a credential check. It does not prove a connected bot.
+Inspect guild-bot-access.txt separately before enabling any pilot.
+
+The dedicated worker pins the network plugin, JDA and link manager. A stale
+provider prevents admission. The server thread verifies the original private
+channels. A failed lookup invalidates the channel guard for the rest of that
+runtime. Shutdown detaches the provider before invoking close. A partial
+startup releases the attempted provider without removing the outgoing relay.
+
+GuildInboxRegistrationTest initially reproduced two failures. A failed provider
+close left a reference attached and a throwing channel lookup did not revoke
+admission. The local suite uses fake providers to test those failures, duplicate
+installation, lost admission, optional linkage errors and explicit opt-in.
+It does not exercise a real JDA connection, command registration or a server
+restart. The network account, command scope, private guild allowlist, role
+hierarchy and account links must still be tested on an isolated setup.
+
+The fork audit additionally exercises all 60 bundled achievements, receipt
+retention beyond 90 days and the bot permission matrix. audit-check26.csv
+records 165 passes and five POSIX skips on Windows. All five passed separately
+with synthetic credentials on Jimfs (token-posix26.log). Native Linux file
+permissions still require verification on the target filesystem.
+The final registration selection passed 83 tests with no skips and both packaging checks.

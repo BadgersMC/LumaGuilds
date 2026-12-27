@@ -39,6 +39,41 @@ internal class GuildWebhookManagement(
     private val botAccess = GuildBotAccess.load(plugin.dataFolder)
     internal val inbox = GuildInboxSQL(repository, botAccess)
     @Volatile var provider: GuildInboxProvider? = null
+        private set
+
+    /** Optional class loading and provider failures must leave the installed outbound relay intact. */
+    fun tryStartInbox(
+        flag: String?,
+        available: () -> Boolean,
+        create: () -> GuildInboxProvider,
+        unavailable: () -> Unit,
+    ): Boolean {
+        if (flag != "true") return false
+        return try {
+            startInbox(available(), create)
+        } catch (_: LinkageError) {
+            unavailable()
+            false
+        } catch (_: Exception) {
+            unavailable()
+            false
+        }
+    }
+
+    @Synchronized
+    fun startInbox(enabled: Boolean, create: () -> GuildInboxProvider): Boolean {
+        if (!enabled || closed.get() || provider != null || !deliveryActive()) return false
+        val candidate = create()
+        try {
+            candidate.start()
+            if (closed.get() || !deliveryActive() || provider != null) return false
+            provider = candidate
+            return true
+        } finally {
+            if (provider !== candidate) candidate.close()
+        }
+    }
+
     private val enrollment = GuildWebhookEnrollmentGate(ownerAllowed = { !closed.get() })
     private val prompt = GuildWebhookSetupPrompt(plugin, isBedrock, enrollment)
     private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
@@ -246,11 +281,16 @@ internal class GuildWebhookManagement(
     @EventHandler(priority = EventPriority.MONITOR)
     fun disband(event: GuildDisbandedEvent) = enrollment.invalidateGuild(event.guild.id)
 
+    @Synchronized
     override fun close() {
         if (closed.compareAndSet(false, true)) {
-            worker.shutdownNow()
-            provider?.close()
+            val previous = provider
             provider = null
+            try {
+                worker.shutdownNow()
+            } finally {
+                previous?.close()
+            }
         }
     }
 
