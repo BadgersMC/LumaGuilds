@@ -46,6 +46,8 @@ class GuildLeaderboardProjectionService(
 ) {
     private val logger = LoggerFactory.getLogger(GuildLeaderboardProjectionService::class.java)
     @Volatile private var active: Any? = null
+    // A previous schedule may still be completing a database write after stop().
+    private val writing = AtomicBoolean(false)
     private var task: BukkitTask? = null
 
     fun start(
@@ -59,7 +61,7 @@ class GuildLeaderboardProjectionService(
         task = plugin.server.scheduler.runTaskTimer(
             plugin,
             Runnable {
-                if (active !== schedule || !running.compareAndSet(false, true)) return@Runnable
+                if (active !== schedule || writing.get() || !running.compareAndSet(false, true)) return@Runnable
                 val snapshot = runCatching { captureSnapshot() }.getOrElse { error ->
                     running.set(false)
                     logger.error("Failed to capture guild leaderboard projection snapshot", error)
@@ -68,7 +70,13 @@ class GuildLeaderboardProjectionService(
                 plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable worker@{
                     try {
                         if (active !== schedule || !plugin.isEnabled) return@worker
-                        val result = reconcile(snapshot)
+                        if (!writing.compareAndSet(false, true)) return@worker
+                        val result = try {
+                            if (active !== schedule) return@worker
+                            reconcile(snapshot)
+                        } finally {
+                            writing.set(false)
+                        }
                         if ((result.changedBoards.isNotEmpty() || result.masteryRanks.isNotEmpty()) && plugin.isEnabled) {
                             plugin.server.scheduler.runTask(plugin, Runnable publish@{
                                 if (active !== schedule || !plugin.isEnabled) return@publish

@@ -33,19 +33,27 @@ class SpawnBannerServiceBukkit(
     private val lang: LangService,
 ) {
     private var refreshTask: BukkitTask? = null
+    private var active: Runnable? = null
 
     fun start() {
         if (refreshTask != null) return
-        plugin.server.scheduler.runTask(plugin, Runnable { refreshAll() })
+        val refresh = object : Runnable {
+            override fun run() {
+                if (active === this) refreshAll()
+            }
+        }
+        active = refresh
+        plugin.server.scheduler.runTask(plugin, refresh)
         refreshTask = plugin.server.scheduler.runTaskTimer(
             plugin,
-            Runnable { refreshAll() },
+            refresh,
             REFRESH_TICKS,
             REFRESH_TICKS,
         )
     }
 
     fun stop() {
+        active = null
         refreshTask?.cancel()
         refreshTask = null
     }

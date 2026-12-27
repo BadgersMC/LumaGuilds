@@ -17,3 +17,9 @@ Register cleanup before startup can fail. When a projection stops, queued work c
 The first full run had 5 failures across localization, spawn banner wiring and wallet control coverage. Added 6 failing regression cases for private banking, parsing, stale updates and rollback. After implementation 144 targeted tests passed without skips. Both claims modes and both packaging checks passed. See full-guild27.log, bank-schedule-red2-27.log and bank-schedule-green27.csv in the test job.
 
 The chat tests use MockBukkit and explicit legacy and Paper callbacks. Check real event order with paired RoseChat and party chat in isolation, including rapid submissions and reconnects. No live transfer, artwork change or deployment was performed.
+
+## Follow-up review
+
+At aa0be1e9 the main suite passed 3,783 tests with 16 skips. The separate MariaDB suite passed all 236 contracts, including both relations schema checks. The MariaDB-only bank fence ran under BankQuestContributionMariaDbTest. The nine POSIX cases passed separately on Jimfs. Three MockBukkit quest tests and an offline schema rehearsal still need fixtures.
+
+Two follow-up regressions reproduced overlapping reconciliations and stale banner refreshes after stop. Hold one writer lock across schedule generations and scope each banner callback to its own active refresh. The final selection passed all 272 tests and both command modes, runtime packaging and acceptance probe packaging. Full-suite and targeted results refer to successive revisions.

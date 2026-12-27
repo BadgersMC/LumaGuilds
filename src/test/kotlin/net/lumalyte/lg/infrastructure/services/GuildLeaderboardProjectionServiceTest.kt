@@ -26,6 +26,55 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class GuildLeaderboardProjectionServiceTest {
+    @Test fun oldBannerStartupAndTimerCannotRefreshANewSchedule() {
+        val plugin = mockk<LumaGuilds>(relaxed = true)
+        val scheduler = plugin.server.scheduler
+        val timers = mutableListOf<Runnable>()
+        val starts = mutableListOf<Runnable>()
+        every { scheduler.runTaskTimer(plugin, capture(timers), any(), any()) } returns mockk(relaxed = true)
+        every { scheduler.runTask(plugin, capture(starts)) } returns mockk(relaxed = true)
+        val banners = mockk<net.lumalyte.lg.application.persistence.SpawnBannerRepository>(relaxed = true)
+        val service = SpawnBannerServiceBukkit(plugin, banners, leaderboards, mockk(), mockk())
+        service.start()
+        service.stop()
+        service.start()
+        starts.first().run()
+        timers.first().run()
+        verify(exactly = 0) { banners.getAll() }
+        starts.last().run()
+        timers.last().run()
+        verify(exactly = 2) { banners.getAll() }
+        service.stop()
+    }
+
+    @Test fun restartingDuringAWriteCannotStartASecondWriter() {
+        val plugin = mockk<LumaGuilds>(relaxed = true)
+        every { plugin.isEnabled } returns true
+        val scheduler = plugin.server.scheduler
+        val timers = mutableListOf<Runnable>()
+        val workers = mutableListOf<Runnable>()
+        every { scheduler.runTaskTimer(plugin, capture(timers), any(), any()) } returns mockk(relaxed = true)
+        every { scheduler.runTaskAsynchronously(plugin, capture(workers)) } returns mockk(relaxed = true)
+        val projector = io.mockk.spyk(GuildLeaderboardProjectionService(
+            plugin, guilds, members, claims, gold, kills, leaderboards,
+        ))
+        val snapshot = mockk<GuildLeaderboardProjectionService.Snapshot>()
+        every { projector.captureSnapshot() } returns snapshot
+        every { projector.reconcile(snapshot) } answers {
+            projector.stop()
+            projector.start()
+            timers.last().run()
+            GuildLeaderboardProjectionResult(emptySet(), 0, 0, emptyMap())
+        }
+        projector.start()
+        timers.single().run()
+        workers.single().run()
+        assertEquals(1, workers.size, "Second writer was scheduled while the first was still reconciling")
+        timers.last().run()
+        assertEquals(2, workers.size)
+        projector.stop()
+    }
+
     @Test fun stoppedProjectionCannotPublishIntoANewSchedule() {
         val plugin = mockk<LumaGuilds>(relaxed = true)
         every { plugin.isEnabled } returns true
