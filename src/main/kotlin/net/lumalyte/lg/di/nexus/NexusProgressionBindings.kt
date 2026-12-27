@@ -433,6 +433,7 @@ private fun NexusContext.prestigeDiscordPost(): net.lumalyte.lg.application.serv
     val lang = getBean<net.badgersmc.nexus.i18n.LangService>()
     val guilds = getBean<net.lumalyte.lg.application.services.GuildService>()
     val catalog = getBean<net.lumalyte.lg.domain.rewards.RewardCatalog>()
+    val plugin = getBean<LumaGuilds>()
     return net.lumalyte.lg.application.services.PrestigeDiscordPost(
         settings = { config.loadConfig().progression.prestige.discord },
         text = {
@@ -447,6 +448,18 @@ private fun NexusContext.prestigeDiscordPost(): net.lumalyte.lg.application.serv
         guildName = { id -> guilds.getGuild(id)?.name },
         playerName = { id -> org.bukkit.Bukkit.getOfflinePlayer(id).name },
         rewardName = { id -> catalog.find(id)?.name },
-        send = net.lumalyte.lg.infrastructure.services.DiscordWebhookSender(),
+        send = net.lumalyte.lg.infrastructure.services.DiscordWebhookSender { uri, retry ->
+            // A delayed request must not outlive a disabled integration or a rotated webhook.
+            if (plugin.isEnabled) {
+                try {
+                    plugin.server.scheduler.runTask(plugin, Runnable {
+                        val live = config.loadConfig().progression.prestige.discord
+                        if (plugin.isEnabled && live.enabled && live.webhookUrl.trim() == uri.toString()) retry.run()
+                    })
+                } catch (_: org.bukkit.plugin.IllegalPluginAccessException) {
+                    // Plugin stopped between the enabled check and scheduling.
+                }
+            }
+        },
     )
 }
