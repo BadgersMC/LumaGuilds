@@ -55,8 +55,8 @@ class MembershipHistoryRepositorySQLite(
 
     override fun removedBy(guildId: UUID, stint: UUID): UUID? =
         storage.connection.getResults(
-            """SELECT r.actor_id FROM guild_roster_removals r JOIN membership_history h ON r.stint_id=h.id
-               WHERE h.guild_id=? AND h.id=?""", guildId.toString(), stint.toString()
+            """SELECT r.actor_id FROM guild_roster_removals r JOIN membership_history h ON r.stint_id=?
+               WHERE h.guild_id=? AND h.id=?""", stint.toString(), guildId.toString(), stint.toString()
         ).firstOrNull()?.let { UUID.fromString(it.getString("actor_id")) }
 
     private val noteTable by lazy {
@@ -83,8 +83,8 @@ class MembershipHistoryRepositorySQLite(
         noteTable
         return storage.connection.getResults(
             """SELECT n.author_id, n.created_at, n.body FROM guild_roster_notes n
-               JOIN membership_history h ON h.id = n.stint_id WHERE h.guild_id = ? AND h.id = ?
-               ORDER BY n.created_at""", guildId.toString(), stint.toString()
+               JOIN membership_history h ON n.stint_id = ? WHERE h.guild_id = ? AND h.id = ?
+               ORDER BY n.created_at""", stint.toString(), guildId.toString(), stint.toString()
         ).map { RosterNote(UUID.fromString(it.getString("author_id")), it.getString("body"), it.getInstantNotNull("created_at")) }
     }
 

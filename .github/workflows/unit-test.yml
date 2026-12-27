@@ -49,10 +49,12 @@ jobs:
         persist-credentials: false
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
       
-    - name: Setup JDK 25
+    - name: Set up JDK 21 for Nexus core and JDK 25 for Guilds
       uses: actions/setup-java@v4
       with:
-        java-version: '25'
+        java-version: |
+          21
+          25
         distribution: 'temurin'
 
     # Compile against the reviewed RoseChat companion.
@@ -145,7 +147,7 @@ jobs:
     - name: Test with Gradle
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: ./gradlew test acceptanceProbeJar --init-script ci/review-test-logging.init.gradle
+      run: ./gradlew test verifyProductionCommandCutover acceptanceProbeJar --init-script ci/review-test-logging.init.gradle
 
     - name: MariaDB guild creation and reward SQL tests
       env:
@@ -160,6 +162,7 @@ jobs:
         name: guilds-pr${{ github.event.pull_request.number }}-test-diagnostics
         path: |
           build/test-results/test/*.xml
+          build/test-results/verifyProductionCommandCutover/*.xml
           build/reports/tests/test/**
           build/test-results/mariaDbRewardTest/*.xml
           build/reports/tests/mariaDbRewardTest/**
@@ -185,11 +188,6 @@ jobs:
           build/test-results/test/*.xml
         retention-days: 7
         if-no-files-found: error
-    - name: MariaDB guild creation and reward SQL tests
-      env:
-        LG_TEST_MARIADB_USER: root
-        LG_TEST_MARIADB_PASSWORD: lg-ci-disposable-only
-      run: ./gradlew mariaDbRewardTest -PmariaDbTestPort=${{ job.services.mariadb.ports['3306'] }} --no-daemon
 
     - name: Retain MariaDB test diagnostics
       if: always() && github.event_name == 'pull_request'

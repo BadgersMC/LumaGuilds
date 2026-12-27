@@ -13,6 +13,7 @@ import kotlin.math.ceil
 /** REQ-188: fire-and-forget webhook POST off the main thread, 10 second limit. */
 class DiscordWebhookSender(
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(TIMEOUT).build(),
+    private val retryIfCurrent: (URI, Runnable) -> Unit = { _, action -> action.run() },
 ) : (String, String) -> Unit {
     private val logger = LoggerFactory.getLogger(DiscordWebhookSender::class.java)
 
@@ -39,7 +40,7 @@ class DiscordWebhookSender(
                         val delay = ceil(seconds * 1000).toLong().coerceAtLeast(1000)
                         logger.warn("Discord prestige post rate limited, retrying once in {} ms", delay)
                         CompletableFuture.delayedExecutor(delay, TimeUnit.MILLISECONDS).execute {
-                            submit(request, retryAllowed = false)
+                            retryIfCurrent(request.uri(), Runnable { submit(request, retryAllowed = false) })
                         }
                     }
                 }

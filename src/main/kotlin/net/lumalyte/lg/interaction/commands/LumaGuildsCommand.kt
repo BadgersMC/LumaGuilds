@@ -13,12 +13,12 @@ import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.utils.GuildResolver
 import net.lumalyte.lg.domain.entities.SpawnBannerCategory
 import net.lumalyte.lg.domain.values.ExperienceSource
-import net.lumalyte.lg.domain.achievements.WinterFellOpeningXp
-import net.lumalyte.lg.infrastructure.persistence.guilds.WinterFellXpReceipts
 import net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit
 import net.lumalyte.lg.infrastructure.persistence.migrations.ChapterAdminRecoverySQL
 import net.lumalyte.lg.infrastructure.persistence.migrations.DatabaseMigrationUtility
 import net.lumalyte.lg.infrastructure.persistence.migrations.SQLiteChapterBackupService
+import net.lumalyte.lg.domain.achievements.WinterFellOpeningXp
+import net.lumalyte.lg.infrastructure.persistence.guilds.WinterFellXpReceipts
 import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import co.aikar.idb.Database
@@ -28,8 +28,6 @@ import org.bukkit.command.CommandExecutor
 import org.bukkit.command.CommandSender
 import org.bukkit.command.TabCompleter
 import org.bukkit.entity.Player
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.io.File
 import java.time.Instant
 import java.util.UUID
@@ -38,48 +36,79 @@ import org.bukkit.plugin.java.JavaPlugin
 import kotlin.io.path.exists
 
 /**
+ * Explicit collaborators for [LumaGuildsCommand] (REQ-NEXUS-DI-1..3). Required services are lazy and resolve on
+ * first use; optional lookups are typed providers invoked at each use, matching the former optional lookups.
+ */
+internal data class LumaGuildsCommandDependencies(
+    val lang: Lazy<LangService>,
+    val guildService: Lazy<GuildService>,
+    val bank: Lazy<net.lumalyte.lg.application.services.BankService>,
+    val gold: Lazy<net.lumalyte.lg.application.services.GuildGoldService>,
+    val adminOverrideService: Lazy<AdminOverrideService>,
+    val storage: Lazy<Storage<Database>>,
+    val spawnBannerService: Lazy<SpawnBannerServiceBukkit>,
+    val warService: Lazy<WarService>,
+    val progressionService: Lazy<ProgressionService>,
+    val memberService: Lazy<MemberService>,
+    val menuFactory: Lazy<MenuFactory>,
+    val progressionConfigService: Lazy<net.lumalyte.lg.infrastructure.services.ProgressionConfigService>,
+    val guildEmojiGrantService: Lazy<net.lumalyte.lg.infrastructure.services.GuildEmojiGrantService>,
+    /** Registered only when claims are enabled; null otherwise. Invoked on every override toggle. */
+    val guildRolePermissionResolver: () -> GuildRolePermissionResolver?,
+    /** Live progression listener, if registered; invoked on every config reload. */
+    val progressionEventListener: () -> net.lumalyte.lg.infrastructure.listeners.ProgressionEventListener?,
+    val weeklyQuestCoordinator: Lazy<net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator>,
+    val hallPedestals: Lazy<net.lumalyte.lg.application.persistence.HallPedestalRepository>,
+    val hallStatues: Lazy<net.lumalyte.lg.infrastructure.services.HallStatueService>,
+    val rewardCatalog: Lazy<net.lumalyte.lg.domain.rewards.RewardCatalog>,
+    val prestigeStaffService: Lazy<net.lumalyte.lg.application.services.PrestigeStaffService>,
+    val prestigeFanfare: Lazy<net.lumalyte.lg.application.services.PrestigeFanfare>,
+    val guildMoments: Lazy<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter>,
+)
+
+/**
  * Main LumaGuilds command handler for administrative functions
  */
-class LumaGuildsCommand(
+internal class LumaGuildsCommand(
+    private val dependencies: LumaGuildsCommandDependencies,
     private val xpWorker: (Runnable) -> Unit = { task ->
         Bukkit.getScheduler().runTaskAsynchronously(JavaPlugin.getPlugin(LumaGuilds::class.java), task)
     },
     private val xpReply: (Runnable) -> Unit = { task ->
         Bukkit.getScheduler().runTask(JavaPlugin.getPlugin(LumaGuilds::class.java), task)
     },
-) : CommandExecutor, TabCompleter, KoinComponent {
+) : CommandExecutor, TabCompleter {
 
-    private val lang: LangService by inject()
-    private val guildService: GuildService by inject()
-    private val adminOverrideService: AdminOverrideService by inject()
-    private val storage: Storage<Database> by inject()
-    private val spawnBannerService: SpawnBannerServiceBukkit by inject()
-    private val warService: WarService by inject()
-    private val progressionService: ProgressionService by inject()
-    private val memberService: MemberService by inject()
-    private val menuFactory: MenuFactory by inject()
-    private val ownerRecovery by lazy { GuildOwnerRecoveryCommand(memberService, lang) }
+    private val lang: LangService by dependencies.lang
+    private val guildService: GuildService by dependencies.guildService
+    private val adminOverrideService: AdminOverrideService by dependencies.adminOverrideService
+    private val storage: Storage<Database> by dependencies.storage
+    private val spawnBannerService: SpawnBannerServiceBukkit by dependencies.spawnBannerService
+    private val warService: WarService by dependencies.warService
+    private val progressionService: ProgressionService by dependencies.progressionService
+    private val memberService: MemberService by dependencies.memberService
+    private val menuFactory: MenuFactory by dependencies.menuFactory
     private val ownerTransfer by lazy { GuildOwnerTransferCommand(guildService, memberService) }
-    private val bankCredit by lazy { GuildBankCreditCommand(guildService, getKoin().get(), getKoin().get()) }
+    private val bankCredit by lazy { GuildBankCreditCommand(guildService, dependencies.bank.value, dependencies.gold.value) }
+    private val ownerRecovery by lazy { GuildOwnerRecoveryCommand(memberService, lang) }
     // REQ-275: Hall of Prestige pedestals.
     private val hallStaff by lazy {
         HallStaffCommand(
-            pedestals = { getKoin().get() },
-            refresh = { getKoin().getOrNull<net.lumalyte.lg.infrastructure.services.HallStatueService>()?.refreshSoon(retryFailed = true) },
+            pedestals = { dependencies.hallPedestals.value },
+            refresh = { dependencies.hallStatues.value.refreshSoon(retryFailed = true) },
             plans = {
-                getKoin().getOrNull<net.lumalyte.lg.infrastructure.services.HallStatueService>()?.currentPlans()
-                    ?.map { it.pedestal.slot to "${it.guildName} (${net.lumalyte.lg.domain.values.PrestigeNumeral.of(it.prestige)})" }
-                    ?: emptyList()
+                dependencies.hallStatues.value.currentPlans()
+                    .map { it.pedestal.slot to "${it.guildName} (${net.lumalyte.lg.domain.values.PrestigeNumeral.of(it.prestige)})" }
             },
             lang = lang,
         )
     }
     private val prestigeStaff by lazy {
-        val catalog = getKoin().get<net.lumalyte.lg.domain.rewards.RewardCatalog>()
+        val catalog = dependencies.rewardCatalog.value
         PrestigeStaffCommand(
-            { getKoin().get() }, guildService, lang, rewardName = { catalog.find(it)?.name ?: it },
+            { dependencies.prestigeStaffService.value }, guildService, lang, rewardName = { catalog.find(it)?.name ?: it },
             preview = { player, tier, guild ->
-                getKoin().get<net.lumalyte.lg.application.services.PrestigeFanfare>().preview(player, tier, guild)
+                dependencies.prestigeFanfare.value.preview(player, tier, guild)
             },
             ownGuildName = { player -> guildService.getPlayerGuilds(player).firstOrNull()?.name },
         )
@@ -87,12 +116,12 @@ class LumaGuildsCommand(
 
     // REQ-305: replace an impossible weekly quest.
     private val questStaff by lazy {
-        QuestStaffCommand(getKoin().get<net.lumalyte.lg.infrastructure.services.WeeklyQuestCoordinator>(), lang)
+        QuestStaffCommand(dependencies.weeklyQuestCoordinator.value, lang)
     }
 
     private val sounds by lazy {
         val plugin = JavaPlugin.getPlugin(LumaGuilds::class.java)
-        val presenter = getKoin().get<net.lumalyte.lg.infrastructure.services.GuildMomentPresenter>()
+        val presenter = dependencies.guildMoments.value
         GuildSoundsCommand(
             lang,
             play = { player, entry -> presenter.play(player, entry.cues) },
@@ -103,12 +132,14 @@ class LumaGuildsCommand(
         )
     }
 
-    // Resolved lazily and nullable: GuildRolePermissionResolver is only registered when
-    // claims are enabled. Touching it via `by inject()` would crash the override command
-    // on claims-disabled servers.
+    // Resolved on each access and nullable: GuildRolePermissionResolver is only registered when
+    // claims are enabled. Resolving it eagerly would crash the override command on claims-disabled servers.
+    private val guildRolePermissionResolverProvider = dependencies.guildRolePermissionResolver
     private val guildRolePermissionResolver: GuildRolePermissionResolver?
-        get() = getKoin().getOrNull()
-    private val progressionConfigService: net.lumalyte.lg.infrastructure.services.ProgressionConfigService by inject()
+        get() = guildRolePermissionResolverProvider()
+    private val progressionConfigService: net.lumalyte.lg.infrastructure.services.ProgressionConfigService by dependencies.progressionConfigService
+    private val guildEmojiGrantService: net.lumalyte.lg.infrastructure.services.GuildEmojiGrantService by dependencies.guildEmojiGrantService
+    private val progressionEventListener = dependencies.progressionEventListener
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         if (args.isEmpty()) {
@@ -121,14 +152,18 @@ class LumaGuildsCommand(
             "progressionreload" -> handleProgressionReload(sender)
             "xp" -> handleXp(sender, args)
             "winterfellxp" -> openingXp(sender, args)
-            "bank" -> bankCredit.execute(sender, args)
             "disband" -> handleDisband(sender, args)
             "migrate" -> handleMigrate(sender, args)
             "chapter" -> handleChapter(sender, args)
             "override", "bypass" -> handleOverride(sender)
             "admin" -> handleAdmin(sender, args)
+            "bank" -> if (sender is org.bukkit.command.ConsoleCommandSender && sender === Bukkit.getConsoleSender()) {
+                bankCredit.execute(sender, args)
+            }
             "owner" -> if (args.getOrNull(1).equals("transfer", ignoreCase = true)) {
-                ownerTransfer.execute(sender, args)
+                if (sender is org.bukkit.command.ConsoleCommandSender && sender === Bukkit.getConsoleSender()) {
+                    ownerTransfer.execute(sender, args)
+                }
             } else {
                 ownerRecovery.execute(sender, args)
             }
@@ -146,20 +181,6 @@ class LumaGuildsCommand(
         }
 
         return true
-    }
-
-    /**
-     * Grant permanent guild XP through the authoritative Chapter 2 award path.
-     */
-    private fun handleXp(sender: CommandSender, args: Array<out String>) {
-        if (sender is Player && !sender.hasPermission("lumaguilds.admin.xp")) {
-            sender.sendMessage(lang.msg("admin.migrated.luma_guilds.handlexp.no_permission"))
-            return
-        }
-
-        val amount = parseXpAmount(sender, args) ?: return
-        val guildName = args.slice(2 until args.lastIndex).joinToString(" ")
-        prepareXp(sender, guildName, amount)
     }
 
     /** Private, fixed-policy reconciliation only. No tab suggestion, player path or automatic grant. */
@@ -185,7 +206,7 @@ class LumaGuildsCommand(
         }
         try {
             val read = plugin.javaClass.getMethod("winterFellOpeningProofV1")
-            val store = getKoin().get<Storage<Database>>()
+            val store = storage
             val service = progressionService
             xpWorker(Runnable {
                 val message = try {
@@ -206,6 +227,20 @@ class LumaGuildsCommand(
         } catch (_: Exception) {
             sender.sendMessage(held)
         }
+    }
+
+    /**
+     * Grant permanent guild XP through the authoritative Chapter 2 award path.
+     */
+    private fun handleXp(sender: CommandSender, args: Array<out String>) {
+        if (sender is Player && !sender.hasPermission("lumaguilds.admin.xp")) {
+            sender.sendMessage(lang.msg("admin.migrated.luma_guilds.handlexp.no_permission"))
+            return
+        }
+
+        val amount = parseXpAmount(sender, args) ?: return
+        val guildName = args.slice(2 until args.lastIndex).joinToString(" ")
+        prepareXp(sender, guildName, amount)
     }
 
     private fun prepareXp(sender: CommandSender, guildName: String, amount: Int) {
@@ -364,18 +399,14 @@ class LumaGuildsCommand(
             // Reinitialize config and services
             plugin.initConfig()
 
-            val emojiResult = org.koin.core.context.GlobalContext.get()
-                .get<net.lumalyte.lg.infrastructure.services.GuildEmojiGrantService>()
-                .reconcileAll()
+            val emojiResult = guildEmojiGrantService.reconcileAll()
             if (!emojiResult.successful) {
                 sender.sendMessage("LumaGuilds emoji permissions reconciled with ${emojiResult.failed} failure(s); check console.")
             }
 
             // Refresh cached configs in listeners
             plugin.vaultProtectionListener.refreshConfig()
-            org.koin.core.context.GlobalContext.get()
-                .getOrNull<net.lumalyte.lg.infrastructure.listeners.ProgressionEventListener>()
-                ?.refreshCaches()
+            progressionEventListener()?.refreshCaches()
 
             // Note: We don't reinitialize the entire plugin as that would require
             // stopping and restarting schedulers, recreating Koin context, etc.
@@ -408,9 +439,7 @@ class LumaGuildsCommand(
 
             // Reload the progression configuration
             progressionConfigService.reloadProgressionConfig()
-            org.koin.core.context.GlobalContext.get()
-                .getOrNull<net.lumalyte.lg.infrastructure.listeners.ProgressionEventListener>()
-                ?.refreshCaches()
+            progressionEventListener()?.refreshCaches()
 
             sender.sendMessage(lang.msg("admin.migrated.luma_guilds.handleprogressionreload.progression_configuration_reloaded_successfully"))
             sender.sendMessage(lang.msg("admin.migrated.luma_guilds.handleprogressionreload.changes_to_level_rewards_and_xp_sources"))
@@ -935,7 +964,7 @@ class LumaGuildsCommand(
 
     private fun readPrestigeFacts(guildId: UUID): LumaGuildsCompletions.PrestigeFacts? {
         val guild = guildService.getGuild(guildId) ?: return null
-        val staff = getKoin().getOrNull<net.lumalyte.lg.application.services.PrestigeStaffService>() ?: return null
+        val staff = runCatching { dependencies.prestigeStaffService.value }.getOrNull() ?: return null
         val info = runCatching { staff.info(guild.id) }.getOrNull() ?: return null
         return LumaGuildsCompletions.PrestigeFacts(
             count = info.prestigeCount,

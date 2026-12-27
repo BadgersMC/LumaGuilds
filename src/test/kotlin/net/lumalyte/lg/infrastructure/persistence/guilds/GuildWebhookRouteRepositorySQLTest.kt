@@ -44,7 +44,7 @@ class GuildWebhookRouteRepositorySQLTest {
         assertFalse(repository.save(connection, SqlDialect.SQLITE, scope, route))
         assertFalse(repository.isOwner(connection, guild, owner))
         assertFalse(repository.remove(connection, scope))
-        GuildWebhookRouteRepositorySQL.clear(connection, guild)
+        connection.committingTransaction { GuildDiscordBindings.clear(connection, guild) }
         connection.createStatement().use {
             it.executeQuery("SELECT COUNT(*) FROM guild_discord_webhook_routes").use { row ->
                 assertTrue(row.next())
@@ -86,7 +86,7 @@ class GuildWebhookRouteRepositorySQLTest {
                 it.execute("INSERT INTO ranks VALUES ('owner', '$guild', 0), ('member', '$guild', 1)")
                 it.execute("INSERT INTO members VALUES ('$owner', '$guild', 'owner'), ('$member', '$guild', 'member')")
             }
-            GuildWebhookRouteRepositorySQL.create(c)
+            GuildDiscordBindings.create(c)
             assertTrue(repository.isOwner(c, guild, owner))
             assertFalse(repository.isOwner(c, guild, member))
             assertFalse(repository.save(c, SqlDialect.MARIADB, scope.copy(owner = member), route))
@@ -118,6 +118,22 @@ class GuildWebhookRouteRepositorySQLTest {
         assertFalse(repository.isCurrent(connection, replacement))
     }
 
+    @Test
+    fun inboxFailureRollsBackRouteRotationAndRemoval() = database { connection ->
+        val chat = scope.copy(stream = GuildWebhookStream.GUILD_CHAT)
+        assertTrue(repository.save(connection, SqlDialect.SQLITE, chat, route))
+        val initial = assertNotNull(repository.findStamp(connection, guild, chat.stream))
+        connection.createStatement().use {
+            it.execute("INSERT INTO guild_discord_inbox VALUES ('$guild', 'rev', '123', 'gen')")
+            it.execute("CREATE TRIGGER reject_inbox BEFORE DELETE ON guild_discord_inbox BEGIN SELECT RAISE(ABORT, 'fault'); END")
+        }
+        kotlin.test.assertFailsWith<java.sql.SQLException> { repository.save(connection, SqlDialect.SQLITE, chat, route) }
+        assertEquals(initial, repository.findStamp(connection, guild, chat.stream))
+        kotlin.test.assertFailsWith<java.sql.SQLException> { repository.remove(connection, chat) }
+        assertEquals(initial, repository.findStamp(connection, guild, chat.stream))
+        assertTrue(connection.autoCommit)
+    }
+
     private fun database(test: (Connection) -> Unit) {
         DriverManager.getConnection("jdbc:sqlite::memory:").use { connection ->
             connection.createStatement().use {
@@ -128,7 +144,7 @@ class GuildWebhookRouteRepositorySQLTest {
                 it.execute("INSERT INTO ranks VALUES ('owner', '$guild', 0), ('member', '$guild', 1)")
                 it.execute("INSERT INTO members VALUES ('$owner', '$guild', 'owner'), ('$member', '$guild', 'member')")
             }
-            GuildWebhookRouteRepositorySQL.create(connection)
+            GuildDiscordBindings.create(connection)
             test(connection)
         }
     }

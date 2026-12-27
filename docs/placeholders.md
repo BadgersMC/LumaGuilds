@@ -95,7 +95,7 @@ Format: `%lumaguilds_top_<category>_<rank>_<field>%`
 - **rank** — `1` to `25` (1-based)
 - **field** — see table below
 
-On the level board, both `level` and `value` show 100 per completed prestige plus the current level clamped to 1�100. Prestige I at level 1 ranks at 101. Ties follow the menu by name, then UUID.
+On the level board, both `level` and `value` show 100 per completed prestige plus the current level clamped to 1 to 100. Prestige I at level 1 ranks at 101. Ties follow the menu by name, then UUID.
 
 Cached for 30 seconds. Returns `""` if the slot is empty.
 

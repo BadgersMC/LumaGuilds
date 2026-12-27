@@ -15,6 +15,17 @@ import kotlin.test.assertTrue
 
 internal class GuildWebhookLocalStartupTest {
     @Test
+    fun invalidLocalKeyIsRejectedWithoutReplacement(@TempDir root: Path) {
+        assumeTrue(Files.getFileStore(root).supportsFileAttributeView("posix"))
+        LocalGuildWebhookKey.loadOrCreate(root) { true }
+        val file = root.resolve("webhook-credentials/key")
+        val invalid = "!".repeat(44)
+        Files.writeString(file, invalid)
+        assertFailsWith<IOException> { LocalGuildWebhookKey.loadOrCreate(root) { true } }
+        assertEquals(invalid, Files.readString(file))
+    }
+
+    @Test
     fun defaultDoesNotAccessLocalKey() {
         val settings = GuildWebhookStartupSettings.resolve({ null }, false) { error("unexpected key read") }
         assertFalse(settings.setup)

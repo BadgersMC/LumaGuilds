@@ -1,19 +1,7 @@
-# Virtual Raw Gold deposits
+# Virtual Raw Gold deposits on Nexus
 
-## Requirement and approach
+Port f2c16877 and dde692d3. Keep physical deposits and add a wallet choice to the Java bank, vault and Bedrock bank. Check the correct permission, fee quote, capacity, freeze state and wallet funds at confirmation. Use the existing payment journal. Never repeat a payment with uncertain status. Reconcile its transaction ID first.
 
-Guild members should be able to deposit virtual Raw Gold without withdrawing items. Keep the existing inventory buttons and shortcuts available. Offer an explicit wallet choice in the Java guild bank, the guild vault deposit window and the Bedrock bank navigation list. These open the same numeric inventory menu. Enter the guild credit or choose Maximum, then review the fee and total debit before confirming. Closing or cancelling the keypad does not transfer funds.
+Both empty inventory buttons failed before the port (wallet-red26.log). The first port passed its original cases but failed a new delayed-switch test (wallet-race-red26.log). Adding 40 Raw Gold between the click and the scheduled menu open raised the balance from 1000 to 1040 because closing a vault window confirms physical deposits. The new guard checks both at click and at transition. The regression confirms items remain, an empty window can switch, and closing the keypad makes no payment.
 
-## Payment and review
-
-Use the existing personal payment journal, contribution history, XP delivery and recovery process. Check DEPOSIT_TO_BANK or DEPOSIT_TO_VAULT according to the entry point at execution. Recheck the fee, guild capacity, frozen state and available wallet. A confirmation is single use. An uncertain payment returns a reference for reconciliation. Do not repeat the payment manually.
-
-EnthusiaCurrency exposes a combined Vault balance. Read getCurrencyService().getBankBalance(UUID) separately and require the virtual funds to cover the entire debit on the server thread. Missing provider or incompatible wallet API disables this option. The local EnthusiaCurrency 1.4.5 JAR (SHA-256 ad284cbce9b5bb0819247ea7f59118ff16a373eefdffda9452ea628c0583bf14) spends bank funds before inventory in withdrawTotal. Recheck that ordering if changing providers. This integration assumes serialized main-thread payments.
-
-## Verification
-
-The initial bank and vault menu tests found empty slots with a 4,084 wallet and empty inventory. A second regression caught a combined balance of 60 when only 10 was available virtually.
-
-The final filtered Gradle run passed 116 tests with no failures or skips. The shadow JAR build and git diff --check passed. MockBukkit coverage uses a simulated wallet. Live client and provider verification remain pending.
-
-Before deployment, check both clients with a wallet-only account, with mixed funds and after revoking deposit permission. Verify a single ledger credit, fee and correct guild balance after reopening. Confirm that existing physical deposits still accept Raw Gold.
+295 selected tests passed without skips and both packaging checks passed in wallet-verified26.log. Includes the prior Nexus progression and leaderboard changes. MockBukkit, simulated Vault transfers and local storage do not establish real provider behavior. Before rollout verify the target EnthusiaCurrency build, primary-thread wallet reads, bank-first withdrawal ordering, refunds, real Bedrock navigation and payment recovery in isolation. No production or pack changes.

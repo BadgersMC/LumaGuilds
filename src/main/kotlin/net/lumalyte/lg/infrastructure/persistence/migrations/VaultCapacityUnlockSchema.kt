@@ -34,7 +34,10 @@ internal object VaultCapacityUnlockSchema {
         // Some older or partial schemas have no guilds.level column; treat those guilds as level 1.
         val guildLevel = if (columnExists(connection, "guilds", "level")) "g.level" else "1"
         val levelExpression = if (hasProgression) "COALESCE(p.current_level, $guildLevel, 1)" else "COALESCE($guildLevel, 1)"
-        val join = if (hasProgression) " LEFT JOIN guild_progression p ON p.guild_id = g.id" else ""
+        // A legacy progression ledger can inherit a different collation than guilds.
+        // Compare canonical UUID bytes without converting or rebuilding either table.
+        val guildIdSql = if (mariaDb) "BINARY g.id" else "g.id"
+        val join = if (hasProgression) " LEFT JOIN guild_progression p ON p.guild_id = $guildIdSql" else ""
         val guilds = connection.prepareStatement(
             "SELECT g.id, $levelExpression AS level FROM guilds g$join",
         ).use { query ->

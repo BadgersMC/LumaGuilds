@@ -76,11 +76,12 @@ internal class VaultAutoSaveService(
         idleCleanupTask?.cancel()
         archivalTask?.cancel()
 
-        // Perform final synchronous save
-        performBlockingShutdownSave()
-
-        // Remove running marker file
-        deleteRunningMarker()
+        // A failed or unconfirmed final write must not be recorded as a clean shutdown.
+        if (performBlockingShutdownSave()) {
+            deleteRunningMarker()
+        } else if (!runningMarkerFile.exists()) {
+            createRunningMarker()
+        }
 
         plugin.logger.info("Vault auto-save service stopped")
     }
@@ -128,29 +129,21 @@ internal class VaultAutoSaveService(
      * Performs a blocking shutdown save.
      * Saves all vaults synchronously before the plugin shuts down.
      */
-    private fun performBlockingShutdownSave() {
+    private fun performBlockingShutdownSave(): Boolean {
         plugin.logger.info("Performing blocking shutdown save for all vaults...")
-
         val startTime = System.currentTimeMillis()
-        val stats = vaultInventoryManager.getCacheStats()
-        val vaultCount = stats["cached_vaults"] ?: 0
-
-        if (vaultCount == 0) {
-            plugin.logger.info("No vaults to save")
-            return
-        }
-
-        try {
-            // Force flush all vaults synchronously
-            vaultInventoryManager.forceFlushAll()
-
-            val duration = System.currentTimeMillis() - startTime
-            plugin.logger.info("✓ Successfully saved $vaultCount vault(s) in ${duration}ms")
+        return try {
+            val saved = vaultInventoryManager.forceFlushAllWithResult()
+            if (saved) {
+                val duration = System.currentTimeMillis() - startTime
+                plugin.logger.info("✓ Vault shutdown save completed in ${duration}ms")
+            } else {
+                plugin.logger.severe("Could not confirm every vault write during shutdown; keeping the running marker.")
+            }
+            saved
         } catch (e: Exception) {
-            // Shutdown handler - catching all exceptions to log critical failure
-            plugin.logger.severe("!!! CRITICAL: Failed to save vaults during shutdown !!!")
-            plugin.logger.severe("Error: ${e.message}")
-            e.printStackTrace()
+            plugin.logger.log(java.util.logging.Level.SEVERE, "Vault shutdown save failed; keeping the running marker.", e)
+            false
         }
     }
 
@@ -183,8 +176,11 @@ internal class VaultAutoSaveService(
     private fun deleteRunningMarker() {
         try {
             if (runningMarkerFile.exists()) {
-                runningMarkerFile.delete()
-                plugin.logger.fine("Deleted vault running marker file")
+                if (runningMarkerFile.delete()) {
+                    plugin.logger.fine("Deleted vault running marker file")
+                } else {
+                    plugin.logger.warning("Failed to delete vault running marker file")
+                }
             }
         } catch (e: SecurityException) {
             // Permission error deleting marker file - non-critical
@@ -204,8 +200,8 @@ internal class VaultAutoSaveService(
             plugin.logger.warning("║ The vault system was not shut down cleanly in the          ║")
             plugin.logger.warning("║ previous session. This may indicate a server crash.        ║")
             plugin.logger.warning("║                                                            ║")
-            plugin.logger.warning("║ Vault data has been loaded from the database.              ║")
-            plugin.logger.warning("║ Potential data loss window: up to 1 second of changes.     ║")
+            plugin.logger.warning("║ Some vault writes may not have been confirmed.             ║")
+            plugin.logger.warning("║ Check the previous shutdown log for details.               ║")
             plugin.logger.warning("║                                                            ║")
             plugin.logger.warning("║ If valuable items are missing, check transaction logs.     ║")
             plugin.logger.warning("╚════════════════════════════════════════════════════════════╝")

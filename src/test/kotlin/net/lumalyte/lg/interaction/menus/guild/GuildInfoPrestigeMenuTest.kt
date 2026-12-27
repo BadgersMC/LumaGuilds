@@ -42,7 +42,7 @@ internal class GuildInfoPrestigeMenuTest : GuildRankMenuFixture() {
     @Test
     fun `java info menu lists each prestige with its date and server-first mark`() {
         stubHistory()
-        GuildInfoMenu(MenuNavigator(player), player, guild).open()
+        GuildInfoMenu(MenuNavigator(player), player, guild, services = javaALegacyMenuServices()).open()
         val total = (200 + guild.level.coerceIn(1, 100)).toString()
         val inventory = player.openInventory.topInventory
         val plain = PlainTextComponentSerializer.plainText()
@@ -61,7 +61,7 @@ internal class GuildInfoPrestigeMenuTest : GuildRankMenuFixture() {
     @Test
     fun `bedrock info form has a prestige section`() {
         stubHistory()
-        val form = BedrockGuildInfoMenu(MenuNavigator(player), player, guild, Logger.getAnonymousLogger()).getForm() as SimpleForm
+        val form = BedrockGuildInfoMenu(MenuNavigator(player), player, guild, Logger.getAnonymousLogger(), dependencies = net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies()).getForm() as SimpleForm
         assertTrue(form.content().contains((200 + guild.level.coerceIn(1, 100)).toString()), form.content())
         assertTrue(form.content().contains("ᴄᴜʀʀᴇɴᴛ: ᴘʀᴇꜱᴛɪɢᴇ II"), form.content())
         assertTrue(form.content().contains("ᴘʀᴇꜱᴛɪɢᴇ II · Nov 08, 2026 ✦ ꜰɪʀꜱᴛ ᴏɴ ᴛʜᴇ ꜱᴇʀᴠᴇʀ"), form.content())

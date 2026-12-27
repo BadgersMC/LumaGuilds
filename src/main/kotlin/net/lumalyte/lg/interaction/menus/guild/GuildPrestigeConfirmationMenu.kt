@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.domain.rewards.RewardCatalog
 import net.lumalyte.lg.domain.values.PrestigeNumeral
 import net.lumalyte.lg.utils.inventoryframework.addPane
@@ -20,8 +21,6 @@ import net.lumalyte.lg.utils.name
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 /**
  * Confirms a previously quoted prestige. The same quote (and transaction ID) survives
@@ -33,13 +32,14 @@ class GuildPrestigeConfirmationMenu(
     private val retainedRewardName: String,
     private val back: () -> Unit,
     private val success: () -> Unit,
+    services: MenuServices,
     /** REQ-260: the Hall theme picked for this prestige and how many the guild will then own. */
     private val hallTheme: net.lumalyte.lg.domain.rewards.HallTheme? = null,
     private val themesOwnedAfter: Int = 0,
-) : Menu, KoinComponent {
-    private val prestige: GuildPrestigeService by inject()
-    private val lang: LangService by inject()
-    private val catalog: RewardCatalog by inject()
+) : Menu {
+    private val prestige: GuildPrestigeService by services.guildPrestigeService
+    private val lang: LangService by services.langService
+    private val catalog: RewardCatalog by services.rewardCatalog
 
     internal fun createGui(): ChestGui {
         val gui = ChestGui(3, lang.guiTitle("menu.guild_progression.prestige.confirmation.title"))

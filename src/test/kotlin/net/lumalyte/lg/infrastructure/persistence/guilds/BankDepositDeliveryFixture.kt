@@ -57,18 +57,7 @@ abstract class BankDepositDeliveryFixture {
 
     @BeforeEach fun setupDeliveryDatabase() {
         storage = newStorage()
-        listOf(
-            "quest_leaderboard_payouts", "guild_quest_weekly_bonus", "guild_quest_progress",
-            "weekly_quest_definitions", "weekly_quest_sets",
-            "guild_bank_quest_revision", "guild_bank_quest_transition", "guild_bank_quest_attempts", "guild_bank_quest_recovery", "guild_bank_quest_intents",
-            "guild_bank_contribution_guards", "guild_bank_contribution_quests",
-            "guild_bank_contribution_receipts", "guild_bank_contribution_accounts",
-            "guild_bank_xp_deliveries", "guild_bank_xp_delivery_sequences", "guild_bank_xp_high_water",
-            "experience_transactions", "guild_experience_source_usage", "guild_progression",
-            "guild_gold_external_attempts", "guild_gold_operations", "guild_gold_withdrawal_usage",
-            "guild_gold_security", "vault_gold", "guild_vault_capacity_unlocks",
-            "guild_reward_accounts", "chapter_lifecycle", "guilds",
-        ).forEach { execute("DROP TABLE IF EXISTS $it") }
+        dropDeliveryTables()
         val engine = if (db.dialect == SqlDialect.MARIADB) " ENGINE=InnoDB" else ""
         execute("CREATE TABLE guilds (id VARCHAR(36) PRIMARY KEY, level INT NOT NULL)$engine")
         execute("INSERT INTO guilds VALUES (?, 1)", guild.toString())
@@ -88,8 +77,28 @@ abstract class BankDepositDeliveryFixture {
         openRepositories()
     }
 
+    private fun dropDeliveryTables() {
+        listOf(
+            "quest_leaderboard_payouts", "guild_quest_weekly_bonus", "guild_quest_progress",
+            "weekly_quest_definitions", "weekly_quest_sets",
+            "guild_bank_quest_revision", "guild_bank_quest_transition", "guild_bank_quest_attempts", "guild_bank_quest_recovery", "guild_bank_quest_intents",
+            "guild_bank_contribution_guards", "guild_bank_contribution_quests",
+            "guild_bank_contribution_receipts", "guild_bank_contribution_accounts",
+            "guild_bank_xp_deliveries", "guild_bank_xp_delivery_sequences", "guild_bank_xp_high_water",
+            "experience_transactions", "guild_experience_source_usage", "guild_progression",
+            "guild_gold_external_attempts", "guild_gold_operations", "guild_gold_withdrawal_usage",
+            "guild_gold_security", "vault_gold", "guild_vault_capacity_unlocks",
+            "guild_reward_accounts", "chapter_lifecycle", "guilds",
+        ).forEach { execute("DROP TABLE IF EXISTS $it") }
+    }
+
     @AfterEach fun closeDeliveryDatabase() {
-        storage?.connection?.close(5, TimeUnit.SECONDS)
+        try {
+            // MariaDB shares a schema with the shop XP fixtures. Release child tables first.
+            if (storage?.dialect == SqlDialect.MARIADB) dropDeliveryTables()
+        } finally {
+            storage?.connection?.close(5, TimeUnit.SECONDS)
+        }
     }
 
     protected fun restart() {

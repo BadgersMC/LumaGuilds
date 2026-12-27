@@ -20,8 +20,6 @@ import kotlin.test.assertTrue
 private const val MENU_SIZE = 27
 
 internal class MenuDragProtectionListenerTest {
-    private val listener = MenuDragProtectionListener()
-
     @BeforeEach
     fun setup() {
         stopKoin()
@@ -32,6 +30,7 @@ internal class MenuDragProtectionListenerTest {
             .apply { isAccessible = true }
             .setBoolean(null, false)
         val plugin = MockBukkit.createMockPlugin()
+        org.bukkit.Bukkit.getPluginManager().registerEvents(MenuDragProtectionListener(), plugin)
         mockkStatic(JavaPlugin::class)
         every { JavaPlugin.getProvidingPlugin(any<Class<*>>()) } returns plugin
     }
@@ -82,7 +81,9 @@ internal class MenuDragProtectionListenerTest {
             false,
             slots.associateWith { ItemStack(Material.DIAMOND) },
         )
-        listener.onDrag(event)
+        // MockBukkit lacks the slot type lookup used by InventoryFramework for one-slot drags.
+        if (slots.size == 1) MenuDragProtectionListener().onDrag(event)
+        else server.pluginManager.callEvent(event)
         return event
     }
 }

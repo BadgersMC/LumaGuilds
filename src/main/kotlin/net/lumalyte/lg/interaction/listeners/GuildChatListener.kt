@@ -9,13 +9,14 @@ import net.lumalyte.lg.application.services.PenaltyService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.values.ChatChannelIds
+import net.lumalyte.lg.infrastructure.services.LumaGuildsChannel
+import net.lumalyte.lg.infrastructure.services.LumaGuildsChannelType
+import net.lumalyte.lg.infrastructure.services.isPrivateAdminChannel
 import net.lumalyte.lg.infrastructure.services.RealRoseChatAdapter
 import net.lumalyte.lg.infrastructure.services.RoseChatAdapter
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.event.Listener
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import org.slf4j.LoggerFactory
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -29,13 +30,13 @@ import java.util.concurrent.ConcurrentHashMap
  * but no @EventHandler methods are declared and the class is no longer registered as
  * a Bukkit listener.
  */
-class GuildChatListener : Listener, KoinComponent {
-
-    private val guildService: GuildService by inject()
-    private val memberService: MemberService by inject()
-    private val penaltyService: PenaltyService by inject()
-    private val lang: LangService by inject()
-    private val partyPreferences: PlayerPartyPreferenceRepository by inject()
+class GuildChatListener(
+    private val guildService: GuildService,
+    private val memberService: MemberService,
+    private val penaltyService: PenaltyService,
+    private val lang: LangService,
+    private val partyPreferences: PlayerPartyPreferenceRepository,
+) : Listener {
 
     private val logger = LoggerFactory.getLogger(GuildChatListener::class.java)
 
@@ -139,25 +140,23 @@ class GuildChatListener : Listener, KoinComponent {
         return enterModChat(player, modChannel, current)
     }
 
-    internal fun canUseAdminChat(player: Player): Boolean {
-        val channel = adapter.getChannel(ChatChannelIds.ADMINCHAT) as? net.lumalyte.lg.infrastructure.services.LumaGuildsChannel
-            ?: return false
-        return channel.channelType == net.lumalyte.lg.infrastructure.services.LumaGuildsChannelType.ADMINCHAT &&
-            channel.canJoinByCommand(dev.rosewood.rosechat.message.RosePlayer(player))
+    private fun authorizedAdminChannel(player: Player): LumaGuildsChannel? {
+        if (!player.hasPermission("lumaguilds.guild.chat")) return null
+        val channel = adapter.getChannel(ChatChannelIds.ADMINCHAT) as? LumaGuildsChannel ?: return null
+        if (channel.channelType != LumaGuildsChannelType.ADMINCHAT || !channel.isPrivateAdminChannel()) return null
+        return channel.takeIf { it.canJoinByCommand(dev.rosewood.rosechat.message.RosePlayer(player)) }
     }
 
-    /** Guild-admin chat is separate from moderator and network staff chat. */
+    internal fun canUseAdminChat(player: Player): Boolean = authorizedAdminChannel(player) != null
+
+    /** Leaving stays available even after a rank change or a provider outage. */
     internal fun adminChat(player: Player, quickText: String?): Boolean? {
-        val channel = adapter.getChannel(ChatChannelIds.ADMINCHAT) as? net.lumalyte.lg.infrastructure.services.LumaGuildsChannel
         val current = adapter.getCurrentChannel(player)
         if (quickText == null && current?.id == ChatChannelIds.ADMINCHAT) {
             leaveAndRestore(player)
             return false
         }
-        if (channel == null || channel.channelType != net.lumalyte.lg.infrastructure.services.LumaGuildsChannelType.ADMINCHAT ||
-            !channel.canJoinByCommand(dev.rosewood.rosechat.message.RosePlayer(player))
-        ) return null
-
+        val channel = authorizedAdminChannel(player) ?: return null
         val guild = guildService.getPlayerGuilds(player.uniqueId).singleOrNull() ?: return null
         if (penaltyService.isGuildMuted(guild.id)) {
             player.sendMessage(lang.msg("notification.guild_chat.guild_muted"))
@@ -175,7 +174,7 @@ class GuildChatListener : Listener, KoinComponent {
         return true
     }
 
-    /** REQ-209: entering a guild channel turns party chat off. */
+    /** REQ-209: guild, ally and mod chat turn party chat off. */
     private fun turnPartyChatOff(player: Player) {
         if (partyPreferences.getByPlayerId(player.uniqueId) == null) return
         partyPreferences.removeByPlayerId(player.uniqueId)

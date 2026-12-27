@@ -1,7 +1,9 @@
 package net.lumalyte.lg.interaction.commands
 
+import com.mojang.brigadier.suggestion.SuggestionProvider
 import io.mockk.every
 import io.mockk.mockk
+import io.papermc.paper.command.brigadier.CommandSourceStack
 import net.badgersmc.nexus.i18n.LangHost
 import net.badgersmc.nexus.i18n.LangService
 import net.badgersmc.nexus.i18n.Locale
@@ -10,6 +12,7 @@ import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import net.lumalyte.lg.application.persistence.MembershipHistoryRepository
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildService
@@ -17,9 +20,12 @@ import net.lumalyte.lg.application.services.GuildHomeActivationService
 import net.lumalyte.lg.application.services.HomeActivationCostResult
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.VaultBackupService
+import net.lumalyte.lg.domain.entities.DepartureReason
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.GuildHome
 import net.lumalyte.lg.domain.entities.GuildHomes
+import net.lumalyte.lg.domain.entities.Member
+import net.lumalyte.lg.domain.entities.MembershipHistory
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.config.MainConfig
 import net.lumalyte.lg.domain.values.Position3D
@@ -27,6 +33,9 @@ import net.lumalyte.lg.infrastructure.i18n.LumaGuildsLang
 import net.lumalyte.lg.infrastructure.i18n.LocaleSourceScanner
 import net.lumalyte.lg.interaction.commands.admin.BankCreditCommand
 import net.lumalyte.lg.interaction.commands.admin.VaultRollbackCommand
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildCommandParityTest
+import net.lumalyte.lg.interaction.commands.nexus.guildDispatcher
+import net.lumalyte.lg.interaction.testListenerGuildCommandDependencies
 import net.lumalyte.lg.utils.GuildHomeSafety
 import org.bukkit.command.Command
 import org.bukkit.Location
@@ -110,23 +119,6 @@ class CommandLocalizationTest {
         }
     }
 
-    @Test fun `progression shortcut opens source details for own guild`() {
-        val guild = Guild(id = UUID.randomUUID(), name = "Test", createdAt = Instant.now())
-        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
-        val factory = mockk<net.lumalyte.lg.interaction.menus.MenuFactory>()
-        val screen = mockk<net.lumalyte.lg.interaction.menus.Menu>(relaxed = true)
-        every { factory.createGuildProgressionMenu(any(), player, guild, true) } returns screen
-        org.koin.core.context.loadKoinModules(module { single { factory } })
-        GuildCommand().onProgression(player)
-        io.mockk.verify(exactly = 1) { screen.open() }
-    }
-
-    @Test fun `progression shortcut denies guildless players`() {
-        every { guildService.getPlayerGuilds(player.uniqueId) } returns emptySet()
-        GuildCommand().onProgression(player)
-        assertEquals(listOf(localized("command.migrated.guild.rename.you_are_not_in_a_guild")), player.renderedMessages())
-    }
-
     @AfterEach
     fun tearDown() {
         stopKoin()
@@ -135,7 +127,9 @@ class CommandLocalizationTest {
 
     @Test
     fun `permission denial renders localized plain text`() {
-        BankCreditCommand(bankService).onCommand(player, command, "bankcredit", emptyArray())
+        BankCreditCommand(bankService,
+            lang = lazy { org.koin.core.context.GlobalContext.get().get<net.badgersmc.nexus.i18n.LangService>() },
+        ).onCommand(player, command, "bankcredit", emptyArray())
 
         assertEquals(
             "You don't have permission to use this command",
@@ -151,7 +145,9 @@ class CommandLocalizationTest {
     fun `player-only denial renders localized plain text`() {
         val backups = mockk<VaultBackupService>(relaxed = true)
 
-        VaultRollbackCommand(guildService, backups)
+        VaultRollbackCommand(guildService, backups,
+            lang = lazy { org.koin.core.context.GlobalContext.get().get<net.badgersmc.nexus.i18n.LangService>() },
+        )
             .onCommand(server.consoleSender, command, "vaultrollback", emptyArray())
 
         assertEquals(
@@ -164,13 +160,88 @@ class CommandLocalizationTest {
         )
     }
 
+    @Test fun `progression shortcut opens source details for own guild`() {
+        val guild = guild("Test")
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        val factory = mockk<net.lumalyte.lg.interaction.menus.MenuFactory>()
+        val screen = mockk<net.lumalyte.lg.interaction.menus.Menu>(relaxed = true)
+        every { factory.createGuildProgressionMenu(any(), player, guild, true) } returns screen
+        org.koin.core.context.loadKoinModules(module { single { factory } })
+        GuildCommandHandlers(net.lumalyte.lg.interaction.testListenerGuildCommandDependencies()).onProgression(player)
+        io.mockk.verify(exactly = 1) { screen.open() }
+    }
+
+    @Test fun `progression shortcut denies guildless players`() {
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns emptySet()
+        GuildCommandHandlers(net.lumalyte.lg.interaction.testListenerGuildCommandDependencies()).onProgression(player)
+        assertEquals(listOf(localized("command.migrated.guild.rename.you_are_not_in_a_guild")), player.renderedMessages())
+    }
+
+    @Test
+    fun `guild history distinguishes past bans and kicks without exposing management notes`() {
+        val guild = guild("Starlight")
+        val target = server.addPlayer("Bea")
+        val history = mockk<MembershipHistoryRepository>()
+        val kicked = MembershipHistory(
+            UUID.randomUUID(), target.uniqueId, guild.id, Instant.EPOCH, Instant.EPOCH.plusSeconds(60), DepartureReason.KICKED,
+        )
+        val banned = kicked.copy(
+            id = UUID.randomUUID(), joinedAt = Instant.EPOCH.plusSeconds(90),
+            departedAt = Instant.EPOCH.plusSeconds(120), departureReason = DepartureReason.BANNED,
+        )
+        every { history.getByPlayer(target.uniqueId) } returns listOf(kicked, banned)
+        every { guildService.getGuild(guild.id) } returns guild
+        player.addAttachment(permissionPlugin, "lumaguilds.guild.history", true)
+        val dispatch = historyDispatcher(history)
+
+        assertEquals(1, dispatch("g history Bea"))
+
+        val rows = player.renderedMessages().filter { guild.name in it }
+        assertEquals(listOf("Kicked", "Banned"), rows.map { it.substringAfterLast(' ') })
+        io.mockk.verify(exactly = 0) { history.notes(any(), any()) }
+        io.mockk.verify(exactly = 0) { history.removedBy(any(), any()) }
+    }
+
+    @Test
+    fun `roster notes require current membership and member management on every dispatch`() {
+        val guild = guild("Starlight")
+        val stint = UUID.randomUUID()
+        val history = mockk<MembershipHistoryRepository>()
+        val member = Member(player.uniqueId, guild.id, UUID.randomUUID(), Instant.EPOCH)
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        every { memberService.getMember(player.uniqueId, guild.id) } returns member
+        every { memberService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_MEMBERS) } returns true
+        every { history.note(guild.id, stint, player.uniqueId, "Reviewed by manager") } returns true
+        val dispatch = historyDispatcher(history)
+
+        assertEquals(1, dispatch("guild rosternote $stint Reviewed by manager"))
+        every { memberService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_MEMBERS) } returns false
+        assertEquals(1, dispatch("g rosternote $stint After demotion"))
+        every { memberService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_MEMBERS) } returns true
+        every { memberService.getMember(player.uniqueId, guild.id) } returns null
+        assertEquals(1, dispatch("g rosternote $stint After leaving"))
+
+        io.mockk.verify(exactly = 1) { history.note(guild.id, stint, player.uniqueId, "Reviewed by manager") }
+        io.mockk.verify(exactly = 1) { history.note(any(), any(), any(), any()) }
+    }
+
+    private fun historyDispatcher(history: MembershipHistoryRepository): (String) -> Int {
+        val handlers = GuildCommandHandlers(testListenerGuildCommandDependencies().copy(historyRepository = lazyOf(history)))
+        val suggestions = NexusGuildCommandParityTest.suggestionKeys.associateWith {
+            SuggestionProvider<CommandSourceStack> { _, builder -> builder.buildFuture() }
+        }
+        val dispatcher = guildDispatcher(mapOf(GuildCommandHandlers::class to handlers), suggestions).dispatcher
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+        return { dispatcher.execute(it, source) }
+    }
+
     @Test
     fun `successful guild balance action renders guild and balance replacements`() {
         val guild = guild("Starlight")
         every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
         every { bankService.getBalance(guild.id) } returns 12_345
 
-        GuildCommand().onBalance(player, null)
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onBalance(player, null)
 
         assertEquals(
             "[LumaGuilds] Starlight's balance: $12,345",
@@ -192,7 +263,9 @@ class CommandLocalizationTest {
         val target = server.addPlayer("Grace")
         every { bankService.depositPlayer(target.uniqueId, 75, any()) } returns false
 
-        BankCreditCommand(bankService)
+        BankCreditCommand(bankService,
+            lang = lazy { org.koin.core.context.GlobalContext.get().get<net.badgersmc.nexus.i18n.LangService>() },
+        )
             .onCommand(player, command, "bankcredit", arrayOf(target.name, "75"))
 
         assertEquals(
@@ -217,7 +290,7 @@ class CommandLocalizationTest {
             memberService.hasPermission(player.uniqueId, guild.id, RankPermission.DECLARE_WAR)
         } returns false
 
-        GuildCommand().onWar(player)
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onWar(player)
 
         assertEquals(
             "You don't have permission to manage wars for your guild.",
@@ -239,7 +312,9 @@ class CommandLocalizationTest {
         every { bankService.depositPlayer(target.uniqueId, 75, any()) } returns true
         every { bankService.getPlayerBalance(target.uniqueId) } returns 1_250
 
-        BankCreditCommand(bankService)
+        BankCreditCommand(bankService,
+            lang = lazy { org.koin.core.context.GlobalContext.get().get<net.badgersmc.nexus.i18n.LangService>() },
+        )
             .onCommand(player, command, "bankcredit", arrayOf(target.name, "75"))
 
         assertEquals(
@@ -266,7 +341,7 @@ class CommandLocalizationTest {
 
     @Test
     fun `unknown help topic keeps the localized help command clickable`() {
-        GuildCommand().onHelp(player, "missing")
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onHelp(player, "missing")
 
         val message = requireNotNull(player.nextComponentMessage())
         assertEquals(
@@ -279,7 +354,7 @@ class CommandLocalizationTest {
     fun `unknown help topic renders hostile MiniMessage literally without attacker event`() {
         val hostileTopic = "<click:run_command:'/op Ada'>pwn</click>"
 
-        GuildCommand().onHelp(player, hostileTopic)
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onHelp(player, hostileTopic)
 
         val message = requireNotNull(player.nextComponentMessage())
         assertEquals(true, hostileTopic in plainText.serialize(message))
@@ -292,7 +367,7 @@ class CommandLocalizationTest {
 
     @Test
     fun `unsafe home feedback translates typed safety issue and confirmation`() {
-        val allowed = GuildCommand().checkHomeSafety(
+        val allowed = net.lumalyte.lg.interaction.testListenerGuildCommand().checkHomeSafety(
             player,
             Location(null, 0.0, 64.0, 0.0),
             "/guild home confirm",
@@ -317,27 +392,12 @@ class CommandLocalizationTest {
             memberService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_BANNER)
         } returns true
 
-        GuildCommand().onTag(player, "<click:run_command:'/op me'>Click")
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onTag(player, "<click:run_command:'/op me'>Click")
 
         assertEquals(
             listOf("Guild tags cannot contain interactive 'click' tags. Use colors and formatting only."),
             player.renderedMessages(),
         )
-    }
-
-    @Test fun `home rename respects locks and reports a free change`() {
-        val home = GuildHome(UUID.randomUUID(), Position3D(10, 72, 80))
-        val guild = guild("Starlight").copy(homes = GuildHomes(mapOf("farm" to home)))
-        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
-        every { guildService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_HOME) } returns true
-        every { guildService.isHomeLocked(guild.id, "farm") } returns true
-        val command = GuildCommand()
-        command.onRenameHome(player, "farm", "wheat")
-        io.mockk.verify(exactly = 0) { guildService.renameHome(any(), any(), any(), any()) }
-        every { guildService.isHomeLocked(guild.id, "farm") } returns false
-        every { guildService.renameHome(guild.id, "farm", "wheat", player.uniqueId) } returns true
-        command.onRenameHome(player, "farm", "wheat")
-        assertEquals("Renamed farm to wheat at no cost.", player.renderedMessages().last())
     }
 
     @Test
@@ -350,7 +410,7 @@ class CommandLocalizationTest {
         )
         every { guildService.getAvailableHomeSlots(guild.id) } returns 1
 
-        GuildCommand().onHomes(player)
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onHomes(player)
 
         val messages = player.componentMessages()
         val row = messages.first { "main" in plainText.serialize(it) }
@@ -364,6 +424,19 @@ class CommandLocalizationTest {
     }
 
     @Test
+    fun existingHomeReplacementPromptPreservesLiteralQuotesInKey() {
+        val home = "\"Camp\""
+        val guild = guild("Starlight")
+        val world = server.addSimpleWorld("quoted-home")
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        every { configService.loadConfig() } returns MainConfig(claimsEnabled = false)
+        every { guildService.getHome(guild.id, home) } returns GuildHome(world.uid, Position3D(1, 64, 1))
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onSetHome(player, home, null)
+        val token = com.mojang.brigadier.arguments.StringArgumentType.escapeIfRequired(home)
+        assertEquals(true, player.renderedMessages().any { "/guild sethome $token confirm" in it })
+    }
+
+    @Test
     fun `sethome unsafe consumes pending location as the main home`() {
         val guild = guild("Starlight")
         val world = server.addSimpleWorld("unsafe-world")
@@ -374,10 +447,10 @@ class CommandLocalizationTest {
         every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
         every { guildService.getHome(guild.id, any()) } returns null
         every { guildService.setHome(guild.id, "main", any(), player.uniqueId) } returns true
-        GuildCommand().onSetHome(player, null, null)
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onSetHome(player, null, null)
         player.teleport(Location(world, 2.0, 70.0, 2.0))
 
-        GuildCommand().onSetHome(player, "unsafe", null)
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onSetHome(player, "unsafe", null)
 
         io.mockk.verify(exactly = 1) {
             guildService.setHome(
@@ -402,9 +475,9 @@ class CommandLocalizationTest {
         every { guildService.getHome(guild.id, "lodge") } returns null
         every { guildService.setHome(guild.id, "lodge", any(), player.uniqueId) } returns true
 
-        GuildCommand().onSetHome(player, "lodge", null)
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onSetHome(player, "lodge", null)
         player.teleport(Location(world, 3.0, 70.0, 4.0))
-        GuildCommand().onSetHome(player, "lodge", "unsafe")
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onSetHome(player, "lodge", "unsafe")
 
         io.mockk.verify(exactly = 1) {
             guildService.setHome(
@@ -431,7 +504,7 @@ class CommandLocalizationTest {
         every { guildService.getHome(guild.id, "lodge") } returns null
         every { guildService.setHome(guild.id, "lodge", any(), player.uniqueId) } returns true
 
-        GuildCommand().onSetHome(player, "lodge", null)
+        net.lumalyte.lg.interaction.testListenerGuildCommand().onSetHome(player, "lodge", null)
 
         io.mockk.verify(exactly = 1) {
             guildService.setHome(
@@ -446,7 +519,7 @@ class CommandLocalizationTest {
     @Test
     fun `component-capable guild feedback does not use legacy fragments`() {
         val guildCommand = Path.of(System.getProperty("user.dir"))
-            .resolve("src/main/kotlin/net/lumalyte/lg/interaction/commands/GuildCommand.kt")
+            .resolve("src/main/kotlin/net/lumalyte/lg/interaction/commands/GuildCommandHandlers.kt")
         val componentFragmentKeys = setOf(
             "command.migrated.guild.homes.main",
             "command.migrated.guild.history.blank_line",

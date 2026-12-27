@@ -28,7 +28,7 @@ class QuestTargetPoolTest {
         listOf("WHEAT", "CARROTS", "POTATOES", "NETHER_WART", "SUGAR_CANE", "CACTUS", "KELP", "BAMBOO").forEach {
             assertTrue(QuestTargetPool.isHarvestTarget(it), it)
         }
-        listOf("FROSTED_ICE", "MELON_STEM", "PUMPKIN_STEM", "TWISTING_VINES", "CHORUS_FLOWER", "KELP_PLANT").forEach {
+        listOf("FROSTED_ICE", "MELON_STEM", "PUMPKIN_STEM", "CAVE_VINES", "WEEPING_VINES", "TWISTING_VINES", "CHORUS_FLOWER", "KELP_PLANT").forEach {
             assertFalse(QuestTargetPool.isHarvestTarget(it), it)
         }
     }

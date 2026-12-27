@@ -11,7 +11,7 @@ import java.io.File
 internal class PartyChatLegacyEventContractTest {
     @Test
     fun legacyChatEventIsCancelledForPartyChat() {
-        val main = File("src/main/kotlin/net/lumalyte/lg/LumaGuilds.kt").readText()
+        val main = File("src/main/kotlin/net/lumalyte/lg/di/runtime/GuildListenerRegistration.kt").readText()
         assertTrue(main.contains("org.bukkit.event.player.AsyncPlayerChatEvent::class.java"))
         assertTrue(main.contains("partyChatListener.onLegacyChat(event as org.bukkit.event.player.AsyncPlayerChatEvent)"))
         val listener = File("src/main/kotlin/net/lumalyte/lg/interaction/listeners/PartyChatListener.kt").readText()

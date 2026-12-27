@@ -46,7 +46,10 @@ import java.util.concurrent.ConcurrentHashMap
  * Only that player sees it; it never saves with the world and goes after [SECONDS] seconds, on
  * quit, on a new preview or when the plugin stops.
  */
-class HallPreviewService(private val plugin: Plugin) : Listener {
+class HallPreviewService(
+    private val plugin: Plugin,
+    private val isBedrock: (Player) -> Boolean = { false },
+) : Listener {
     private data class Preview(val entities: List<Entity>, val tasks: List<BukkitTask>, val closers: List<() -> Unit> = emptyList())
 
     private val active = ConcurrentHashMap<UUID, Preview>()
@@ -91,8 +94,7 @@ class HallPreviewService(private val plugin: Plugin) : Listener {
     }
 
     private fun bedrock(viewer: Player): Boolean = runCatching {
-        org.koin.core.context.GlobalContext.getOrNull()
-            ?.getOrNull<net.lumalyte.lg.application.services.PlatformDetectionService>()?.isBedrockPlayer(viewer) == true
+        isBedrock(viewer)
     }.getOrDefault(false)
 
     fun clear(viewer: UUID) {

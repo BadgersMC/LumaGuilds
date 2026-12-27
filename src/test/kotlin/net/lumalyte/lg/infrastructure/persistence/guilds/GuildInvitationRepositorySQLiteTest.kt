@@ -147,6 +147,22 @@ class GuildInvitationRepositorySQLiteTest {
         )
     }
 
+    @Test
+    fun sweepKeepsLegacySqliteDatetimeAtCutoff() {
+        val cutoff = Instant.ofEpochSecond(Instant.now().minusSeconds(3600).epochSecond)
+        val older = invite(UUID.randomUUID(), UUID.randomUUID(), "Officer").copy(timestamp = cutoff.minusSeconds(1))
+        val active = older.copy(invitedPlayerId = UUID.randomUUID(), timestamp = cutoff)
+        assertTrue(repository.add(older))
+        assertTrue(repository.add(active))
+        storage.connection.executeUpdate(
+            "UPDATE guild_invitations SET timestamp = datetime(timestamp) WHERE invited_player_id = ?",
+            active.invitedPlayerId.toString()
+        )
+        val reopened = GuildInvitationRepositorySQLite(storage)
+        assertEquals(1, reopened.removeOlderThan(cutoff.epochSecond))
+        assertTrue(GuildInvitationRepositorySQLite(storage).hasInvitation(active.invitedPlayerId, guildId))
+    }
+
     private fun invite(inviter: UUID, target: UUID, name: String) = GuildInvitation(
         guildId = guildId,
         guildName = "Badgers",

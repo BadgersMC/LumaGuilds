@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.domain.values.PrestigeNumeral
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
@@ -12,26 +13,25 @@ import net.lumalyte.lg.infrastructure.services.*
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import org.bukkit.entity.Player
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 /** Every page is rebuilt from the active catalog and committed guild state. */
 internal class GuildChronicleMenu(
     private val navigator: MenuNavigator,
     private val player: Player,
     private val guild: Guild,
+    private val services: MenuServices,
     private val presenter: GuildDialogPresenter = GuildMenuDialog(),
     private val initialRewardId: String? = null,
     private val returnToBrowser: (() -> Unit)? = null,
     private val initialPrestige: Boolean = false,
     private val reviewPrestige: (() -> Unit)? = null,
-) : Menu, KoinComponent {
-    private val chronicle: GuildChronicleService by inject()
-    private val members: MemberService by inject()
-    private val purchases: GuildRewardPurchaseService by inject()
-    private val config: ConfigService by inject()
-    private val lang: LangService by inject()
-    private val prestigeService: GuildPrestigeService by inject()
+) : Menu {
+    private val chronicle: GuildChronicleService by services.guildChronicleService
+    private val members: MemberService by services.memberService
+    private val purchases: GuildRewardPurchaseService by services.guildRewardPurchaseService
+    private val config: ConfigService by services.configService
+    private val lang: LangService by services.langService
+    private val prestigeService: GuildPrestigeService by services.guildPrestigeService
     private var page: Int? = null
     private var branch = ChronicleBranch.ALL
     private var prestigeTab = 0
@@ -47,9 +47,7 @@ internal class GuildChronicleMenu(
         }
     }
 
-    private val loader: net.lumalyte.lg.interaction.menus.MenuLoader by lazy {
-        getKoin().getOrNull() ?: net.lumalyte.lg.interaction.menus.MenuLoader.Immediate
-    }
+    private val loader by services.menuLoader
 
     /** REQ-266: the chronicle read runs off the main thread; [show] runs back on it. */
     private fun load(show: (GuildChronicle) -> Unit) = load({ Unit }) { snapshot, _ -> show(snapshot) }
@@ -83,7 +81,7 @@ internal class GuildChronicleMenu(
                         lang.gui("chronicle.benefits"),
                         lang.gui("chapter_two_rewards.capacity_bank", "capacity" to benefits.bankCapacity),
                         lang.gui("chapter_two_rewards.capacity_home_member", "homes" to benefits.homeCapacity,
-                            "members" to net.lumalyte.lg.interaction.menus.memberCapacityShown(guild.id, benefits.memberCapacity)),
+                            "members" to net.lumalyte.lg.interaction.menus.memberCapacityShown(guild.id, benefits.memberCapacity, services.memberService.value)),
                         lang.gui("chapter_two_rewards.multipliers", "cooldown" to benefits.homeCooldownMultiplier,
                             "fee" to benefits.withdrawalFeeMultiplier),
                     ))) + rewards
@@ -118,7 +116,7 @@ internal class GuildChronicleMenu(
                     if (snapshot.goal.rewardId == id) lang.gui("chronicle.tracked") else lang.gui("chronicle.shared"))),
                 referenceItem("lg_sources", listOf(
                     lang.gui("chapter_two_rewards.capacity_bank", "capacity" to benefits.bankCapacity),
-                    lang.gui("chapter_two_rewards.capacity_home_member", "homes" to benefits.homeCapacity, "members" to net.lumalyte.lg.interaction.menus.memberCapacityShown(guild.id, benefits.memberCapacity)),
+                    lang.gui("chapter_two_rewards.capacity_home_member", "homes" to benefits.homeCapacity, "members" to net.lumalyte.lg.interaction.menus.memberCapacityShown(guild.id, benefits.memberCapacity, services.memberService.value)),
                     lang.gui("chapter_two_rewards.multipliers", "cooldown" to benefits.homeCooldownMultiplier, "fee" to benefits.withdrawalFeeMultiplier))),
                 referenceItem("lg_prestige", earningDetails(offer)),
             )
@@ -147,7 +145,8 @@ internal class GuildChronicleMenu(
                     else {
                         val token = navigator.currentNavigationToken()
                         GuildRewardPurchaseMenu(player, quote, reward.name, { detail(id) },
-                            getKoin().getOrNull<GuildService>()?.getGuild(guild.id)?.guiTheme ?: guild.guiTheme,
+                            services,
+                            services.guildServiceOrNull.value?.getGuild(guild.id)?.guiTheme ?: guild.guiTheme,
                             { valid(token) }).open()
                     }
                 })
@@ -170,9 +169,9 @@ internal class GuildChronicleMenu(
                 it.status == RewardOfferStatus.PERMANENT && !it.reward.permanentOnPurchase
             }
             val cards = prestigeCards(overview, retained)
-            val hall = getKoin().getOrNull<net.lumalyte.lg.application.services.HallThemeService>()?.let {
+            val hall = services.hallThemeService.value.let {
                 referenceAction(lang.gui("hall.display.title"), PrestigeIcon.id(overview.prestigeCount)) {
-                    navigator.openMenu(GuildHallDisplayMenu(navigator, player, guild, overview.prestigeCount))
+                    navigator.openMenu(GuildHallDisplayMenu(navigator, player, guild, overview.prestigeCount, services = services))
                 }
             }
             val actions = listOfNotNull(prestigeReview(overview), hall) +
@@ -308,7 +307,7 @@ internal class GuildChronicleMenu(
         val token = navigator.currentNavigationToken()
         if (!valid(token)) return
         if (!presenter.show(player, GuildDialogPage(lang.gui("chronicle.title"), items, actions, back,
-                columns = 2, theme = getKoin().getOrNull<GuildService>()?.getGuild(guild.id)?.guiTheme ?: guild.guiTheme, subtitle = subtitle, bodyActions = tabs),
+                columns = 2, theme = services.guildServiceOrNull.value?.getGuild(guild.id)?.guiTheme ?: guild.guiTheme, subtitle = subtitle, bodyActions = tabs),
                 { valid(token) }, { player.sendMessage(lang.msg("chapter_two_rewards.unavailable")) })) {
             player.sendMessage(lang.msg("chapter_two_rewards.unavailable"))
         }

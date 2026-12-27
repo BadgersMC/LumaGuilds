@@ -5,45 +5,10 @@ load: STARTUP
 main: net.lumalyte.lg.LumaGuilds
 # Advancements is discovered through Bukkit service lifecycle events; ordering it
 # before Guilds creates a cycle with KOTH (Guilds -> KOTH -> Advancements).
-softdepend: [Vault, PlaceholderAPI, LiteBans, EnthusiaStaff, EnthusiaPlaytime, Nexo, packetevents, DiscordSRV, BetterModel]
+softdepend: [Vault, PlaceholderAPI, LiteBans, EnthusiaStaff, EnthusiaPlaytime, Nexo, packetevents, DiscordSRV, LuckPerms, BetterModel]
 depend: [RoseChat]
 
 commands:
-  guild:
-    description: Guild management commands
-    usage: /guild <subcommand> [args]
-    aliases: [g]
-  claim:
-    description: Claim management commands
-    usage: /claim <subcommand> [args]
-  claimlist:
-    description: List all your claims
-    usage: /claimlist
-  claimmenu:
-    description: Open claim management menu
-    usage: /claimmenu
-  claimoverride:
-    description: Override claim permissions
-    usage: /claimoverride <subcommand> [args]
-  party:
-    description: Parties between guilds — invite, requests, info, chat
-    usage: /party [invite|accept|deny|cancel|info|list|chat|rename|leave|disband|help]
-  pc:
-    description: Party chat commands
-    usage: /pc <subcommand> [args]
-    aliases: [pchat, partychat]
-  gc:
-    description: Toggle guild chat or send one message without switching channels
-    usage: /gc [message]
-  gac:
-    description: Toggle ally chat or send one message without switching channels
-    usage: /gac [message]
-  gmc:
-    description: Send a quick message to guild mod chat (moderators only)
-    usage: /gmc [message]
-  ga:
-    description: Send a guild announcement (moderators only)
-    usage: /ga [color] <message>
   lumaguilds:
     description: LumaGuilds administrative commands
     usage: /lumaguilds <subcommand> [args]

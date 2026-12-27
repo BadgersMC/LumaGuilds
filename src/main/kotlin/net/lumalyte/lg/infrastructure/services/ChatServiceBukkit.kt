@@ -42,9 +42,20 @@ class ChatServiceBukkit(
     private val maxAnnouncementsPerHour = 3
     private val maxPingsPerHour = 10
     
-    override fun routeMessage(senderId: UUID, message: String, targetChannel: ChatChannel): Boolean {
+    override fun routeMessage(senderId: UUID, message: String, targetChannel: ChatChannel): Boolean =
+        deliverMessage(senderId, message, targetChannel) { getRecipientsForChannel(senderId, targetChannel) }
+
+    override fun routePartyMessage(senderId: UUID, partyId: UUID, message: String): Boolean =
+        deliverMessage(senderId, message, ChatChannel.PARTY) { explicitPartyRecipients(senderId, partyId) }
+
+    private fun deliverMessage(
+        senderId: UUID,
+        message: String,
+        targetChannel: ChatChannel,
+        findRecipients: () -> Set<UUID>,
+    ): Boolean {
         try {
-            val recipients = getRecipientsForChannel(senderId, targetChannel)
+            val recipients = findRecipients()
             if (recipients.isEmpty()) {
                 logger.debug("No recipients found for message from player $senderId in channel $targetChannel")
                 return false
@@ -228,6 +239,17 @@ class ChatServiceBukkit(
         val recipients = recipientsForChannel(senderId, channel)
         if (channel == ChatChannel.PUBLIC || inviteBlocks == null) return recipients
         return recipients.filterNot { inviteBlocks.hidesChat(it, senderId) }.toSet()
+    }
+
+    /** Explicit party sends must not consult or write the sender's selected chat channel. */
+    internal fun explicitPartyRecipients(senderId: UUID, partyId: UUID): Set<UUID> {
+        val party = partyRepository.getById(partyId)?.takeIf { it.isActive() } ?: return emptySet()
+        if (party.isPlayerBanned(senderId) || party.isPlayerMuted(senderId)) return emptySet()
+        val online = partyService.getOnlinePartyMembers(party.id)
+        if (senderId !in online) return emptySet()
+        return net.lumalyte.lg.domain.values.PartyRecipients.of(online, senderId) {
+            getVisibilitySettings(it).partyChatVisible
+        }.filterNot { inviteBlocks?.hidesChat(it, senderId) == true }.toSet()
     }
 
     private fun recipientsForChannel(

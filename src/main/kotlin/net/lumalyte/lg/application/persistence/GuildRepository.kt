@@ -8,9 +8,6 @@ import java.util.UUID
  * A repository that handles the persistence of Guilds.
  */
 interface GuildRepository {
-    /** Move the saved location and its paid access records together. */
-    fun renameHome(guildId: UUID, oldName: String, newName: String): Boolean = false
-
     /** Read the committed recruitment access mirror into the cache. */
     fun refreshCachedAccess(guildId: UUID) {}
 
@@ -70,15 +67,18 @@ interface GuildRepository {
     fun add(guild: Guild): Boolean
 
     /**
-     * Updates the data of an existing guild.
+     * Updates the profile of an existing guild without changing its named homes.
      *
      * @param guild The guild to update.
      * @return true if successful, false otherwise.
      */
     fun update(guild: Guild): Boolean
 
-    /** Only intentional home edits may replace the map. Reject a stale edit. */
-    fun updateHomes(guildId: UUID, expected: GuildHomes, replacement: GuildHomes): Boolean
+    /** Persist a home change only if the caller still holds the authoritative home snapshot. */
+    fun updateHomes(guildId: UUID, expected: GuildHomes, replacement: GuildHomes): Boolean = false
+
+    /** Rename the stored key and all live access/activation/paid assignment references atomically. */
+    fun renameHome(guildId: UUID, oldName: String, newName: String): Boolean = false
 
     /** Clears only the still-equipped emoji; implementations must preserve other guild fields. */
     fun clearEmoji(guildId: UUID, expected: String): Boolean {

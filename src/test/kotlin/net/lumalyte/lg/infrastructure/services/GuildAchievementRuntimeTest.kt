@@ -250,6 +250,25 @@ internal class GuildAchievementRuntimeTest : net.lumalyte.lg.infrastructure.pers
         assertEquals(12345, paid.single { it.amount != 50_000 }.amount)
     }
 
+    @Test fun ledgerFailureSurvivesDatabaseReopen() {
+        val server = MockBukkit.mock()
+        val guild = UUID.randomUUID()
+        val player = onlinePlayer(server)
+        val attempts = mutableListOf<Paid>()
+        val runtime = xpRuntime(server, guild, listOf(player), null, attempts, accept = { false })
+        runtime.signal(player, "GUILD_WAR_WON", receipt = "war-pending")
+        val paid = attempts.single()
+        val stored = openStorage().connection.connection.use { c ->
+            if (!c.metaData.getTables(null, null, "guild_advancement_xp_pending", null).use { it.next() }) return@use null
+            c.prepareStatement("SELECT amount FROM guild_advancement_xp_pending WHERE id=? AND guild_id=?").use { q ->
+                q.setString(1, paid.tx.toString())
+                q.setString(2, guild.toString())
+                q.executeQuery().use { if (it.next()) it.getInt(1) else null }
+            }
+        }
+        assertEquals(paid.amount, stored)
+    }
+
     private data class Paid(val guild: UUID, val amount: Int, val tx: UUID)
 
     private fun xpRuntime(server: org.mockbukkit.mockbukkit.ServerMock, guild: UUID, players: List<org.bukkit.entity.Player>,

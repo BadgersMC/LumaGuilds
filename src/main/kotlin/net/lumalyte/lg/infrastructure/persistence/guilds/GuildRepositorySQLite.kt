@@ -119,7 +119,7 @@ class GuildRepositorySQLite(
         storage.connection.connection.use {
             it.ensureGuildVaultSchema()
             GuildChatReconnectSettingsSchema.create(it)
-            GuildWebhookRouteRepositorySQL.create(it)
+            GuildDiscordBindings.create(it)
             GuildDescriptionSchema.ensure(it)
         }
         createGuildHomesTable()
@@ -368,49 +368,41 @@ class GuildRepositorySQLite(
         return byGuild.mapValues { (_, m) -> GuildHomes(m.toMap()) }
     }
 
-    /** Commit the legacy fallback and all named rows together before publishing the cache. */
+    /**
+     * Replaces all rows for the given guild in `guild_homes` with the entries from
+     * the in-memory model. Called only when inserting a guild with homes.
+     *
+     * The DELETE + re-INSERT pair runs inside a single SQLite transaction so that a
+     * mid-loop INSERT failure cannot leave the table empty (which would silently
+     * wipe every named home — the legacy `guilds.home_*` columns only cover the
+     * default home). On any failure the transaction is rolled back and the caller
+     * sees a thrown SQLException, which the outer `add`/`update` catch translates
+     * to a `false` return so the in-memory cache stays in sync with the DB.
+     */
     private fun writeGuildHomes(guild: Guild) {
         val deleteSql = "DELETE FROM guild_homes WHERE guild_id = ?"
         val insertSql = """
             INSERT INTO guild_homes (guild_id, name, world_id, x, y, z, allowed_ranks)
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
-        // Keep the connection through rollback even when an individual statement fails.
-        storage.connection.connection.use { db ->
-            val auto = db.autoCommit
-            db.autoCommit = false
-            try {
-                fun execute(sql: String, vararg values: Any?) {
-                    db.prepareStatement(sql).use { statement ->
-                        values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
-                        statement.executeUpdate()
-                    }
-                }
-                val main = guild.homes.defaultHome
-                execute(
-                    "UPDATE guilds SET home_world = ?, home_x = ?, home_y = ?, home_z = ? WHERE id = ?",
-                    main?.worldId?.toString(), main?.position?.x, main?.position?.y, main?.position?.z, guild.id.toString()
+        val committed = storage.connection.createTransaction { stmt ->
+            stmt.executeUpdateQuery(deleteSql, guild.id.toString())
+            for ((homeName, home) in guild.homes.homes) {
+                stmt.executeUpdateQuery(
+                    insertSql,
+                    guild.id.toString(),
+                    homeName,
+                    home.worldId.toString(),
+                    home.position.x,
+                    home.position.y,
+                    home.position.z,
+                    home.allowedRankIds.joinToString(",") { it.toString() }
                 )
-                execute(deleteSql, guild.id.toString())
-                for ((homeName, home) in guild.homes.homes) {
-                    execute(
-                        insertSql,
-                        guild.id.toString(),
-                        homeName,
-                        home.worldId.toString(),
-                        home.position.x,
-                        home.position.y,
-                        home.position.z,
-                        home.allowedRankIds.joinToString(",") { it.toString() }
-                    )
-                }
-                db.commit()
-            } catch (error: Exception) {
-                db.rollback()
-                throw error
-            } finally {
-                db.autoCommit = auto
             }
+            true
+        }
+        if (!committed) {
+            throw SQLException("guild_homes write transaction did not commit for ${guild.id}")
         }
     }
 
@@ -617,70 +609,155 @@ class GuildRepositorySQLite(
     }
     
     override fun getById(id: UUID): Guild? = guilds[id]
-
+    
     @Synchronized
     override fun updateHomes(guildId: UUID, expected: GuildHomes, replacement: GuildHomes): Boolean {
-        val current = guilds[guildId] ?: return false
-        if (current.homes != expected) return false
-        return try {
-            writeGuildHomes(current.copy(homes = replacement))
-            guilds.computeIfPresent(guildId) { _, latest -> latest.copy(homes = replacement) } != null
-        } catch (e: SQLException) {
-            logger.error("Failed to save homes for guild $guildId", e)
-            false
+        var refreshed: GuildHomes? = null
+        val updated = writeNamedHomes(guildId) { db, current ->
+            if (current != expected) {
+                refreshed = current
+                return@writeNamedHomes null
+            }
+            db.prepareStatement("DELETE FROM guild_homes WHERE guild_id = ?").use {
+                it.setString(1, guildId.toString())
+                it.executeUpdate()
+            }
+            db.prepareStatement(
+                "INSERT INTO guild_homes (guild_id, name, world_id, x, y, z, allowed_ranks) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            ).use { stmt ->
+                for ((name, home) in replacement.homes) {
+                    stmt.setString(1, guildId.toString())
+                    stmt.setString(2, name)
+                    stmt.setString(3, home.worldId.toString())
+                    stmt.setInt(4, home.position.x)
+                    stmt.setInt(5, home.position.y)
+                    stmt.setInt(6, home.position.z)
+                    stmt.setString(7, home.allowedRankIds.joinToString(","))
+                    if (stmt.executeUpdate() != 1) return@writeNamedHomes null
+                }
+            }
+            replacement
         }
+        // A rejected compare-and-set never retries the stale mutation. Refresh only the
+        // persisted homes so the caller can reread and issue a new, reauthorized request.
+        refreshed?.let { committed ->
+            guilds.computeIfPresent(guildId) { _, latest -> latest.copy(homes = committed) }
+        }
+        return updated
     }
 
     @Synchronized
-    override fun renameHome(guildId: UUID, oldName: String, newName: String): Boolean {
-        val guild = guilds[guildId] ?: return false
-        if (!guild.homes.canRename(oldName, newName)) return false
-        val renamed = GuildHomes(guild.homes.homes.mapKeys { (key, _) -> if (key == oldName) newName else key })
-        // Keep the access grants and activations attached to the renamed home.
-        try {
-            storage.connection.connection.use { db ->
-                val auto = db.autoCommit
-                db.autoCommit = false
-                try {
-                    fun move(table: String, column: String): Int {
-                        // Reject orphan destination grants too. Only fixed schema identifiers enter the SQL.
-                        db.prepareStatement("SELECT $column FROM $table WHERE guild_id = ? AND LOWER($column) = LOWER(?)").use {
-                            it.setString(1, guildId.toString())
-                            it.setString(2, newName)
-                            it.executeQuery().use { rows ->
-                                while (rows.next()) if (rows.getString(1) != oldName) return -1
-                            }
-                        }
-                        return db.prepareStatement("UPDATE $table SET $column = ? WHERE guild_id = ? AND $column = ?").use {
-                            it.setString(1, newName)
-                            it.setString(2, guildId.toString())
-                            it.setString(3, oldName)
-                            it.executeUpdate()
-                        }
+    override fun renameHome(guildId: UUID, oldName: String, newName: String): Boolean =
+        writeNamedHomes(guildId) { db, current ->
+            if (!current.canRename(oldName, newName) ||
+                readGuildHomeAccessState(db, guildId, oldName).locked
+            ) return@writeNamedHomes null
+            // SQL identifiers below are selected internally, never supplied by the command.
+            fun move(table: String, key: String): Int {
+                db.prepareStatement("SELECT $key FROM $table WHERE guild_id = ? AND LOWER($key) = LOWER(?)").use {
+                    it.setString(1, guildId.toString())
+                    it.setString(2, newName)
+                    it.executeQuery().use { rows ->
+                        while (rows.next()) if (rows.getString(1) != oldName) return -1
                     }
-                    if (move("guild_homes", "name") != 1 ||
-                        move("guild_home_activations", "home_name") !in 0..1 ||
-                        move("guild_home_access_grants", "home_name") !in 0..1 ||
-                        move("guild_outpost_acquisitions", "assigned_home_name") !in 0..1) {
-                        db.rollback()
-                        return false
-                    }
-                    db.commit()
-                    guilds.computeIfPresent(guildId) { _, latest -> latest.copy(homes = renamed) }
-                } catch (error: Exception) {
-                    db.rollback()
-                    throw error
-                } finally {
-                    db.autoCommit = auto
+                }
+                return db.prepareStatement("UPDATE $table SET $key = ? WHERE guild_id = ? AND $key = ?").use {
+                    it.setString(1, newName)
+                    it.setString(2, guildId.toString())
+                    it.setString(3, oldName)
+                    it.executeUpdate()
                 }
             }
-            return true
-        } catch (error: SQLException) {
-            logger.error("Failed to rename a home in guild $guildId", error)
-            return false
+            if (move("guild_homes", "name") != 1 ||
+                move("guild_home_activations", "home_name") !in 0..1 ||
+                move("guild_home_access_grants", "home_name") !in 0..1 ||
+                move("guild_outpost_acquisitions", "assigned_home_name") !in 0..1
+            ) return@writeNamedHomes null
+            GuildHomes(current.homes.mapKeys { (key, _) -> if (key == oldName) newName else key })
         }
+
+    /**
+     * The per-guild database write lock serializes named-home changes even from distinct
+     * repository instances. The expected snapshot is checked against persisted rows, not
+     * against this instance's cache. The backwards-compatible mirror shares the transaction.
+     */
+    private fun writeNamedHomes(
+        guildId: UUID,
+        change: (java.sql.Connection, GuildHomes) -> GuildHomes?,
+    ): Boolean = try {
+        val homes = storage.connection.connection.use { db ->
+            val auto = db.autoCommit
+            db.autoCommit = false
+            try {
+                if (!lockNamedHomeGuild(db, storage.dialect, guildId)) {
+                    db.rollback()
+                    return false
+                }
+                // Match preload: named homes supersede the legacy mirror, even if the latter is stale.
+                val rows = readHomeSnapshot(db, guildId)
+                val current = if (rows.isEmpty()) readLegacyHome(db, guildId) else GuildHomes(rows)
+                val updated = change(db, current)
+                if (updated == null) {
+                    db.rollback()
+                    return false
+                }
+                val mirror = updated.defaultHome
+                db.prepareStatement("UPDATE guilds SET home_world = ?, home_x = ?, home_y = ?, home_z = ? WHERE id = ?").use {
+                    it.setString(1, mirror?.worldId?.toString())
+                    it.setObject(2, mirror?.position?.x)
+                    it.setObject(3, mirror?.position?.y)
+                    it.setObject(4, mirror?.position?.z)
+                    it.setString(5, guildId.toString())
+                    it.executeUpdate()
+                }
+                db.commit()
+                updated
+            } catch (error: Exception) {
+                db.rollback()
+                throw error
+            } finally {
+                db.autoCommit = auto
+            }
+        }
+        guilds.computeIfPresent(guildId) { _, latest -> latest.copy(homes = homes) }
+        true
+    } catch (error: SQLException) {
+        logger.error("Failed to write named homes for guild $guildId", error)
+        false
     }
-    
+
+    private fun readLegacyHome(db: java.sql.Connection, guildId: UUID): GuildHomes =
+        db.prepareStatement("SELECT home_world, home_x, home_y, home_z FROM guilds WHERE id = ?").use {
+            it.setString(1, guildId.toString())
+            it.executeQuery().use { rows ->
+                if (!rows.next()) throw SQLException("Locked guild $guildId disappeared")
+                val world = rows.getString("home_world") ?: return GuildHomes.EMPTY
+                val position = net.lumalyte.lg.domain.values.Position3D(
+                    rows.getInt("home_x"), rows.getInt("home_y"), rows.getInt("home_z"),
+                )
+                GuildHomes(mapOf("main" to GuildHome(UUID.fromString(world), position)))
+            }
+        }
+
+    private fun readHomeSnapshot(db: java.sql.Connection, guildId: UUID): Map<String, GuildHome> =
+        db.prepareStatement("SELECT name, world_id, x, y, z, allowed_ranks FROM guild_homes WHERE guild_id = ?").use {
+            it.setString(1, guildId.toString())
+            it.executeQuery().use { rows ->
+                buildMap {
+                    while (rows.next()) {
+                        val ranks = rows.getString("allowed_ranks").orEmpty().split(",").mapNotNull { token ->
+                            runCatching { UUID.fromString(token.trim()) }.getOrNull()
+                        }.toSet()
+                        put(rows.getString("name"), GuildHome(
+                            UUID.fromString(rows.getString("world_id")),
+                            net.lumalyte.lg.domain.values.Position3D(rows.getInt("x"), rows.getInt("y"), rows.getInt("z")),
+                            ranks,
+                        ))
+                    }
+                }
+            }
+        }
+
     override fun getByName(name: String): Guild? = guilds.values.find { it.name.equals(name, ignoreCase = true) }
     
     override fun getByPlayer(playerId: UUID): Set<Guild> {
@@ -781,7 +858,7 @@ class GuildRepositorySQLite(
             }
             connection.deleteGuildRelations(guildId)
             GuildChatReconnectSettingsSchema.delete(connection, guildId)
-            GuildWebhookRouteRepositorySQL.clear(connection, guildId)
+            GuildDiscordBindings.clear(connection, guildId)
             // REQ-163: keep a prestiged guild's name before its reward account goes.
             net.lumalyte.lg.infrastructure.persistence.migrations.PrestigeTombstoneSchema
                 .recordIfPrestiged(connection, guildId, deletedAt)
@@ -1214,9 +1291,9 @@ class GuildRepositorySQLite(
             logger.debug("Guild {} update: {} row(s) affected", guild.id, rowsAffected)
 
             if (rowsAffected > 0) {
-                // General updates do not own home locations or their rank restrictions.
+                // Explicit named-home transactions are the sole owners of this field.
                 guilds.computeIfPresent(guild.id) { _, latest ->
-                    guild.copy(isOpen = currentAccess, homes = latest.homes)
+                    guild.copy(homes = latest.homes, isOpen = currentAccess)
                 }
                 // Reload the committed flag; a concurrent recruitment toggle may have changed it.
                 if (hasLfgColumns) refreshCachedAccess(guild.id)
@@ -1239,7 +1316,7 @@ class GuildRepositorySQLite(
                 try {
                     lockGuildBeforeDeletion(connection, guildId)
                     GuildChatReconnectSettingsSchema.delete(connection, guildId)
-                    GuildWebhookRouteRepositorySQL.clear(connection, guildId)
+                    GuildDiscordBindings.clear(connection, guildId)
                     deleteRewardOwnershipState(connection, guildId)
                     connection.prepareStatement("DELETE FROM guild_progression WHERE guild_id = ?").use {
                         it.setString(1, guildId.toString())

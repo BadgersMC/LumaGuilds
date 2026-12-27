@@ -4,6 +4,7 @@ import dev.rosewood.rosechat.RoseChat
 import dev.rosewood.rosechat.api.RoseChatAPI
 import dev.rosewood.rosechat.message.RosePlayer
 import github.scarsz.discordsrv.DiscordSRV
+import github.scarsz.discordsrv.dependencies.jda.api.events.StatusChangeEvent
 import github.scarsz.discordsrv.dependencies.jda.api.JDA
 import github.scarsz.discordsrv.dependencies.jda.api.JDABuilder
 import github.scarsz.discordsrv.dependencies.jda.api.utils.cache.CacheFlag
@@ -53,23 +54,30 @@ internal class DiscordSrvGuildInbox(
     @Volatile private var channels = emptyMap<String, String>()
 
     @Volatile private var client: JDA? = null
-    private var companionBot: DiscordGuildCompanion? = null
+    private val gateway = GuildInboxConnection()
+    private val lifecycle = GuildInboxLifecycle()
     @Volatile private var invite: String? = null
+    @Volatile private var providerReady: () -> Boolean = { false }
 
     override fun inviteUrl(): String? = invite?.takeIf {
-        !worker.isShutdown && DiscordSRV.isReady && client?.status == JDA.Status.CONNECTED
+        !worker.isShutdown && providerReady() && client?.status == JDA.Status.CONNECTED
     }
 
     override fun start() = submit {
         var candidate: JDA? = null
         try {
-            val token = System.getenv("LUMAGUILDS_DISCORD_BOT_TOKEN")?.trim()
-                ?: plugin.dataFolder.resolve("guild-chat-bot.token").takeIf { it.isFile }?.readText()?.trim()
+            if (client != null || worker.isShutdown) return@submit
+            val token = GuildInboxToken.read(plugin.dataFolder.toPath(), System.getenv("LUMAGUILDS_DISCORD_BOT_TOKEN"))
                 ?: return@submit
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90)
             while (!DiscordSRV.isReady && System.nanoTime() < deadline) Thread.sleep(500)
             if (!DiscordSRV.isReady || worker.isShutdown) return@submit
-            val primary = DiscordSRV.getPlugin().jda
+            val network = DiscordSRV.getPlugin()
+            val primary = network.jda
+            val links = network.accountLinkManager
+            fun currentProvider() = active() && DiscordSRV.isReady && DiscordSRV.getPlugin() === network &&
+                network.jda === primary && network.accountLinkManager === links && network.isEnabled
+            if (!currentProvider()) return@submit
             if (!GuildBot.allowed(token, primary.token)) return@submit
 
             // DiscordSRV shades JDA 4, whose enum predates the MESSAGE_CONTENT gateway bit.
@@ -91,13 +99,14 @@ internal class DiscordSrvGuildInbox(
                 ?: return@submit
             connection().use(::refresh)
             session.addEventListener(object : ListenerAdapter() {
+                override fun onStatusChange(event: StatusChangeEvent) = gateway.changed()
                 override fun onGuildMessageReceived(event: GuildMessageReceivedEvent) = receive(event)
             })
             synchronized(this) {
-                if (worker.isShutdown) return@submit
-                val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection) { services }
-                companion.start()
-                companionBot = companion
+                if (worker.isShutdown || !currentProvider()) return@submit
+                providerReady = ::currentProvider
+                val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection, gateway, ::currentProvider) { services }
+                if (!lifecycle.install(companion, companion::start)) return@submit
                 client = session
                 invite = url
                 candidate = null
@@ -135,7 +144,7 @@ internal class DiscordSrvGuildInbox(
     private fun safe(channel: TextChannel): Boolean {
         val srv = DiscordSRV.getPlugin()
         val session = client ?: return false
-        return DiscordSRV.isReady && srv.isEnabled && session.status == JDA.Status.CONNECTED &&
+        return providerReady() && srv.isEnabled && session.status == JDA.Status.CONNECTED &&
             session === channel.jda && session.getTextChannelById(channel.id) === channel &&
             session.selfUser.id != srv.jda.selfUser.id &&
             srv.consoleChannel?.id != channel.id &&
@@ -150,6 +159,7 @@ internal class DiscordSrvGuildInbox(
 
     // Resolve only the existing validated Discord endpoint. Never accept a user-supplied channel ID.
     override fun verify(owner: UUID, destination: GuildWebhookDestination): String? = runCatching {
+        val sameSession = gateway.capture()
         if (!DiscordSRV.isReady || worker.isShutdown) return null
         val srv = DiscordSRV.getPlugin()
         val account = srv.accountLinkManager.getDiscordId(owner) ?: return null
@@ -161,10 +171,13 @@ internal class DiscordSrvGuildInbox(
         if (!safe(channel) || hook.getString("guild_id") != channel.guild.id) return null
         val admin = channel.guild.retrieveMemberById(account, true).submit().get(4, TimeUnit.SECONDS)
         channel.id.takeIf { admin.hasPermission(channel, Permission.MANAGE_CHANNEL) &&
-            srv.accountLinkManager.getUuid(account) == owner }
+            srv.accountLinkManager.getUuidBypassCache(account) == owner &&
+            srv.accountLinkManager.getDiscordIdBypassCache(owner) == account &&
+            DiscordSRV.getPlugin() === srv && safe(channel) && sameSession() }
     }.getOrNull()
 
     private fun receive(event: GuildMessageReceivedEvent) {
+        val sameSession = gateway.capture()
         val channel = event.channel
         val generation = channels[channel.id] ?: return
         if (worker.isShutdown || !safe(channel)) return
@@ -176,7 +189,7 @@ internal class DiscordSrvGuildInbox(
         val text = filter.accept(message.id, author.id, author.isBot || author.isSystem,
             message.isWebhookMessage, message.contentRaw, now, hasAttachments = message.attachments.isNotEmpty()) ?: return
         val account = author.id
-        submit { relay(channel, generation, account, text, now) }
+        submit { relay(channel, generation, account, text, now, sameSession) }
     }
 
     private fun eligible(id: UUID, guild: UUID, stream: GuildWebhookStream): Boolean {
@@ -188,11 +201,15 @@ internal class DiscordSrvGuildInbox(
         }
     }
 
-    private fun relay(channel: TextChannel, generation: String, account: String, text: String, received: Long) {
-        val links = DiscordSRV.getPlugin().accountLinkManager
+    private fun relay(channel: TextChannel, generation: String, account: String, text: String, received: Long,
+                      sameSession: () -> Boolean) {
+        if (!sameSession()) return
+        val srv = DiscordSRV.getPlugin()
+        val links = srv.accountLinkManager
         val sender = links.getUuid(account) ?: return
-        fun current() = !worker.isShutdown && System.currentTimeMillis() - received < 10000 &&
-            channels[channel.id] == generation && safe(channel)
+        fun current() = sameSession() && !worker.isShutdown && System.currentTimeMillis() - received < 10000 &&
+            channels[channel.id] == generation && safe(channel) &&
+            DiscordSRV.getPlugin() === srv && srv.accountLinkManager === links
         if (!current() || links.getDiscordId(sender) != account) return
         val admitted = connection().use { inbox.admit(it, channel.id, sender) } ?: return
         if (admitted.generation != generation) return
@@ -204,51 +221,72 @@ internal class DiscordSrvGuildInbox(
             GuildWebhookStream.ADMIN_CHAT -> ChatChannelIds.ADMINCHAT to "Guild Admin"
             else -> return
         }
+        val session = Bukkit.getScheduler().callSyncMethod(plugin, Callable {
+            Bukkit.getPlayer(sender)
+        }).get(2, TimeUnit.SECONDS)
+        val offline: () -> Boolean = if (session != null) {
+            { false }
+        } else {
+            if (!Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) return
+            try {
+                GuildOfflinePermission.prepare(sender)
+            } catch (_: LinkageError) {
+                return
+            }
+        }
+        fun authorized(player: org.bukkit.OfflinePlayer): Boolean {
+            val live = player.player
+            return GuildInboxAccess.permits(session, live, player.isBanned,
+                RoseChatAPI.getInstance().getPlayerData(sender).isMuted,
+                live?.hasPermission(GuildInboxAccess.CHAT), offline)
+        }
         val approved = Bukkit.getScheduler().callSyncMethod(plugin, Callable {
             if (!current() || !active() || !eligible(sender, guild, stream)) return@Callable null
             val player = Bukkit.getOfflinePlayer(sender)
             val name = player.name ?: return@Callable null
-            if (player.isBanned || player.player?.hasPermission("lumaguilds.guild.chat") == false) return@Callable null
+            if (!authorized(player)) return@Callable null
             val staff = Bukkit.getPluginManager().getPlugin("EnthusiaStaff") ?: return@Callable null
-            if (!staff.isEnabled || RoseChatAPI.getInstance().getPlayerData(sender).isMuted) return@Callable null
+            if (!staff.isEnabled) return@Callable null
             val check = rose.staffService.allowDiscordPreflight(RosePlayer(player), id, text)
             Triple(name, check, staff)
         }).get(2, TimeUnit.SECONDS) ?: return
         if (!approved.second.toCompletableFuture().get(4, TimeUnit.SECONDS)) return
         if (!GuildSanctions.permits(approved.third, sender)) return
-        if (!current() || links.getUuid(account) != sender || links.getDiscordId(sender) != account ||
+        if (!current() || links.getUuidBypassCache(account) != sender ||
+            links.getDiscordIdBypassCache(sender) != account ||
             connection().use { inbox.admit(it, channel.id, sender) } != admitted
         ) return
-        Bukkit.getScheduler().runTask(plugin, Runnable {
-            if (!current() || !active() || !eligible(sender, guild, stream)) return@Runnable
-            val api = RoseChatAPI.getInstance()
-            val player = Bukkit.getOfflinePlayer(sender)
-            if (!approved.third.isEnabled || player.isBanned || api.getPlayerData(sender).isMuted ||
-                player.player?.hasPermission("lumaguilds.guild.chat") == false) return@Runnable
-            val line = Component.text("[$label] ", TextColor.color(0xFFCF1F))
-                .append(Component.text("[Discord] ", TextColor.color(0x98AAFF)))
-                .append(Component.text(approved.first + ": " + text, TextColor.color(0xFFF6E0)))
-            // Literal, recipient-only delivery. Never publish to a public channel or the outbound echo.
-            for (member in members.getGuildMembers(guild)) {
-                val target = Bukkit.getPlayer(member.playerId) ?: continue
-                if (!eligible(target.uniqueId, guild, stream)) continue
+        val line = Component.text("[$label] ", TextColor.color(0xFFCF1F))
+            .append(Component.text("[Discord] ", TextColor.color(0x98AAFF)))
+            .append(Component.text(approved.first + ": " + text, TextColor.color(0xFFF6E0)))
+        // No database-backed account queries on the server thread. Cache misses drop the message.
+        val delivery = GuildInboxDelivery(
+            sender, account, links::getUuidFromCache, links::getDiscordIdFromCache,
+            current = { current() && active() && approved.third.isEnabled &&
+                Bukkit.getPluginManager().getPlugin("EnthusiaStaff") === approved.third },
+            authorized = { eligible(sender, guild, stream) && authorized(Bukkit.getOfflinePlayer(sender)) },
+            roster = { members.getGuildMembers(guild).map { it.playerId } },
+            recipient = recipient@{ target ->
+                if (Bukkit.getPlayer(target) == null || !eligible(target, guild, stream)) return@recipient false
                 if (stream == GuildWebhookStream.GUILD_CHAT &&
-                    !settings.getVisibilitySettings(target.uniqueId).guildChatVisible) continue
-                val data = api.getPlayerData(target.uniqueId)
-                if (!data.isChannelHidden(id) && sender !in data.ignoringPlayers) target.sendMessage(line)
-            }
-        })
+                    !settings.getVisibilitySettings(target).guildChatVisible) return@recipient false
+                val data = RoseChatAPI.getInstance().getPlayerData(target)
+                !data.isChannelHidden(id) && sender !in data.ignoringPlayers
+            },
+            sendPrivate = { target -> Bukkit.getPlayer(target)?.sendMessage(line) },
+        )
+        Bukkit.getScheduler().runTask(plugin, delivery)
     }
 
     @Synchronized
     override fun close() {
+        gateway.changed()
         worker.shutdownNow()
         channels = emptyMap()
-        companionBot?.close()
-        companionBot = null
         invite = null
+        providerReady = { false }
         val session = client
         client = null
-        session?.shutdownNow()
+        lifecycle.close { session?.shutdownNow() }
     }
 }

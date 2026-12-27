@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 object GuildHomeSafety {
 
-    private const val CONFIRM_TTL_MS = 10_000L
+    internal const val CONFIRM_TTL_MS = 10_000L
 
     private val DAMAGING = EnumSet.of(
         Material.LAVA,
@@ -52,7 +52,7 @@ object GuildHomeSafety {
         return result
     }
 
-    /** Legacy/ally confirmations cannot consume an unsafe pending *guild home*. */
+    /** Set-home confirmations cannot consume an unsafe pending guild-home teleport. */
     fun consumePending(player: Player): Location? {
         val p = PENDING.remove(player.uniqueId)
         return if (p == null || p.expired() || p.guildId != null) null else p.loc.clone()

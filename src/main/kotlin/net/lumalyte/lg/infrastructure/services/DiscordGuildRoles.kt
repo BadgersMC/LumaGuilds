@@ -23,6 +23,7 @@ internal class DiscordGuildRoles(
     private val session: JDA,
     private val db: GuildCompanionSQL,
     private val connect: () -> Connection,
+    private val gateway: GuildInboxConnection,
     private val ready: () -> Boolean,
 ) : AutoCloseable {
     private val worker = Executors.newSingleThreadScheduledExecutor { task ->
@@ -70,8 +71,11 @@ internal class DiscordGuildRoles(
 
     private fun reconcile(server: Guild): String {
         val id = server.id
-        if (session.isUnavailable(server.idLong) || server.selfMember.hasPermission(Permission.ADMINISTRATOR) ||
-            !server.selfMember.hasPermission(Permission.MANAGE_ROLES)) return "Paused. Grant Manage Roles without Administrator."
+        val sameSession = gateway.capture()
+        fun available() = sameSession() && ready() && !worker.isShutdown && !session.isUnavailable(server.idLong) &&
+            session.getGuildById(id) === server && !server.selfMember.hasPermission(Permission.ADMINISTRATOR) &&
+            server.selfMember.hasPermission(Permission.MANAGE_ROLES)
+        if (!available()) return "Paused. Grant Manage Roles without Administrator."
         val binding = connect().use { db.installed(it, id) }?.takeIf { it.sync }
         val ranks = if (binding == null) emptyMap() else connect().use { db.members(it, binding.guild) }
         val links = DiscordSRV.getPlugin().accountLinkManager
@@ -87,40 +91,45 @@ internal class DiscordGuildRoles(
             val role = roles[pair.second.id]?.let(server::getRoleById) ?: return@mapNotNull null
             if (safe(server, role)) account to role.id else null
         }.toMap()
+        val ledger = CompanionRoleGrants(grants,
+            track = { account, role -> connect().use { db.track(it, id, account, role) } },
+            forget = { account, role -> connect().use { db.forget(it, id, account, role) } },
+        )
         var failures = 0
         for ((account, roleId) in CompanionPolicy.stale(grants, wanted)) {
-            if (!ready()) return "Paused."
-            val role = server.getRoleById(roleId)
-            try {
-                if (role != null) server.removeRoleFromMember(account, role).complete()
-            } catch (error: ErrorResponseException) {
-                if (error.errorResponse != ErrorResponse.UNKNOWN_MEMBER) {
-                    failures++
-                    continue
+            if (!available()) return "Paused."
+            val removed = ledger.revoke(account, roleId) {
+                val role = server.getRoleById(roleId)
+                if (!available()) return@revoke false
+                try {
+                    if (role != null) server.removeRoleFromMember(account, role).complete()
+                    true
+                } catch (error: ErrorResponseException) {
+                    error.errorResponse == ErrorResponse.UNKNOWN_MEMBER || error.errorResponse == ErrorResponse.UNKNOWN_ROLE
                 }
             }
-            connect().use { db.forget(it, id, account, roleId) }
-            grants.remove(account to roleId)
+            if (!removed) failures++
         }
-        if (binding == null || accounts.isEmpty()) return "Tracked assignments • " + grants.size
+        if (binding == null || accounts.isEmpty()) return "Tracked assignments • " + grants.size + ", $failures errors"
         // Rotate larger rosters. All stale grants above take priority over new assignments.
         val entries = accounts.entries.toList()
         val start = (offsets[id] ?: 0) % entries.size
         val size = minOf(25, entries.size)
         offsets[id] = (start + size) % entries.size
         for (index in 0 until size) {
-            if (!ready()) return "Paused."
+            if (!available()) return "Paused."
             val (account, pair) = entries[(start + index) % entries.size]
             val (player, rank) = pair
             try {
                 val member = server.retrieveMemberById(account, true).complete()
                 if (member.user.isBot || member.user.isSystem) continue
+                if (!available()) return "Paused."
                 val name = "Enthusia • " + CompanionPolicy.label(RankNameContent.plain(rank.name))
                 val role = roles[rank.id]?.let(server::getRoleById) ?: run {
-                    roles[rank.id]?.let { old -> connect().use { db.dropRole(it, id, old) } }
-                    if (!current(binding, player, account, rank)) return "Membership changed. Retrying."
+                    roles[rank.id]?.let { old -> check(connect().use { db.dropRole(it, id, old) }) }
+                    if (!current(binding, player, account, rank) || !available()) return "Membership changed. Retrying."
                     val created = server.createRole().setName(name).setPermissions(0L).complete()
-                    connect().use { db.remember(it, id, rank.id, created.id) }
+                    check(connect().use { db.remember(it, id, rank.id, created.id) })
                     roles[rank.id] = created.id
                     created
                 }
@@ -128,12 +137,15 @@ internal class DiscordGuildRoles(
                     failures++
                     continue
                 }
-                if (role.name != name && current(binding, player, account, rank)) role.manager.setName(name).complete()
+                if (role.name != name && current(binding, player, account, rank) && available() && safe(server, role)) {
+                    role.manager.setName(name).complete()
+                }
                 if (role in member.roles) continue
-                if (!current(binding, player, account, rank) || !safe(server, role)) continue
-                // Write ahead so a crash during the Discord request never loses revocation information.
-                if (grants.add(account to role.id)) connect().use { db.track(it, id, account, role.id) }
-                server.addRoleToMember(account, role).complete()
+                val assigned = ledger.grant(account, role.id, valid = {
+                    current(binding, player, account, rank) && available() &&
+                        server.getRoleById(role.id) === role && safe(server, role)
+                }) { server.addRoleToMember(account, role).complete() }
+                if (!assigned) failures++
             } catch (error: ErrorResponseException) {
                 if (error.errorResponse != ErrorResponse.UNKNOWN_MEMBER) failures++
             } catch (_: Exception) {
@@ -146,8 +158,9 @@ internal class DiscordGuildRoles(
     private fun current(b: Binding, player: UUID, account: String, rank: Rank): Boolean {
         if (!ready()) return false
         val links = DiscordSRV.getPlugin().accountLinkManager
-        return links.getDiscordId(player) == account && links.getUuid(account) == player &&
-            connect().use { db.installed(it, b.server) == b && db.currentRank(it, b.guild, player) == rank }
+        return connect().use { db.installed(it, b.server) == b && db.currentRank(it, b.guild, player) == rank } &&
+            links.getDiscordIdBypassCache(player) == account && links.getUuidBypassCache(account) == player &&
+            ready() && DiscordSRV.getPlugin().accountLinkManager === links
     }
 
     override fun close() {

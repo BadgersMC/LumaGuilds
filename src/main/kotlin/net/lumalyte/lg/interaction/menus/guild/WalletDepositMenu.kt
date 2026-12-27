@@ -23,10 +23,10 @@ internal class WalletDepositMenu(
 ) {
     private var submitted = false
 
-    fun open() {
+    fun open(canSwitch: () -> Boolean = { true }) {
         val source = player.openInventory.topInventory
         Bukkit.getScheduler().runTask(PluginKeys.getPlugin(), Runnable {
-            if (player.isOnline && player.openInventory.topInventory == source) render(0)
+            if (player.isOnline && player.openInventory.topInventory == source && canSwitch()) render(0)
         })
     }
 

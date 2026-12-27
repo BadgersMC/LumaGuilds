@@ -1,20 +1,19 @@
-# Vault explosion handling
+# Vault explosion handling on Nexus
 
-Base 1dbc10d. Preserve the vault, contents and notifications for non-destructive
-explosions. Preserve existing destruction policy for destructive explosions.
-First test all four Paper explosion outcomes, then gate the primary vault listener
-before lookup and removal. Check the secondary vault and bed warning separately.
+Keep both vaults intact for KEEP and TRIGGER_BLOCK. A wind charge can list a
+chest even if it cannot destroy it. Only DESTROY and DESTROY_WITH_DECAY
+continue into the existing vault removal and drop policy. The fork guarded the
+main listener. Inspection found the second vault also removes listed chests
+on both entity and block events, so both paths need the same check.
 
-## Evidence and review
+Before the change, six of twelve parameterized listener cases failed. All
+three listener paths processed both non-destructive outcomes. The tests now
+pass for all four outcomes, including secondary removal and block-list
+mutation. The main-vault test checks lookup with an unowned chest.
+Still verify actual placed vaults, holograms, drops and viewers on isolated
+Paper before rollout.
 
-A baseline policy mirroring the unconditional listener failed both KEEP and
-TRIGGER_BLOCK checks. Both destructive outcomes passed. The listener now returns
-before any lookup, removal, drop or notification for non-destructive outcomes.
-The separate SecondVaultListener already filters its protected blocks.
-
-JDK 25, Gradle 9.1.0, test --tests '*Vault*' shadowJar passed 103 tests with
-zero skips. Logs red.log and green.log in Tests job 20261224-060556-VaultWind-84f8c080.
-This tests policy and vault regressions, without a live wind burst. Check both
-player and breeze charges on an isolated server, verify contents and compare TNT.
-No retroactive restoration. Local 3.0.0 development artifact only. Do not stage
-over SMP 3.0.67. Verify release ancestry and a fresh version first.
+The local noticeVault26 job passed 260 tests with zero skips, including
+Companion role grants against disposable MariaDB and stall contracts against
+EnthusiaMarket 1.0.126. One additional MariaDB invitation contract and both
+packaging checks passed. Database shutdown was verified. No server changes.

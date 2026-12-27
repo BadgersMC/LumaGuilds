@@ -1,7 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
+import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.application.services.PhysicalGoldRequest
 import net.lumalyte.lg.domain.gold.GuildGoldResult
@@ -38,11 +37,12 @@ class GoldDepositMenu(
     private val guildId: UUID,
     private val guildName: String,
     private val vaultInventoryManager: VaultInventoryManager,
-    private val transactionLogger: VaultTransactionLogger
-) : Listener, KoinComponent {
+    private val transactionLogger: VaultTransactionLogger,
+    private val services: MenuServices
+) : Listener {
 
-    private val bankService: BankService by inject()
-    private val lang: LangService by inject()
+    private val bankService: BankService by services.bankService
+    private val lang: LangService by services.langService
 
     private lateinit var inventory: Inventory
     private var isOpen = false
@@ -87,6 +87,7 @@ class GoldDepositMenu(
             }
         }
         inventory.setItem(13, instructionItem)
+
         inventory.setItem(11, ItemStack.of(Material.ENDER_CHEST).apply {
             editMeta { meta ->
                 meta.displayName(Component.text("Deposit virtual Raw Gold", NamedTextColor.GOLD))
@@ -157,6 +158,20 @@ class GoldDepositMenu(
         player.closeInventory()
     }
 
+    // Opening the wallet closes this inventory and commits its contents. Check again on the scheduled tick.
+    private fun canSwitchToWallet(): Boolean {
+        if (!isOpen) return false
+        if (inventory.contents.withIndex().any { (slot, item) ->
+                slot !in controlSlots && item != null && !item.type.isAir
+            }) {
+            player.sendMessage(Component.text("Remove physical items before switching to virtual gold.", NamedTextColor.RED))
+            return false
+        }
+        return true
+    }
+
+    private val controlSlots = setOf(11, 13, 22)
+
     @EventHandler
     fun onInventoryClick(event: InventoryClickEvent) {
         if (event.whoClicked.uniqueId != player.uniqueId) return
@@ -167,13 +182,9 @@ class GoldDepositMenu(
             if (event.slot == 11) {
                 event.isCancelled = true
                 if (!event.isLeftClick || event.isShiftClick) return
-                if (inventory.contents.withIndex().any { (slot, item) ->
-                        slot !in setOf(11, 13, 22) && item != null && !item.type.isAir
-                    }) {
-                    player.sendMessage(Component.text("Remove physical items before switching to virtual gold.", NamedTextColor.RED))
-                    return
+                if (canSwitchToWallet()) {
+                    WalletDepositMenu(bankService, player, guildId, guildName, true).open(::canSwitchToWallet)
                 }
-                WalletDepositMenu(bankService, player, guildId, guildName, true).open()
                 return
             }
             val clickedItem = event.currentItem
@@ -214,9 +225,9 @@ class GoldDepositMenu(
 
         isOpen = false
 
-        val physical: net.lumalyte.lg.infrastructure.services.BukkitPhysicalGoldAdapter by inject()
+        val physical: net.lumalyte.lg.infrastructure.services.BukkitPhysicalGoldAdapter by services.bukkitPhysicalGoldAdapter
         try {
-            physical.withDepositInventory(player.uniqueId, inventory, setOf(11, 13, 22)) {
+            physical.withDepositInventory(player.uniqueId, inventory, controlSlots) {
                 val amount = if (confirm) bankService.getMaxPhysicalDeposit(guildId, player.uniqueId) else 0
                 if (amount > 0) {
                     val result = bankService.depositPhysical(PhysicalGoldRequest(

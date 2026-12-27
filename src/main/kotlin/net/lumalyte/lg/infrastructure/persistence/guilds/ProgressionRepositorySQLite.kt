@@ -11,6 +11,7 @@ import net.lumalyte.lg.domain.entities.*
 import net.lumalyte.lg.domain.values.ExperienceSource
 import net.lumalyte.lg.domain.values.PerkType
 import net.lumalyte.lg.domain.values.ProgressionCurve
+import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import org.slf4j.LoggerFactory
 import java.sql.SQLException
@@ -23,6 +24,7 @@ class ProgressionRepositorySQLite(
 ) : ProgressionRepository {
 
     private val logger = LoggerFactory.getLogger(ProgressionRepositorySQLite::class.java)
+    private val timestamps by lazy { XpTimestampStorage(storage) }
     private val guildProgressions: MutableMap<UUID, GuildProgression> = java.util.concurrent.ConcurrentHashMap()
     private val activityMetrics: MutableMap<UUID, GuildActivityMetrics> = mutableMapOf()
 
@@ -308,26 +310,40 @@ class ProgressionRepositorySQLite(
     override fun saveGuildProgression(progression: GuildProgression): Boolean {
         ensureTablesExist()
         
+        val mariaDb = storage.dialect == SqlDialect.MARIADB
+        val insert = if (mariaDb) "INSERT" else "INSERT OR REPLACE"
         val sql = """
-            INSERT OR REPLACE INTO guild_progression
+            $insert INTO guild_progression
             (guild_id, total_experience, current_level, experience_this_level,
              experience_for_next_level, last_level_up, total_level_ups,
              unlocked_perks, created_at, last_updated)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
+        val saveSql = if (mariaDb) {
+            sql + """
+                 ON DUPLICATE KEY UPDATE
+                    total_experience = VALUES(total_experience), current_level = VALUES(current_level),
+                    experience_this_level = VALUES(experience_this_level),
+                    experience_for_next_level = VALUES(experience_for_next_level),
+                    last_level_up = VALUES(last_level_up), total_level_ups = VALUES(total_level_ups),
+                    unlocked_perks = VALUES(unlocked_perks), last_updated = VALUES(last_updated)
+            """
+        } else {
+            sql
+        }
 
         return try {
-            val success = storage.connection.executeUpdate(sql,
+            val success = storage.connection.executeUpdate(saveSql,
                 progression.guildId.toString(),
                 progression.totalExperience,
                 progression.currentLevel,
                 progression.experienceThisLevel,
                 progression.experienceForNextLevel,
-                progression.lastLevelUp?.toEpochMilli(),
+                progression.lastLevelUp?.let(timestamps::progression),
                 progression.totalLevelUps,
                 serializeUnlockedPerks(progression.unlockedPerks),
-                progression.createdAt.toEpochMilli(),
-                progression.lastUpdated.toEpochMilli()
+                timestamps.progression(progression.createdAt),
+                timestamps.progression(progression.lastUpdated)
             ) > 0
             
             // Update the in-memory cache if database save was successful
@@ -421,7 +437,7 @@ class ProgressionRepositorySQLite(
                 transaction.source.name,
                 transaction.description,
                 transaction.actorId?.toString(),
-                transaction.timestamp.toEpochMilli()
+                timestamps.receipt(transaction.timestamp)
             ) > 0
         } catch (e: SQLException) {
             throw DatabaseOperationException("Failed to record experience transaction", e)
@@ -447,7 +463,7 @@ class ProgressionRepositorySQLite(
                     source = ExperienceSource.valueOf(rs.getString("source")),
                     description = rs.getString("description"),
                     actorId = rs.getString("actor_id")?.let { UUID.fromString(it) },
-                    timestamp = parseTimestamp(rs.getString("timestamp"))
+                    timestamp = parseTimestamp(requireNotNull(rs.get<Any?>("timestamp")))
                 )
             }
         } catch (e: SQLException) {
@@ -692,7 +708,7 @@ class ProgressionRepositorySQLite(
         val sql = "DELETE FROM experience_transactions WHERE timestamp < ? AND source <> ?"
 
         return try {
-            storage.connection.executeUpdate(sql, cutoffTime.toEpochMilli(), ExperienceSource.GUILD_ADVANCEMENT.name)
+            storage.connection.executeUpdate(sql, timestamps.receipt(cutoffTime), ExperienceSource.GUILD_ADVANCEMENT.name)
         } catch (e: SQLException) {
             throw DatabaseOperationException("Failed to delete old transactions", e)
         }
@@ -730,7 +746,7 @@ class ProgressionRepositorySQLite(
         """.trimIndent()
 
         return try {
-            val results = storage.connection.getResults(sql, since.toEpochMilli(), limit)
+            val results = storage.connection.getResults(sql, timestamps.progression(since), limit)
             results.map { rs ->
                 Pair(UUID.fromString(rs.getString("guild_id")), rs.getInt("current_level"))
             }

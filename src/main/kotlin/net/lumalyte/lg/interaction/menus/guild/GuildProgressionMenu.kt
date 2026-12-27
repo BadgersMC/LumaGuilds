@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.domain.values.PrestigeNumeral
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
@@ -32,8 +33,6 @@ import net.lumalyte.lg.utils.name
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 /**
  * Guild Progression Menu — shows guild level, period-aware XP caps per source, and rewards.
@@ -57,17 +56,19 @@ class GuildProgressionMenu(
     private val menuFactory: MenuFactory,
     private val menuItemBuilder: MenuItemBuilder,
     private val configService: ConfigService,
+    private val services: MenuServices,
     private val adminOverrideService: AdminOverrideService? = null,
-    private var sourceDetails: Boolean = false,
-) : Menu, KoinComponent {
+    private val sourceDetails: Boolean = false,
+) : Menu {
 
-    private val lang: LangService by inject()
-    private val rewardPurchases: GuildRewardPurchaseService by inject()
-    private val prestigeService: GuildPrestigeService by inject()
+    private val lang: LangService by services.langService
+    private val rewardPurchases: GuildRewardPurchaseService by services.guildRewardPurchaseService
+    private val prestigeService: GuildPrestigeService by services.guildPrestigeService
 
     private var currentPage = 0
     private var rewardState: GuildRewardRead = GuildRewardRead.Disabled
     private val itemsPerPage = 24
+    private var showSources = sourceDetails
     private val nativeDialog = GuildMenuDialog()
     private var rewardPage = 0
 
@@ -83,16 +84,14 @@ class GuildProgressionMenu(
 
     private fun isScopedInspector() = adminOverrideService?.getViewedGuild(player.uniqueId) == guild.id
 
-    private fun canInspectGuild() = isMember() || isScopedInspector()
+    private fun canInspectGuild() = isMember() || (!sourceDetails && isScopedInspector())
 
     private fun canOpenQuests(): Boolean {
         val hasQuestPermission = player.hasPermission("lumaguilds.guild.quests")
         return canInspectGuild() && (hasQuestPermission || isScopedInspector())
     }
 
-    private val loader: net.lumalyte.lg.interaction.menus.MenuLoader by lazy {
-        getKoin().getOrNull() ?: net.lumalyte.lg.interaction.menus.MenuLoader.Immediate
-    }
+    private val loader by services.menuLoader
     private var cachedOverview: net.lumalyte.lg.domain.rewards.PrestigeOverview? = null
 
     private sealed interface Snapshot {
@@ -139,7 +138,7 @@ class GuildProgressionMenu(
         cachedOverview = snapshot.overview
         val progression = snapshot.progression
         val sourceUsage = snapshot.sourceUsage
-        if (!sourceDetails && RecruitmentPresentation.supportsDialog(player) &&
+        if (!showSources && RecruitmentPresentation.supportsDialog(player) &&
             showProgressionDialog(progression)) return
         val totalPages = ((sourceUsage.size + itemsPerPage - 1) / itemsPerPage).coerceAtLeast(1)
         val gui = ChestGui(6, MenuTitleBuilder.build(guild.guiTheme, 6, lang.guiTitle("menu.guild_progression.title", "page" to currentPage + 1, "pages" to totalPages)))
@@ -248,7 +247,7 @@ class GuildProgressionMenu(
     private fun progressionDialogActions() =
         listOfNotNull(
             if (isMember()) nativeAction(lang.gui("achievements.title")) {
-                menuNavigator.openMenu(GuildAchievementsMenu(menuNavigator, player, guild))
+                menuNavigator.openMenu(GuildAchievementsMenu(menuNavigator, player, guild, services = services))
             } else null,
             // REQ-293: the Guild Chronicle is the one rewards menu (it absorbed Chapter 2 Rewards).
             if (isMember()) nativeAction(lang.gui("chronicle.title"), ::openRewards) else null,
@@ -257,7 +256,7 @@ class GuildProgressionMenu(
                 menuNavigator.openMenu(menuFactory.createGuildLeaderboardMenu(menuNavigator, player, guild))
             },
             nativeAction(lang.gui("guild_dialogs.progression.sources")) {
-                sourceDetails = true
+                showSources = true
                 open()
             },
             if (isMember()) nativeAction(lang.gui("menu.guild_progression.prestige.name"), ::openNativePrestige) else null,
@@ -275,12 +274,11 @@ class GuildProgressionMenu(
     private fun openNativePrestige() {
         if (!isMember()) return
         menuNavigator.openMenu(GuildChronicleMenu(menuNavigator, player, guild,
-            initialPrestige = true, reviewPrestige = ::openPrestigeSelection))
+            initialPrestige = true, reviewPrestige = ::openPrestigeSelection, services = services))
     }
 
     private fun repoProgression(): GuildProgressionDisplay? {
-        val repo = org.koin.core.context.GlobalContext.get()
-            .get<net.lumalyte.lg.application.persistence.ProgressionRepository>()
+        val repo = services.progressionRepository.value
         val prog = repo.getGuildProgression(guild.id) ?: return null
         val (currentXp, neededXp) = progressionService.getLevelProgress(prog.totalExperience)
         val chapterTwo = rewardState as? GuildRewardRead.Available
@@ -458,8 +456,9 @@ class GuildProgressionMenu(
             meta.displayName(lang.gui("menu.guild_progression.rank.name"))
             // REQ-285: the guild's actual place, matching the leaderboard's level standings.
             val standing = runCatching {
-                val koin = org.koin.core.context.GlobalContext.get()
-                GuildLeaderboardSource(guildService, memberService, koin.get<net.lumalyte.lg.application.services.QuestService>()).levelStanding(guild.id)
+                GuildLeaderboardSource(guildService, memberService, services.questService.value) {
+                    services.prestigeHistory.value.standings().associate { it.guildId to it.prestige }
+                }.levelStanding(guild.id)
             }.getOrNull()
             meta.lore(listOfNotNull(
                 standing?.let { (rank, total) -> lang.gui("menu.guild_progression.rank.standing", "rank" to rank, "total" to total) },
@@ -530,7 +529,7 @@ class GuildProgressionMenu(
         if (!isMember()) return
         when {
             rewardState !is GuildRewardRead.Available -> showLegacyPerks()
-            RecruitmentPresentation.supportsDialog(player) -> menuNavigator.openMenu(GuildChronicleMenu(menuNavigator, player, guild))
+            RecruitmentPresentation.supportsDialog(player) -> menuNavigator.openMenu(GuildChronicleMenu(menuNavigator, player, guild, services = services))
             else -> openRewardCatalog()
         }
     }
@@ -561,7 +560,7 @@ class GuildProgressionMenu(
                 if (!isMember() || offer.status != RewardOfferStatus.AVAILABLE) return@GuiItem
                 val quote = rewardPurchases.quote(player.uniqueId, guild.id, offer.reward.id)
                 if (quote == null) player.sendMessage(lang.msg("chapter_two_rewards.purchase.no_quote"))
-                else GuildRewardPurchaseMenu(player, quote, offer.reward.name, ::openRewardCatalog).open()
+                else GuildRewardPurchaseMenu(player, quote, offer.reward.name, ::openRewardCatalog, services = services).open()
             }, index % 9, index / 9)
         }
         val benefits = state.entitlements
@@ -569,7 +568,7 @@ class GuildProgressionMenu(
             meta.displayName(lang.gui("chronicle.benefits"))
             meta.lore(listOf(
                 lang.gui("chapter_two_rewards.capacity_bank", "capacity" to benefits.bankCapacity),
-                lang.gui("chapter_two_rewards.capacity_home_member", "homes" to benefits.homeCapacity, "members" to net.lumalyte.lg.interaction.menus.memberCapacityShown(guild.id, benefits.memberCapacity)),
+                lang.gui("chapter_two_rewards.capacity_home_member", "homes" to benefits.homeCapacity, "members" to net.lumalyte.lg.interaction.menus.memberCapacityShown(guild.id, benefits.memberCapacity, services.memberService.value)),
                 lang.gui("chapter_two_rewards.multipliers", "cooldown" to benefits.homeCooldownMultiplier, "fee" to benefits.withdrawalFeeMultiplier)))
         } }
         pane.addItem(GuiItem(summary) { it.isCancelled = true }, 4, 5)
@@ -713,18 +712,17 @@ class GuildProgressionMenu(
      * picked for the guild; without the Hall service the step is skipped and the pick stays open.
      */
     private fun pickHallTheme(quote: net.lumalyte.lg.domain.rewards.PrestigeQuote, rewardName: String) {
-        val themes = org.koin.core.context.GlobalContext.get()
-            .getOrNull<net.lumalyte.lg.application.services.HallThemeService>()
-        val owned = themes?.display(guild.id)?.owned
+        val themes = services.hallThemeService.value
+        val owned = themes.display(guild.id)?.owned
         val confirm = { theme: net.lumalyte.lg.domain.rewards.HallTheme? ->
             GuildPrestigeConfirmationMenu(player, quote, rewardName, ::openPrestigeSelection, ::open,
-                theme, (owned?.size ?: 0) + 1).open()
+                services = services, hallTheme = theme, themesOwnedAfter = (owned?.size ?: 0) + 1).open()
         }
         val left = owned?.let { has -> net.lumalyte.lg.domain.rewards.HallTheme.entries.filterNot { it in has } }
         when {
             left.isNullOrEmpty() -> confirm(null)
             left.size == 1 -> confirm(left.single())
-            else -> GuildPrestigeThemeMenu(player, owned, ::openPrestigeSelection) { confirm(it) }.open()
+            else -> GuildPrestigeThemeMenu(player, owned, ::openPrestigeSelection, lang) { confirm(it) }.open()
         }
     }
 
@@ -735,8 +733,8 @@ class GuildProgressionMenu(
             .also { it.editMeta { meta -> meta.displayName(lang.gui("menu.guild_progression.navigation.back")) } }
         pane.addItem(
             GuiItem(item) {
-                if (sourceDetails) {
-                    sourceDetails = false
+                if (showSources) {
+                    showSources = false
                     open()
                 } else {
                     menuNavigator.goBack()

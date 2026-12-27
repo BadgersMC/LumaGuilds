@@ -1492,7 +1492,7 @@ class SQLiteMigrations(private val plugin: JavaPlugin, private val connection: C
      */
     private fun validateAndRepairSchema() {
         val requiredTables = mutableListOf(
-            "guilds", "guild_homes", "members", "relations", "parties", "party_requests",
+            "guilds", "guild_homes", "members", "relations", "parties",
             "player_party_preferences", "bank_tx", "kills",
             "audits", "wars", "leaderboards", "guild_invitations", "guild_invitation_history",
             "vault_slots", "vault_gold", "vault_transaction_log",
@@ -1518,14 +1518,13 @@ class SQLiteMigrations(private val plugin: JavaPlugin, private val connection: C
             BankContributionSchema.QUEST_REVISION,
         )
 
-        // Add claim tables to required list if claims are enabled
+        // PartyRequestRepositorySQLite creates party_requests on initialization.
+        val claimTables = listOf(
+            "claims", "claim_partitions", "claim_flags", "claim_default_permissions", "claim_player_permissions",
+        )
         if (claimsEnabled) {
-            requiredTables.addAll(
-                listOf(
-                    "claims", "claim_partitions", "claim_flags", "claim_permissions",
-                    "player_access", ClaimTransferRequestSchema.TABLE,
-                )
-            )
+            requiredTables.addAll(claimTables)
+            requiredTables.add(ClaimTransferRequestSchema.TABLE)
         }
 
         // Note: chat_visibility_settings and chat_rate_limits are created by ChatSettingsRepository itself
@@ -1613,14 +1612,21 @@ class SQLiteMigrations(private val plugin: JavaPlugin, private val connection: C
                 GuildHomeActivationSchema.create(connection, mariaDb = false)
             }
             // Recreate claim tables if missing (only checked when claims enabled)
-            if (claimsEnabled && missingTables.any { it in listOf("claims", "claim_partitions", "claim_flags", "claim_permissions", "player_access") }) {
-                migrateToVersion2()
+            if (claimsEnabled && missingTables.any { it in claimTables }) {
+                createFreshV2Schema()
                 componentLogger.info(Component.text("✓ Recreated claim system tables"))
             }
             if (claimsEnabled && ClaimTransferRequestSchema.TABLE in missingTables) {
                 migrateToVersion39()
                 componentLogger.info(Component.text("✓ Recreated claim transfer-request table"))
             }
+        }
+
+        // Recreating claims with v2 DDL (including on a previous startup) leaves out v3 ownership.
+        // Reapply only its additive changes so personal claims and permissions survive repair.
+        if (claimsEnabled) {
+            if (!hasColumn("claims", "team_id")) executeSql("ALTER TABLE claims ADD COLUMN team_id TEXT")
+            executeSql("CREATE INDEX IF NOT EXISTS idx_claims_team_id ON claims(team_id)")
         }
 
         // v20 columns can go missing if guild_homes is recreated via v19 above, or if a prior

@@ -86,7 +86,7 @@ class LumaGuildsExpansionPrestigeTest {
         every { configService.loadConfig() } returns MainConfig().apply {
             progression = ProgressionConfig(prestige = PrestigeConfig(badges = listOf("", "&f\uB025", "&f\uB026")))
         }
-        val expansion = LumaGuildsExpansion()
+        val expansion = net.lumalyte.lg.interaction.testListenerLumaGuildsExpansion()
         fun field(key: String) = expansion.onPlaceholderRequest(null, "top_level_$key")
         assertEquals("Vibe <white><font:nexo:default>\uB026</font></white>", field("1_name"))
         assertEquals("Vibe", field("1_raw_name"))
@@ -115,7 +115,7 @@ class LumaGuildsExpansionPrestigeTest {
 
     @Test
     fun `player placeholders use the cached standing and configured badges`() {
-        val expansion = LumaGuildsExpansion()
+        val expansion = net.lumalyte.lg.interaction.testListenerLumaGuildsExpansion()
         val player = member(crowned)
         assertEquals("6", expansion.onPlaceholderRequest(player, "guild_prestige"))
         assertEquals("VI", expansion.onPlaceholderRequest(player, "guild_prestige_roman"))
@@ -128,7 +128,7 @@ class LumaGuildsExpansionPrestigeTest {
 
     @Test
     fun `prestige leaderboard orders by tier then level and exposes prestige fields`() {
-        val expansion = LumaGuildsExpansion()
+        val expansion = net.lumalyte.lg.interaction.testListenerLumaGuildsExpansion()
         assertEquals("Vibe", expansion.onPlaceholderRequest(null, "top_prestige_1_name"))
         assertEquals("6", expansion.onPlaceholderRequest(null, "top_prestige_1_value"))
         assertEquals("WOT", expansion.onPlaceholderRequest(null, "top_prestige_2_name"))
@@ -141,7 +141,7 @@ class LumaGuildsExpansionPrestigeTest {
 
     @Test
     fun `player guild rank on the prestige board`() {
-        val expansion = LumaGuildsExpansion()
+        val expansion = net.lumalyte.lg.interaction.testListenerLumaGuildsExpansion()
         assertEquals("3", expansion.onPlaceholderRequest(member(sameTier), "guild_rank_prestige"))
     }
 }

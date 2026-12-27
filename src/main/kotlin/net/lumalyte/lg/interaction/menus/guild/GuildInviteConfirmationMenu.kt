@@ -1,7 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.utils.GuildPlayerPresence
-
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import net.badgersmc.nexus.i18n.LangService
@@ -25,8 +25,6 @@ import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.SkullMeta
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 /** Confirms canonical admission; retains the public constructor and literal locale arguments. */
 @Suppress("StringLiteralDuplication", "LibraryEntitiesShouldNotBePublic")
@@ -35,11 +33,12 @@ class GuildInviteConfirmationMenu(
     private val player: Player,
     private val guild: Guild,
     private val targetPlayer: Player,
-) : Menu, KoinComponent {
-    private val guildService: GuildService by inject()
-    private val memberService: MemberService by inject()
-    private val menuFactory: net.lumalyte.lg.interaction.menus.MenuFactory by inject()
-    private val lang: LangService by inject()
+    services: MenuServices,
+) : Menu {
+    private val guildService: GuildService by services.guildService
+    private val memberService: MemberService by services.memberService
+    private val menuFactory: net.lumalyte.lg.interaction.menus.MenuFactory by services.menuFactory
+    private val lang: LangService by services.langService
 
     override fun open() {
         // Create 3x9 chest GUI
@@ -142,7 +141,8 @@ class GuildInviteConfirmationMenu(
             return
         }
         // Menu snapshots are not authority: rank or membership may have changed since opening.
-        if (guildService.getGuild(guild.id) == null ||
+        val currentGuild = guildService.getGuild(guild.id)
+        if (currentGuild == null ||
             !GuildRecruitmentPermissions.canInvite(memberService, player.uniqueId, guild.id)
         ) {
             player.sendMessage(lang.msg("command.migrated.guild.invite.you_don_t_have_permission_to_invite"))
@@ -162,7 +162,7 @@ class GuildInviteConfirmationMenu(
         val result =
             GuildInvitationManager.sendInvite(
                 guildId = guild.id,
-                guildName = guild.name,
+                guildName = currentGuild.name,
                 invitedPlayerId = targetPlayer.uniqueId,
                 inviterPlayerId = player.uniqueId,
                 inviterName = player.name,
@@ -189,12 +189,12 @@ class GuildInviteConfirmationMenu(
             lang.msg(
                 "menu.guild_confirmation.invite.feedback.received",
                 "player" to player.name,
-                "guild" to guild.name,
+                "guild" to currentGuild.name,
             ),
         )
         targetPlayer.sendMessage("")
-        targetPlayer.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.accept", "guild" to guild.name))
-        targetPlayer.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.decline", "guild" to guild.name))
+        targetPlayer.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.accept", "guild" to currentGuild.name))
+        targetPlayer.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.decline", "guild" to currentGuild.name))
         targetPlayer.sendMessage("")
         targetPlayer.playSound(targetPlayer.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
 

@@ -9,6 +9,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class DiscordWebhookSenderTest {
+    @Test fun revokedDestinationCannotReceiveDelayedRetry() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        val checked = java.util.concurrent.CountDownLatch(1)
+        server.createContext("/") { exchange ->
+            exchange.use {
+                attempts.incrementAndGet()
+                it.responseHeaders.set("Retry-After", "0")
+                it.sendResponseHeaders(429, -1)
+            }
+        }
+        server.start()
+        try {
+            val sender = DiscordWebhookSender { _, _ -> checked.countDown() }
+            sender("http://127.0.0.1:${server.address.port}/revoked", "private")
+            kotlin.test.assertTrue(checked.await(5, TimeUnit.SECONDS))
+            assertEquals(1, attempts.get())
+        } finally { server.stop(0) }
+    }
+
     @Test fun rateLimitRetriesOnceAndPermanentErrorsStop() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val received = LinkedBlockingQueue<String>()

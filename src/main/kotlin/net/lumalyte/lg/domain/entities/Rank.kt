@@ -92,5 +92,5 @@ enum class RankPermission {
     ACCESS_SHOP_CHESTS,    // Open chests in guild-owned shop regions
     EDIT_SHOP_STOCK,       // Modify inventory in shop chests
     MODIFY_SHOP_PRICES,    // Change prices on shop signs
-    GUILD_ADMIN_CHAT      // Guild-scoped private chat; never a network staff privilege
+    GUILD_ADMIN_CHAT       // Guild-scoped private chat only
 }

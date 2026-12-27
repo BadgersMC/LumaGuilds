@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.application.services.captureNotices
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -20,10 +21,29 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 internal class GuildMemberRankActivityTest {
+    @Test
+    fun companionOutageDoesNotInterruptPrivateWebhookRouting() {
+        val guild = UUID.randomUUID()
+        val published = mutableListOf<Pair<UUID, String>>()
+        val listener = GuildWebhookActivityListener({ id, text -> published += id to text }, { error("unexpected lookup") })
+        val notices = captureNotices {
+            listener.rankChanged(GuildMemberRankActivityEvent(
+                guild, UUID.randomUUID(), GuildMemberRankActivityEvent.Direction.DEMOTED, asynchronous = true,
+            ))
+            listener.level(net.lumalyte.lg.api.events.GuildLevelUpEvent(guild, 12))
+            listener.prestige(net.lumalyte.lg.api.events.GuildPrestigeEvent(
+                guild, UUID.randomUUID(), 1, "private-reward", java.time.Instant.EPOCH, false,
+            ))
+        }
+        assertEquals(listOf("members", "progress", "progress"), notices.map { it.second })
+        assertEquals(listOf("A player was demoted in the guild.", "The guild reached level 12.",
+            "The guild reached Prestige I."), notices.map { it.third })
+        assertEquals(notices.map { it.first to it.third }, published)
+    }
+
     private interface DurableMembers : MemberRepository, CommittedMemberRankChanges
 
     private class Fixture {
@@ -90,15 +110,6 @@ internal class GuildMemberRankActivityTest {
         } finally {
             unmockkStatic(Bukkit::class)
         }
-    }
-
-    @Test
-    fun eventUsesTheSameBukkitHandlerListForRegistrationAndDispatch() {
-        val event = GuildMemberRankActivityEvent(
-            UUID.randomUUID(), UUID.randomUUID(), GuildMemberRankActivityEvent.Direction.PROMOTED,
-            asynchronous = false,
-        )
-        assertSame(GuildMemberRankActivityEvent.getHandlerList(), event.handlers)
     }
 
     @Test

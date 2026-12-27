@@ -21,6 +21,28 @@ class GuildDiscordWebhookDispatchTest {
     private val route = assertNotNull(GuildWebhookDestination.parse(url))
 
     @Test
+    fun replacementDuringRateLimitBlocksRetryAndQueuedMessages() {
+        val original = Any()
+        var channel = original
+        val guard = net.lumalyte.lg.di.runtime.PrivateChannelGuard(mapOf("guild" to original)) { channel }
+        val sent = LinkedBlockingQueue<String>()
+        val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
+        GuildDiscordWebhookDispatch(
+            deliver = { _, text -> sent.add(text); GuildWebhookHttpResult(429, 1) },
+            pause = { channel = Any() },
+            pool = worker,
+            verifyChannels = guard::verify,
+        ).use { dispatch ->
+            assertEquals(1, dispatch.publishPrepared(listOf(route), "first") { true })
+            assertEquals(1, dispatch.publishPrepared(listOf(route), "second") { true })
+            worker.submit {}.get(5, TimeUnit.SECONDS)
+            assertFalse(guard.active())
+            assertEquals(1, sent.size)
+            assertTrue("first" in sent.single())
+        }
+    }
+
+    @Test
     fun acceptsOnlyCanonicalDiscordAndRedactsToken() {
         assertEquals("discord.com", route.uri.host)
         assertFalse(route.toString().contains(token))

@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
 import net.badgersmc.nexus.i18n.LangService
@@ -31,13 +32,8 @@ import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.Sound
 import org.bukkit.entity.Player
-import org.bukkit.event.EventHandler
-import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.scheduler.BukkitRunnable
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import kotlin.math.max
 import kotlin.math.min
 
@@ -47,16 +43,17 @@ import kotlin.math.min
 class GuildBankMenu(
     private val menuNavigator: MenuNavigator,
     private val player: Player,
-    private var guild: Guild
-) : Menu, KoinComponent, Listener, net.lumalyte.lg.interaction.listeners.ChatInputHandler {
+    private var guild: Guild,
+    private val services: MenuServices
+) : Menu, net.lumalyte.lg.interaction.listeners.InventoryBoundInput {
+    private val chatInputListener by services.chatInputListener
 
-    private val vaultInventoryManager: net.lumalyte.lg.infrastructure.vault.VaultInventoryManager by inject()
-    private val lang: LangService by inject()
-    private val menuFactory: net.lumalyte.lg.interaction.menus.MenuFactory by inject()
-    private val guildService: net.lumalyte.lg.application.services.GuildService by inject()
-    private val bankService: BankService by inject() // Keep for transaction history only
-    private val chatInputListener: net.lumalyte.lg.interaction.listeners.ChatInputListener by inject()
-    private val memberService: net.lumalyte.lg.application.services.MemberService by inject()
+    private val vaultInventoryManager: net.lumalyte.lg.infrastructure.vault.VaultInventoryManager by services.vaultInventoryManager
+    private val lang: LangService by services.langService
+    private val menuFactory: net.lumalyte.lg.interaction.menus.MenuFactory by services.menuFactory
+    private val guildService: net.lumalyte.lg.application.services.GuildService by services.guildService
+    private val bankService: BankService by services.bankService // Keep for transaction history only
+    private val memberService: net.lumalyte.lg.application.services.MemberService by services.memberService
 
     // GUI components
     private lateinit var gui: ChestGui
@@ -83,6 +80,9 @@ class GuildBankMenu(
     private val BALANCE_UPDATE_INTERVAL = 2L
     private val LOADING_SPINNER_INTERVAL = 4L
 
+    // A close or rebind revokes next-tick work queued by this view.
+    private var viewGeneration = 0L
+
     // Custom input state
     private var customAmountType: TransactionType? = null
 
@@ -95,28 +95,20 @@ class GuildBankMenu(
         // Check Vault availability on menu open
         if (!isEconomyAvailable()) {
             // Personal transfers are unavailable; physical deposits must remain accessible.
-            player.sendMessage(lang.msg("menu.bank.unavailable.title"))
-            player.sendMessage(lang.msg("menu.bank.unavailable.economy"))
-            player.sendMessage(lang.msg("menu.bank.unavailable.install"))
-            player.sendMessage(lang.msg("menu.bank.unavailable.contact"))
-
-            // Play error sound
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 0.8f)
+            player.sendMessage(lang.msg("menu.bank.personal_unavailable"))
         }
 
         refreshBalance()
-
-        // Register event listener for custom input
-        Bukkit.getPluginManager().registerEvents(this, net.lumalyte.lg.common.PluginKeys.getPlugin())
 
         gui.show(player)
     }
 
     override fun passData(data: Any?) {
-        // Cleanup any running animations before changing data
+        val replacement = data as? Guild ?: return
+        chatInputListener.stopInputMode(player, this)
+        customAmountType = null
         cleanup()
-
-        guild = data as? Guild ?: return
+        guild = replacement
         refreshBalance()
         gui.update()
     }
@@ -127,6 +119,8 @@ class GuildBankMenu(
     private fun initializeGui() {
         gui = ChestGui(4, MenuTitleBuilder.build(guild.guiTheme, 4, getLocalizedTitle()))
         gui.setOnGlobalClick { event -> event.isCancelled = true }
+        // ChatInputListener owns disconnect cleanup, including while the menu is closed for input.
+        gui.setOnClose { cleanup() }
 
         // Create main pane for balance and quick actions
         mainPane = StaticPane(0, 0, 9, 4, Priority.NORMAL)
@@ -298,7 +292,7 @@ class GuildBankMenu(
      * Open the detailed transaction history menu
      */
     private fun openTransactionHistory() {
-        val historyMenu = GuildBankTransactionHistoryMenu(menuNavigator, player, guild)
+        val historyMenu = GuildBankTransactionHistoryMenu(menuNavigator, player, guild, services = services)
         menuNavigator.openMenu(historyMenu)
     }
 
@@ -391,7 +385,7 @@ class GuildBankMenu(
     private fun handleQuickAction(amount: Int, isDeposit: Boolean) {
         // Check if Vault economy is available
         if (!isDeposit && !isEconomyAvailable()) {
-            showErrorFeedback(lang.gui("menu.bank.feedback.vault_unavailable"))
+            showErrorFeedback(lang.gui("menu.bank.personal_unavailable"))
             return
         }
 
@@ -421,8 +415,10 @@ class GuildBankMenu(
         )
 
         // Vault providers and inventory operations must run on the server thread.
+        val submittedView = viewGeneration
         object : BukkitRunnable() {
             override fun run() {
+                if (submittedView != viewGeneration || !player.isOnline) return
                 val success = if (isDeposit) {
                     handleDeposit(actualAmount)
                 } else {
@@ -432,6 +428,7 @@ class GuildBankMenu(
                 // Schedule UI update on main thread
                 object : BukkitRunnable() {
                     override fun run() {
+                        if (submittedView != viewGeneration || !player.isOnline) return
                         hideLoadingState()
 
                         if (success) {
@@ -925,11 +922,11 @@ class GuildBankMenu(
         player.closeInventory()
         chatInputListener.startInputMode(player, this)
         if (type == TransactionType.DEPOSIT) {
-            player.sendMessage(lang.msg("menu.bank.anvil.deposit_prompt"))
+            player.sendMessage(lang.msg("menu.bank.chat_input.deposit_prompt"))
         } else {
-            player.sendMessage(lang.msg("menu.bank.anvil.withdraw_prompt"))
+            player.sendMessage(lang.msg("menu.bank.chat_input.withdraw_prompt"))
         }
-        player.sendMessage(lang.msg("menu.bank.anvil.numbers_only"))
+        player.sendMessage(lang.msg("menu.bank.chat_input.numbers_only"))
     }
 
     override fun onChatInput(player: Player, input: String) {
@@ -945,9 +942,13 @@ class GuildBankMenu(
         open()
     }
 
-    override fun onCancel(player: Player) {
+    override fun onInventoryReplaced(player: Player) {
         customAmountType = null
-        player.sendMessage(lang.msg("menu.bank.anvil.cancelled"))
+        player.sendMessage(lang.msg("menu.bank.chat_input.cancelled"))
+    }
+
+    override fun onCancel(player: Player) {
+        onInventoryReplaced(player)
         open()
     }
 
@@ -975,8 +976,7 @@ class GuildBankMenu(
                 }
             }
 
-            // Play success sound
-            player.playSound(player.location, SUCCESS_SOUND, 1.0f, 1.0f)
+            // Each transaction handler already emits its own success or failure feedback.
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             player.sendMessage(lang.msg("menu.bank.feedback.processing_error", "reason" to e.message))
@@ -984,35 +984,24 @@ class GuildBankMenu(
         }
     }
 
-    @EventHandler
-    fun onPlayerQuit(event: PlayerQuitEvent) {
-        if (event.player.uniqueId != player.uniqueId) return
-
-        // Player disconnected - cleanup
-        customAmountType = null
-        chatInputListener.stopInputMode(player, this)
-        cleanup()
-    }
-
-    /**
-     * Cleanup animation tasks when menu is closed
-     */
     private fun cleanup() {
+        viewGeneration++
         animationTasks.forEach { it.cancel() }
         animationTasks.clear()
-
-        // Unregister event listener
-        try {
-            PlayerQuitEvent.getHandlerList().unregister(this)
-        } catch (e: Exception) {
-            // Menu operation - catching all exceptions to prevent UI failure
-            // Ignore if already unregistered
+        if (isLoading) {
+            isLoading = false
+            setupQuickActions()
         }
     }
 
     companion object CustomAmount {
         /** REQ-307: "5000", "5,000" or "5_000"; anything else (or zero/negative) is rejected. */
-        internal fun parseCustomAmount(input: String): Int? =
-            input.trim().replace(",", "").replace("_", "").toIntOrNull()?.takeIf { it > 0 }
+        internal fun parseCustomAmount(input: String): Int? {
+            val value = input.trim()
+            if (!amountPattern.matches(value)) return null
+            return value.replace(",", "").replace("_", "").toIntOrNull()?.takeIf { it > 0 }
+        }
+
+        private val amountPattern = Regex("[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,3}(?:_[0-9]{3})+")
     }
 }
