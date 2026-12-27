@@ -2,6 +2,7 @@ package net.lumalyte.lg.interaction.listeners
 
 import net.lumalyte.lg.application.services.ConfigService
 import io.papermc.paper.event.player.AsyncChatEvent
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -104,17 +105,39 @@ class ChatInputListener(
 
     @EventHandler(priority = EventPriority.LOWEST)
     fun onPlayerChat(event: AsyncChatEvent) {
-        val replay = privateLegacy.get()?.get() === event.player && event.isCancelled
+        // Cancellation is mutable. A later legacy handler can restore it after we
+        // claimed the line. The next legacy LOWEST resets the marker for new chat.
+        val replay = privateLegacy.get()?.get() === event.player
         privateLegacy.remove()
         privatePaper.remove()
         val current = prompt(event.player)
         if (!replay && current == null) return
         privatePaper.set(WeakReference(event))
-        event.isCancelled = true
-        event.viewers().clear()
+        val message = event.message()
+        suppressReply(event)
         if (!replay && current != null) {
-            enqueue(current) { PlainTextComponentSerializer.plainText().serialize(event.message()) }
+            enqueue(current) { PlainTextComponentSerializer.plainText().serialize(message) }
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun onPlayerChatHighest(event: AsyncChatEvent) {
+        if (privatePaper.get()?.get() === event) suppressReply(event)
+    }
+
+    // Listeners that receive cancelled events can still read their mutable messages.
+    // Paper's immutable original and signed message remain accessible to plugins.
+    private fun suppressReply(event: AsyncChatEvent) {
+        event.isCancelled = true
+        event.message(Component.empty())
+        event.viewers().clear()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun suppressReply(event: org.bukkit.event.player.AsyncPlayerChatEvent) {
+        event.isCancelled = true
+        event.message = ""
+        event.recipients.clear()
     }
 
     @Suppress("DEPRECATION")
@@ -123,17 +146,16 @@ class ChatInputListener(
         privateLegacy.remove()
         val current = prompt(event.player) ?: return
         privateLegacy.set(WeakReference(event.player))
-        event.isCancelled = true
-        event.recipients.clear()
-        enqueue(current) { event.message }
+        val message = event.message
+        suppressReply(event)
+        enqueue(current) { message }
     }
 
     @Suppress("DEPRECATION")
     @EventHandler(priority = EventPriority.HIGHEST)
     fun onPlayerChatFallbackHighest(event: org.bukkit.event.player.AsyncPlayerChatEvent) {
         if (privateLegacy.get()?.get() === event.player) {
-            event.isCancelled = true
-            event.recipients.clear()
+            suppressReply(event)
         } else {
             onPlayerChatFallbackLowest(event)
         }

@@ -7,3 +7,11 @@ Require guild ownership to survive claims schema repair, preserve named homes ov
 The SQLite regressions reproduced on the port before repair (migration32-red.log and migration32-race-red.log). Restore the missing team_id column and index when claims are enabled. Only consult the legacy mirror if no named homes exist. Apply the access flag to the latest cached value without resurrecting removed entries.
 
 Review checked that the parent lock precedes the home read and that the legacy mirror still commits in the same transaction. Isolated checks passed 53 SQLite and 38 MariaDB tests. A synthetic e48e991e database retained all 45 rows over three cold opens with claims enabled, disabled, then enabled. All four rehearsal checks passed. See migration32-reopen.json and migration32-populated2.log. The combined gate33 build passed 212 tests and packaging checks. Local only. Real server data was not used.
+
+## Private bank replies
+
+Require mutable chat to stay empty and cancelled even when another handler changes the message and restores recipients. Capture the reply once before suppression, then reapply suppression to the same Paper event at HIGHEST. Treat a legacy replay as already consumed even if cancellation changed.
+
+Five regressions failed before the fix. The two-client Paper 26.4.1 trial on 63403965 also delivered a competing handler's replacement text to the observer. After the fix, the first trial stopped at the public chat control while Staff storage initialized. Waiting for migrations before joining resolved the fixture issue. With the gate33 JAR, all four prompts stayed blank and cancelled with zero recipients in both event phases. Public controls reached the observer before and after. Deposits of 25 and 15 and a single withdrawal of 17 moved the bank from 23 to 46. The unavailable provider caused no debit for 12. See client-wire33ready.log and paper27-wire33ready.log.
+
+This protects ordinary routing. Plugins can still inspect immutable originals or signed content. The two loopback clients were unsigned and no live Discord delivery or staff spy audience was tested.
