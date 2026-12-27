@@ -7,7 +7,13 @@ import net.lumalyte.lg.config.PrestigeConfig
 import net.lumalyte.lg.domain.entities.MembershipHistory
 import net.lumalyte.lg.domain.rewards.AppliedPrestige
 import net.lumalyte.lg.domain.rewards.DisbandedPrestigeGuild
+import net.lumalyte.lg.domain.rewards.HallArmorMaterial
+import net.lumalyte.lg.domain.rewards.HallArmorPart
+import net.lumalyte.lg.domain.rewards.HallArmorPiece
+import net.lumalyte.lg.domain.rewards.HallDisplay
+import net.lumalyte.lg.domain.rewards.HallSlot
 import net.lumalyte.lg.domain.rewards.HallStanding
+import net.lumalyte.lg.domain.rewards.HallTheme
 import net.lumalyte.lg.domain.rewards.PrestigeAdjustment
 import net.lumalyte.lg.domain.rewards.PrestigeRecord
 import net.lumalyte.lg.domain.rewards.RewardCatalog
@@ -85,13 +91,18 @@ class PrestigeHallFeedTest {
             else -> mapOf(alice to at(0))
         }
         override fun banner(guildId: UUID): BannerDto? = null
+        override fun display(guildId: UUID) = displays[guildId]
+        override fun owner(guildId: UUID): UUID? = alice
+        override fun playerName(playerId: UUID) = if (playerId == bob) "Bob" else null
     }
 
+    private val displays = mutableMapOf<UUID, HallDisplay>()
+
     private var now = at(30)
-    private fun feed(stalls: Boolean = false) = PrestigeHallFeed(
+    private fun feed(stalls: Boolean = false, statues: Boolean = false) = PrestigeHallFeed(
         history, administration,
         { id -> if (id == oldGuard) DisbandedPrestigeGuild(id, "Old Guard", 1, at(1)) else null },
-        stints, guilds, RewardCatalog.chapterTwo(), { PrestigeConfig() }, { stalls }, { now },
+        stints, guilds, RewardCatalog.chapterTwo(), { PrestigeConfig() }, { stalls }, { now }, { statues },
     )
 
     @Test fun `guilds follow the Hall order and keep their own story`() {
@@ -150,12 +161,58 @@ class PrestigeHallFeedTest {
     }
 
     @Test fun `null fields are written out, as the contract requires`() {
-        val json = PrestigeHallFeed.GSON.toJson(feed().build())
+        val json = PrestigeHallFeed.json(feed().build())
         assertTrue("\"tag\":null" in json)
         assertTrue("\"banner\":null" in json)
         assertTrue("\"first\":null" in json)
         assertTrue("\"keptReward\":null" in json)
         // Kept for the schema check run against the website contract.
         File("build/prestige-feed-sample.json").apply { parentFile.mkdirs() }.writeText(json)
+    }
+
+    private val dressed = HallDisplay(
+        owned = listOf(HallTheme.EMBER, HallTheme.CROWNED), picksLeft = 1,
+        choices = mapOf(HallSlot.PLINTH to HallTheme.CROWNED), skin = bob,
+        armor = mapOf(
+            HallArmorPart.HEAD to HallArmorPiece(HallArmorMaterial.GOLDEN, asset = "enthusia:crown_of_sorrow", model = "enthusia:crown"),
+            HallArmorPart.CHEST to HallArmorPiece(HallArmorMaterial.NETHERITE, "wayfinder", "gold"),
+            HallArmorPart.LEGS to HallArmorPiece(HallArmorMaterial.LEATHER, dye = 0x0A141E),
+        ),
+    )
+
+    @Test fun `REQ-309 a statue wears the guild's choices and the tier default elsewhere`() {
+        displays[wardens] = dressed
+        val statue = feed(statues = true).build().guilds.first().statue!!
+        assertEquals(bob.toString() to "Bob", statue.skinId to statue.skin)
+        assertEquals(listOf("ember", "ember", "crowned"), listOf(statue.title, statue.color, statue.plinth))
+        assertEquals("golden" to "crown_of_sorrow", statue.armor.head.m to statue.armor.head.asset)
+        assertEquals(listOf("netherite", "wayfinder", "gold"), statue.armor.chest.let { listOf(it.m, it.t, it.c) })
+        assertEquals("leather" to 0x0A141E, statue.armor.legs.m to statue.armor.legs.dye)
+        // Tier III default.
+        assertEquals("diamond", statue.armor.feet.m)
+    }
+
+    @Test fun `REQ-309 a guild that picked nothing shows its owner in plain tier armor`() {
+        displays[tide] = HallDisplay(emptyList(), 1, emptyMap(), skin = null)
+        val statue = feed(statues = true).build().guilds.single { it.name == "Tidecallers" }.statue!!
+        assertEquals(alice.toString(), statue.skinId)
+        assertNull(statue.skin)
+        assertNull(statue.plinth)
+        assertEquals("iron", statue.armor.head.m)
+    }
+
+    @Test fun `REQ-309 statue is absent, never null, while switched off or unreadable`() {
+        displays[wardens] = dressed
+        assertFalse("statue" in PrestigeHallFeed.json(feed().build()))
+        val json = PrestigeHallFeed.json(feed(statues = true).build())
+        assertFalse("\"statue\":null" in json)
+        assertEquals(1, Regex("\"statue\":").findAll(json).count())
+    }
+
+    @Test fun `REQ-309 changing an outfit changes the revision`() {
+        displays[wardens] = dressed
+        val before = feed(statues = true).build().revision
+        displays[wardens] = dressed.copy(armor = emptyMap())
+        assertFalse(before == feed(statues = true).build().revision)
     }
 }

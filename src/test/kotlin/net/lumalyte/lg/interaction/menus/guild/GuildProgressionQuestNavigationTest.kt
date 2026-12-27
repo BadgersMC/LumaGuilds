@@ -29,6 +29,42 @@ class GuildProgressionQuestNavigationTest {
     @Test fun `stale membership prevents progression quest navigation`() = verifyClick(false, true)
     @Test fun `explicit quest permission denial prevents navigation`() = verifyClick(true, false)
 
+    @Suppress("SpreadOperator")
+    @Test
+    fun directSourcesRequireMembershipEvenWithScopedInspection() {
+        val server = MockBukkit.mock()
+        val plugin = MockBukkit.createMockPlugin()
+        val player = server.addPlayer()
+        val guild = Guild(UUID.randomUUID(), "Guild", createdAt = Instant.EPOCH)
+        val members = mockk<MemberService>()
+        val admin = mockk<AdminOverrideService>()
+        val progression = mockk<net.lumalyte.lg.application.services.ProgressionService>()
+        val lang = mockk<LangService>()
+        every { lang.raw(any()) } answers { firstArg<String>() }
+        every { lang.msg(any(), *anyVararg()) } answers { Component.text(firstArg<String>()) }
+        every { admin.getViewedGuild(player.uniqueId) } returns guild.id
+        every { members.getMember(player.uniqueId, guild.id) } returns null
+        every { progression.getSourceUsage(guild.id, any()) } returns emptyList()
+        stopKoin()
+        startKoin { modules(module { single { members }; single { lang }; single { progression } }) }
+        val javaMenu = GuildProgressionMenu(mockk(), player, guild, mockk(), members, progression,
+            mockk(), mockk(), mockk(), javaALegacyMenuServices(), admin, sourceDetails = true)
+        val inspect = javaMenu.javaClass.getDeclaredMethod("canInspectGuild").apply { isAccessible = true }
+        val bedrock = net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildProgressionInfoMenu(
+            mockk(relaxed = true), player, guild, plugin.logger, admin,
+            net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies(), sourceDetails = true,
+        )
+        Assertions.assertEquals(false, inspect.invoke(javaMenu))
+        Assertions.assertNotNull(bedrock.getForm())
+        verify(exactly = 0) { progression.getSourceUsage(any(), any()) }
+        verify { lang.msg("menu.guild_progression.feedback.no_access", *anyVararg()) }
+        every { members.getMember(player.uniqueId, guild.id) } returns mockk()
+        Assertions.assertEquals(true, inspect.invoke(javaMenu))
+        Assertions.assertNotNull(bedrock.getForm())
+        verify(exactly = 1) { progression.getSourceUsage(guild.id, any()) }
+        verify(exactly = 0) { progression.getRewardState(any()) }
+    }
+
     /** Revoking a scoped view immediately denies quest authorization. */
     @Test fun scopedInspectorRevoked() {
         val playerId = UUID.randomUUID()

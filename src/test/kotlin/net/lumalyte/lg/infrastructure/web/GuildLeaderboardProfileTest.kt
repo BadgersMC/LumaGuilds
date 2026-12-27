@@ -10,13 +10,16 @@ import net.lumalyte.lg.application.services.GuildBannerService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.LeaderboardService
 import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.RankService
 import net.lumalyte.lg.config.WebApiConfig
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.GuildMode
 import net.lumalyte.lg.domain.entities.Member
+import net.lumalyte.lg.domain.entities.Rank
 import net.lumalyte.lg.domain.rewards.RewardOwnership
 import net.lumalyte.lg.domain.rewards.RewardOwnershipRead
 import net.lumalyte.lg.domain.rewards.RewardOwnershipSnapshot
+import net.lumalyte.lg.infrastructure.web.dto.GuildRankMembersDto
 import net.lumalyte.lg.infrastructure.web.handlers.GuildLeaderboardHandler
 import net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator
 import org.junit.jupiter.api.Test
@@ -31,6 +34,7 @@ class GuildLeaderboardProfileTest {
     private val guild = Guild(id = id, name = "Example", mode = GuildMode.PEACEFUL, createdAt = Instant.EPOCH)
     private val guilds = mockk<GuildService>()
     private val members = mockk<MemberService>()
+    private val ranks = mockk<RankService>()
     private val progression = mockk<ProgressionRepository>()
     private val owners = mockk<RewardOwnershipRepository>()
     private val banner = mockk<GuildBannerService>()
@@ -42,6 +46,7 @@ class GuildLeaderboardProfileTest {
         leaderboardService = leaderboard,
         guildService = guilds,
         memberService = members,
+        rankService = ranks,
         bannerService = banner,
         progressionRepository = progression,
         leaderboardRepository = mockk<LeaderboardRepository>(),
@@ -58,6 +63,7 @@ class GuildLeaderboardProfileTest {
         every { guilds.getGuild(id) } returns guild
         every { progression.getGuildProgression(id) } returns null
         every { members.getGuildMembers(id) } returns emptySet()
+        every { ranks.listRanks(any()) } returns emptySet()
         every { banner.getGuildBanner(id) } returns null
         every { leaderboard.getWeeklyActivity(id, any()) } returns null
         every { elo.recordedCurrentRating(id) } returns null
@@ -150,5 +156,44 @@ class GuildLeaderboardProfileTest {
         val row = handler().buildDirectoryPage(0, 50).entries.single()
         assertEquals(201, row.memberCount)
         assertNull(row.memberUuids)
+        assertNull(row.memberRanks)
+    }
+
+    @Test
+    fun `directory lists ranks in order with plain names and only their current holders`() {
+        setUp()
+        every { owners.read(id) } returns RewardOwnershipRead.Missing
+        val owner = Rank(UUID.randomUUID(), id, "&6&lOwner", 0)
+        val elder = Rank(UUID.randomUUID(), id, "Elder", 1)
+        val member = Rank(UUID.randomUUID(), id, "#55ff55Member", 2)
+        every { ranks.listRanks(id) } returns linkedSetOf(member, elder, owner)
+        val (boss, first, second, orphan) = (1..4).map { UUID.fromString("00000000-0000-0000-0000-00000000000$it") }
+        every { members.getGuildMembers(id) } returns setOf(
+            Member(second, id, member.id, Instant.EPOCH),
+            Member(first, id, member.id, Instant.EPOCH),
+            Member(boss, id, owner.id, Instant.EPOCH),
+            Member(orphan, id, UUID.randomUUID(), Instant.EPOCH),
+        )
+        val row = handler().buildDirectoryPage(0, 50).entries.single()
+        assertEquals(
+            listOf(
+                GuildRankMembersDto("Owner", 0, listOf(boss.toString())),
+                GuildRankMembersDto("Elder", 1, emptyList()),
+                GuildRankMembersDto("Member", 2, listOf(first.toString(), second.toString())),
+            ),
+            row.memberRanks,
+        )
+        assertEquals(4, row.memberUuids?.size)
+        assertNull(entry().memberRanks)
+    }
+
+    @Test
+    fun `failed rank reads leave the rest of the directory available`() {
+        setUp()
+        every { owners.read(id) } returns RewardOwnershipRead.Missing
+        every { ranks.listRanks(id) } throws ConcurrentModificationException()
+        val row = handler().buildDirectoryPage(0, 50).entries.single()
+        assertNull(row.memberRanks)
+        assertEquals(emptyList(), row.memberUuids)
     }
 }

@@ -29,6 +29,7 @@ import net.lumalyte.lg.application.persistence.SpawnBannerRepository
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildBannerService
+import net.lumalyte.lg.application.services.HallThemeService
 import net.lumalyte.lg.application.services.GuildDiscordProfileService
 import net.lumalyte.lg.application.services.GuildListService
 import net.lumalyte.lg.application.services.GuildPrestigeService
@@ -171,6 +172,7 @@ class NexusWebBindingsTest : RewardSqlTestFixture() {
         context.registerBean("rankService", RankService::class, mockk<RankService>())
         context.registerBean("relationService", RelationService::class, mockk<RelationService>())
         context.registerBean("guildPrestigeService", GuildPrestigeService::class, mockk<GuildPrestigeService>())
+        context.registerBean("hallThemeService", HallThemeService::class, mockk<HallThemeService>())
         context.registerBean("guildBannerService", GuildBannerService::class, mockk<GuildBannerService>())
         context.registerBean("bankService", BankService::class, mockk<BankService>())
         context.registerBean("leaderboardService", LeaderboardService::class, mockk<LeaderboardService>())

@@ -777,6 +777,7 @@ fun progressionModule() = module {
         guildXp = { guild, amount, payout -> get<net.lumalyte.lg.application.services.ProgressionService>()
             .awardSystemExperienceOnce(guild, amount, net.lumalyte.lg.domain.values.ExperienceSource.GUILD_ADVANCEMENT, payout) },
         playtimeStore = net.lumalyte.lg.infrastructure.persistence.guilds.MemberPlaytimeStoreSQL(get()),
+        outbox = net.lumalyte.lg.infrastructure.persistence.guilds.GuildXpOutboxSQL(get()),
         xpEligibility = net.lumalyte.lg.infrastructure.services.AdvancementXpConnections.check(
             { get<ConfigService>().loadConfig().advancementXp }, get())) }
     single { net.lumalyte.lg.application.services.GuildActionCoordinator() }
@@ -1116,6 +1117,7 @@ fun progressionModule() = module {
             leaderboardService = get(),
             guildService = get(),
             memberService = get(),
+            rankService = get(),
             bannerService = get(),
             progressionRepository = get(),
             leaderboardRepository = get(),
@@ -1135,9 +1137,10 @@ fun progressionModule() = module {
                 adjustments = getOrNull(),
                 disbanded = get(),
                 stints = get(),
-                guilds = net.lumalyte.lg.infrastructure.web.handlers.PrestigeHallGuildsBukkit(get(), get(), get(), get()),
+                guilds = net.lumalyte.lg.infrastructure.web.handlers.PrestigeHallGuildsBukkit(get(), get(), get(), get(), get(), get()),
                 catalog = get(),
                 config = { get<ConfigService>().loadConfig().progression.prestige },
+                statues = { get<ConfigService>().loadConfig().webApi.prestigeStatues },
                 stallsLive = { org.bukkit.Bukkit.getPluginManager().isPluginEnabled("EnthusiaMarket") },
             ),
             playerGuildSnapshot = { players ->
@@ -1248,6 +1251,8 @@ fun economyModule() = module {
                 }
                 override fun canDeposit(playerId: java.util.UUID, guildId: java.util.UUID) =
                     allowed(playerId, guildId, net.lumalyte.lg.domain.entities.RankPermission.DEPOSIT_TO_BANK)
+                override fun canDepositToVault(playerId: java.util.UUID, guildId: java.util.UUID) =
+                    allowed(playerId, guildId, net.lumalyte.lg.domain.entities.RankPermission.DEPOSIT_TO_VAULT)
                 override fun canDepositPhysical(playerId: java.util.UUID, guildId: java.util.UUID) =
                     members.getByPlayerAndGuild(playerId, guildId) != null
                 override fun canWithdraw(playerId: java.util.UUID, guildId: java.util.UUID) =

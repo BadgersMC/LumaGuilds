@@ -36,6 +36,7 @@ class BedrockGuildProgressionInfoMenu(
     logger: Logger,
     private val adminOverrideService: AdminOverrideService? = null,
     dependencies: BedrockMenuDependencies,
+    private val sourceDetails: Boolean = false,
 ) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
 
     private val progressionService: ProgressionService by services.progressionService
@@ -62,6 +63,24 @@ class BedrockGuildProgressionInfoMenu(
     }
 
     override fun getForm(): Form {
+        if (sourceDetails) {
+            // The shortcut owns a standalone form. A late response must not close a newer menu.
+            val token = menuNavigator.currentNavigationToken()
+            val respond = responseForCurrentOpening()
+            fun finish() {
+                Bukkit.getScheduler().runTask(serverPlugin, Runnable {
+                    if (menuNavigator.isNavigationCurrent(token)) respond()
+                })
+            }
+            val content = if (members.getMember(player.uniqueId, guild.id) != null) createSourceUsageSection()
+                else lang.bedrock("menu.guild_progression.feedback.no_access")
+            return CustomForm.builder()
+                .title(lang.bedrock("guild_dialogs.progression.sources"))
+                .label(content)
+                .validResultHandler { finish() }
+                .closedOrInvalidResultHandler { _, _ -> finish() }
+                .build()
+        }
         if (isScopedInspector()) return readOnlyProgression()
         when (val rewards = progressionService.getRewardState(guild.id)) {
             GuildRewardRead.Unavailable -> return CustomForm.builder()

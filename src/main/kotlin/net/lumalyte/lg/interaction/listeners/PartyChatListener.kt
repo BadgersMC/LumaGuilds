@@ -74,7 +74,7 @@ class PartyChatListener(
     @Suppress("DEPRECATION")
     fun onLegacyChat(event: org.bukkit.event.player.AsyncPlayerChatEvent) {
         val player = event.player
-        if (chatInputListener.isInInputMode(player)) return
+        if (chatInputListener.ownsLegacyLine(player)) return
         if (!configService.loadConfig().partiesEnabled) return
         if (preferenceRepository.getByPlayerId(player.uniqueId) == null) return
         event.isCancelled = true
@@ -86,7 +86,7 @@ class PartyChatListener(
         val player = event.player
 
         // Skip if player is in GUI input mode (ChatInputListener)
-        if (chatInputListener.isInInputMode(player)) {
+        if (chatInputListener.ownsPaperLine(event)) {
             return
         }
 

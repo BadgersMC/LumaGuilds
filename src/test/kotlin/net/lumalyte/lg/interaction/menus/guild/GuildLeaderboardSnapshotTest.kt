@@ -24,6 +24,47 @@ internal class GuildLeaderboardSnapshotTest {
     private fun guild(name: String, level: Int = 1) = Guild(UUID.randomUUID(), name, createdAt = Instant.EPOCH).copy(level = level)
     @AfterEach fun cleanup() = unmockkAll()
 
+    @Test fun legacyOverflowCannotCrossAPrestigeBoundary() {
+        val stale = guild("Alpha", 301)
+        val next = guild("Zulu", 1)
+        every { guilds.getAllGuilds() } returns setOf(stale, next)
+        every { members.getMemberCount(any()) } returns 1
+        every { quests.recordedWins() } returns mapOf(stale.id to 450)
+        for (tier in 0..5) {
+            val source = GuildLeaderboardSource(guilds, members, quests) {
+                mapOf(stale.id to tier, next.id to tier + 1)
+            }
+            val rows = source.snapshot(viewer, 0, 0).rows
+            assertEquals(listOf(next, stale), rows.map { it.guild })
+            assertEquals(listOf(tier * 100 + 101, tier * 100 + 100), rows.map { it.score })
+            if (tier > 0) assertTrue(rows.last().prestigeDetail(0, "Level").endsWith("Level 100"))
+            assertEquals(2 to 2, source.levelStanding(stale.id))
+            assertEquals(450, source.snapshot(viewer, 1, 0).rows.first().score)
+        }
+    }
+
+    @Test fun prestigeAddsCompletedCyclesBeforePagingAndMatchesProgressionRank() {
+        val capped = guild("Alpha", 100)
+        val fresh = guild("Zulu", 1)
+        val maxed = guild("Bravo", 100)
+        val twice = guild("Charlie", 1)
+        val other = guild("Delta", 99)
+        every { guilds.getAllGuilds() } returns setOf(capped, fresh, maxed, twice, other)
+        every { members.getMemberCount(any()) } returns 3
+        val source = GuildLeaderboardSource(guilds, members, quests) {
+            mapOf(fresh.id to 1, maxed.id to 1, twice.id to 2)
+        }
+        val rows = source.snapshot(viewer, 0, 0).rows
+        assertEquals(listOf(twice, maxed, fresh, capped), rows.map { it.guild })
+        assertEquals(listOf(201, 200, 101, 100), rows.map { it.score })
+        assertEquals("I · Level 1", rows[2].prestigeDetail(0, "Level"))
+        assertEquals("I", rows[2].prestigeDetail(1, "Level"))
+        assertEquals(1, rows[2].prestige)
+        assertEquals(1, rows[2].guild.level)
+        assertEquals(3 to 5, source.levelStanding(fresh.id))
+        assertEquals(other, source.snapshot(viewer, 0, 1).rows.single().guild)
+    }
+
     @Test fun scoresUseDescendingOrderNameTiesAndClampedPages() {
         val all = (1..6).map { guild("Guild $it", if (it <= 2) 50 else 10 - it) }
         every { guilds.getAllGuilds() } returns all.reversed().toSet()
@@ -68,6 +109,6 @@ internal class GuildLeaderboardSnapshotTest {
             every { player.getMetadata("enthusiastaff:hidden_presence") } returns listOf(staffMetadata)
             every { staffMetadata.asBoolean() } returns (index == 3)
         }
-        assertEquals(1, GuildLeaderboardSource(guilds, members, quests).snapshot(viewer, 2, 0).rows.single().score)
+        assertEquals(1, GuildLeaderboardSource(guilds, members, quests) { mapOf(guild.id to 2) }.snapshot(viewer, 2, 0).rows.single().score)
     }
 }

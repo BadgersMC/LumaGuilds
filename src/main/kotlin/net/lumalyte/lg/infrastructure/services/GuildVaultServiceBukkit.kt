@@ -134,9 +134,7 @@ class GuildVaultServiceBukkit(
         return {
             vaultInventoryManager.markVaultAsBeingRemoved(guild.id)
             try {
-                vaultInventoryManager.getViewersForVault(guild.id).forEach { session ->
-                    Bukkit.getPlayer(session.playerId)?.takeIf { it.isOnline }?.closeInventory()
-                }
+                closeOpenVaultViews(guild.id)
                 vaultInventoryManager.clearCache(guild.id)
                 // Buffers are gone, so eviction cannot flush rows for the deleted guild.
                 vaultInventoryManager.evictSharedInventory(guild.id)
@@ -153,6 +151,18 @@ class GuildVaultServiceBukkit(
         }
     }
 
+    /**
+     * Closes the vault for everyone who has it open, including players whose viewer session was
+     * already dropped as idle. The vault must be marked as being removed first, so the close
+     * listener skips syncing.
+     */
+    private fun closeOpenVaultViews(guildId: UUID) {
+        vaultInventoryManager.getViewersForVault(guildId).forEach { session ->
+            Bukkit.getPlayer(session.playerId)?.takeIf { it.isOnline }?.closeInventory()
+        }
+        vaultInventoryManager.getOpenViewers(guildId).forEach { it.closeInventory() }
+    }
+
     override fun removeVaultChest(guild: Guild, dropItems: Boolean): VaultResult<Guild> {
         if (guild.vaultChestLocation == null) {
             return VaultResult.Failure("Guild does not have a vault placed")
@@ -166,16 +176,7 @@ class GuildVaultServiceBukkit(
         // Force-close all open vault inventories
         // This must happen AFTER marking the vault as being removed
         // The close event listener will see the flag and skip syncing
-        val viewers = vaultInventoryManager.getViewersForVault(guild.id)
-        for (viewerSession in viewers) {
-            val player = Bukkit.getPlayer(viewerSession.playerId)
-            if (player != null && player.isOnline) {
-                // Force-close the player's inventory (this will trigger InventoryCloseEvent)
-                // The close listener will check isVaultBeingRemoved() and skip syncing
-                player.closeInventory()
-                logger.debug("Force-closed vault inventory for ${player.name} due to vault break")
-            }
-        }
+        closeOpenVaultViews(guild.id)
 
         // Immediately evict the shared inventory to prevent any further access
         vaultInventoryManager.evictSharedInventory(guild.id)

@@ -140,10 +140,14 @@ class SecondVaultListener(
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    fun onEntityExplode(event: EntityExplodeEvent) = protect(event.blockList())
+    fun onEntityExplode(event: EntityExplodeEvent) {
+        if (destroysVault(event.explosionResult)) protect(event.blockList())
+    }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    fun onBlockExplode(event: BlockExplodeEvent) = protect(event.blockList())
+    fun onBlockExplode(event: BlockExplodeEvent) {
+        if (destroysVault(event.explosionResult)) protect(event.blockList())
+    }
 
     /** Explosions follow the main vault's drop_items_on_explosion rule. */
     private fun protect(blocks: MutableList<org.bukkit.block.Block>) {

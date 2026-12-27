@@ -13,6 +13,21 @@ private const val CARD_TEST_CHARACTER = "\uE500"
 internal class GuildDialogCardsTest {
     private val resolver = NexoGlyphResolver { id -> ResolvedNexoGlyph(CARD_TEST_CHARACTER, CARD_TEST_FONT, false, id) }
 
+    @Test fun prestigeBoardRetainsTwoMeasuredLines() {
+        val cards = assertNotNull(GuildDialogCards.resolve(resolver, "enthusia"))
+        for (tier in 1..6) {
+            val icon = Component.text((0xB024 + tier).toChar()).font(net.kyori.adventure.key.Key.key("nexo:default"))
+            val name = if (tier == 1) "#1 Everlights " else "#2 WeOnTop "
+            val card = assertNotNull(cards.renderColumns(
+                listOf(Component.text(name).append(icon), Component.text("23 members · Prestige VI · Level 100")),
+                listOf(Component.text("160"), Component.text("LEVEL"))))
+            val text = PlainTextComponentSerializer.plainText().serialize(card)
+            assertTrue(text.lines().size == 4 && text.count { it == '\uE500' } == 4)
+            assertTrue(assertNotNull(GuildDialogText.rows(icon, 18)).single().second == 18)
+        }
+        assertNull(GuildDialogText.rows(Component.text("\uB025").font(net.kyori.adventure.key.Key.key("other:default")), 18))
+    }
+
     @Test
     fun panelRetainsEverySummaryLine() {
         val cards = assertNotNull(GuildDialogCards.resolve(resolver, "enthusia"))

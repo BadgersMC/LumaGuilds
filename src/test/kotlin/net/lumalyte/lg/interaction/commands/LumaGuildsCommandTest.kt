@@ -52,10 +52,64 @@ class LumaGuildsCommandTest {
     @Suppress("LateinitUsage")
     private lateinit var memberService: MemberService
 
+    private val bank = mockk<net.lumalyte.lg.application.services.BankService>(relaxed = true)
+    private val gold = mockk<net.lumalyte.lg.application.services.GuildGoldService>(relaxed = true)
+
+    @Test
+    fun consoleBankPreviewIsPrivateAndCannotMutate() {
+        val args = arrayOf("bank", "preview", "Example", "Guild", "50", "pr264-test")
+        val impostor = mockk<org.bukkit.command.ConsoleCommandSender>(relaxed = true)
+        player.isOp = true
+        command.onCommand(player, mockCommand, COMMAND_NAME, args)
+        command.onCommand(impostor, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 0) { guildService.getGuildByName(any()) }
+        every { guildService.getGuildByName("Example Guild") } returns null
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 1) { guildService.getGuildByName("Example Guild") }
+        verify(exactly = 0) { bank.creditToGuildBank(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun consoleTransferRequiresRealServerConsole() {
+        val args = arrayOf("owner", "transfer", "Example", "Guild", "OldOwner", "NewOwner")
+        val impostor = mockk<org.bukkit.command.ConsoleCommandSender>(relaxed = true)
+        player.isOp = true
+        command.onCommand(player, mockCommand, COMMAND_NAME, args)
+        command.onCommand(impostor, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 0) { guildService.getGuildByName(any()) }
+        every { guildService.getGuildByName("Example Guild") } returns null
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 1) { guildService.getGuildByName("Example Guild") }
+        verify(exactly = 0) { memberService.transferOwnership(any(), any(), any()) }
+    }
+
     private val xpTasks = java.util.ArrayDeque<Runnable>()
     private val xpReplies = java.util.ArrayDeque<Runnable>()
     private lateinit var mockCommand: Command
     private lateinit var mockPlugin: org.bukkit.plugin.Plugin
+
+    @Test
+    fun `WinterFell remains private even for operators and console-like senders`() {
+        val settle = arrayOf("winterfellxp", "settle", UUID.randomUUID().toString(), UUID.randomUUID().toString(), "50000")
+        for (op in listOf(false, true)) {
+            player.isOp = op
+            command.onCommand(player, mockCommand, COMMAND_NAME, arrayOf("winterfellxp", "preview"))
+            command.onCommand(player, mockCommand, COMMAND_NAME, settle)
+            assertFalse(command.onTabComplete(player, mockCommand, COMMAND_NAME, arrayOf("")).contains("winterfellxp"))
+        }
+        val notTheServer = mockk<org.bukkit.command.ConsoleCommandSender>(relaxed = true)
+        command.onCommand(notTheServer, mockCommand, COMMAND_NAME, settle)
+        verify(exactly = 0) { notTheServer.sendMessage(any<String>()) }
+        // A genuine server console still cannot settle without the exact KOTH provider running.
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, arrayOf("winterfellxp", "preview"))
+        assertTrue(server.consoleSender.nextMessage()?.contains("WinterFell XP held") == true)
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, settle)
+        assertTrue(server.consoleSender.nextMessage()?.contains("WinterFell XP held") == true)
+        assertTrue(xpTasks.isEmpty())
+        assertTrue(xpReplies.isEmpty())
+        verify(exactly = 0) { progressionService.awardSystemExperienceOnce(any(), any(), any(), any()) }
+        verify(exactly = 0) { progressionService.awardUncappedSystemExperienceOnce(any(), any(), any(), any()) }
+    }
 
     @BeforeEach
     fun setUp() {
@@ -93,6 +147,8 @@ class LumaGuildsCommandTest {
                 single { guildService }
                 single { progressionService }
                 single { memberService }
+                single { bank }
+                single { gold }
                 single { menuFactory }
             })
         }

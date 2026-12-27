@@ -10,6 +10,9 @@ import java.util.UUID
  * a failing server-first lookup only drops the mark.
  */
 sealed interface GuildInfoPrestige {
+    fun displayedLevel(level: Int): Int =
+        net.lumalyte.lg.domain.values.GuildLevelBoard.score(level, (this as? Prestiged)?.current ?: 0)
+
     data object None : GuildInfoPrestige
     data object Unavailable : GuildInfoPrestige
 

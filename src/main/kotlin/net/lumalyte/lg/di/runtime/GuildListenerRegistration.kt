@@ -21,6 +21,7 @@ internal class GuildListenerRegistration(
     private val plugin: LumaGuilds,
     private val graph: GuildRuntimeGraph,
     private val shutdown: RuntimeShutdown,
+    private val webhookSlot: net.lumalyte.lg.infrastructure.services.GuildWebhookRuntimeSlot,
 ) {
     private val server get() = plugin.server
     private var liteBansStrikeHookRegistered = false
@@ -90,6 +91,7 @@ internal class GuildListenerRegistration(
         listen(graph.spawnBannerListener)
         listen(net.lumalyte.lg.interaction.listeners.GuildVaultCraftingPreventionListener())
         listen(GuildVaultFuelPreventionListener())
+        listen(net.lumalyte.lg.interaction.listeners.MenuDragProtectionListener())
 
         val progressionEventListener = graph.progressionEventListener
         // Cancels/joins only its child flush job, then drains pending XP before the context closes.
@@ -185,7 +187,7 @@ internal class GuildListenerRegistration(
     private fun registerRoseChatChannels() {
         try {
             val channelManager = dev.rosewood.rosechat.api.RoseChatAPI.getInstance().channelManager
-            val provider = LumaGuildsChannelProvider(graph.channelDependencies())
+            val provider = LumaGuildsChannelProvider(graph.channelDependencies()).also { it.webhookSlot = webhookSlot }
             shutdown.register(ShutdownStage.INTEGRATIONS, "RoseChat channel provider") { provider.unregisterFrom(channelManager) }
             channelManager.register(provider)
             Bukkit.getScheduler().runTaskLater(plugin, Runnable {

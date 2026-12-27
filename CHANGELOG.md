@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Menus no longer swallow items
+
+- Dragging a stack across empty slots in a menu, which lost the items when the menu closed, is now blocked. The same
+  applies to the gold withdraw window, which also lost shift-clicked items.
+
+### Hall statues on the website
+
+- The Hall of Prestige feed can include what each guild's Hall statue wears (REQ-309): skin, title, nameplate, plinth
+  and armor with trims, leather dyes and custom textures. Off by default: set `web_api.prestige_statues: true` once the
+  website accepts it, as a website that does not know the field rejects the whole feed.
+
+### Live guild ranks on the website
+
+- The guild directory feed lists each guild's ranks and who holds them (REQ-310), so the website can show promotions
+  without the separate roster sync. Nothing to turn on, and older website versions ignore it.
+
 ### Personal invite blocks
 
 - `/guild block <player>`, `/guild unblock <player>` and `/guild blocked` (`lumaguilds.guild.block`, default true).

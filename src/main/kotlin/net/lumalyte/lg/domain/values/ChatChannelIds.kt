@@ -13,4 +13,7 @@ object ChatChannelIds {
 
     /** RoseChat channel for moderator-only messages. */
     const val MODCHAT = "guild-modchat"
+
+    /** Explicit private guild-admin channel, never RoseChat staff chat. */
+    const val ADMINCHAT = "guild-adminchat"
 }

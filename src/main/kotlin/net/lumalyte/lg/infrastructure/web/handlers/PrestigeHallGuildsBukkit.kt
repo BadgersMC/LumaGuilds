@@ -5,9 +5,13 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.lumalyte.lg.application.persistence.ProgressionRepository
 import net.lumalyte.lg.application.services.GuildBannerService
 import net.lumalyte.lg.application.services.GuildService
+import net.lumalyte.lg.application.services.HallThemeService
 import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.RankService
+import net.lumalyte.lg.domain.rewards.HallDisplay
 import net.lumalyte.lg.infrastructure.web.dto.BannerDto
 import net.lumalyte.lg.infrastructure.web.dto.BannerPatternDto
+import org.bukkit.Bukkit
 import java.time.Instant
 import java.util.UUID
 
@@ -17,6 +21,8 @@ class PrestigeHallGuildsBukkit(
     private val memberService: MemberService,
     private val progression: ProgressionRepository,
     private val banners: GuildBannerService,
+    private val themes: HallThemeService,
+    private val ranks: RankService,
 ) : PrestigeHallFeed.Guilds {
     private val miniMessage = MiniMessage.miniMessage()
     private val plain = PlainTextComponentSerializer.plainText()
@@ -39,4 +45,13 @@ class PrestigeHallGuildsBukkit(
             patterns = design.patterns.map { BannerPatternDto(it.type, it.color.name, it.color.hexCode) },
         )
     }
+
+    override fun display(guildId: UUID): HallDisplay? = themes.display(guildId)
+
+    /** The member the in-game statue falls back to: the first one holding the guild's highest rank. */
+    override fun owner(guildId: UUID): UUID? = ranks.getHighestRank(guildId)?.let { top ->
+        memberService.getGuildMembers(guildId).firstOrNull { it.rankId == top.id }?.playerId
+    }
+
+    override fun playerName(playerId: UUID): String? = Bukkit.getOfflinePlayer(playerId).name
 }

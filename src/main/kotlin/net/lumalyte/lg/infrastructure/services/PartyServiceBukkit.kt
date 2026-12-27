@@ -157,7 +157,6 @@ class PartyServiceBukkit(
             return if (partyRequestRepository.add(request)) {
                 logger.info("Party request sent from guild $fromGuildId to guild $toGuildId by player $requesterId")
 
-                // Send invitation message to all online players
                 val fromGuild = guildService.getGuild(fromGuildId)
                 val toGuild = guildService.getGuild(toGuildId)
                 if (fromGuild != null && toGuild != null) {
@@ -167,8 +166,10 @@ class PartyServiceBukkit(
                         "to_guild" to toGuild.name,
                     )
 
-                    // Send to all online players using ChatUtils for emoji sanitization
-                    net.lumalyte.lg.utils.ChatUtils.broadcastMessage(inviteMessage)
+                    // Notify only the two guild rosters, once per online player.
+                    val recipients = (memberService.getGuildMembers(fromGuildId) + memberService.getGuildMembers(toGuildId))
+                        .mapTo(mutableSetOf()) { it.playerId }
+                    recipients.forEach { playerId -> Bukkit.getPlayer(playerId)?.sendMessage(inviteMessage) }
                 }
 
                 request

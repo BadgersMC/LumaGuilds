@@ -10,5 +10,7 @@ package net.lumalyte.lg.infrastructure.services
 enum class LumaGuildsChannelType {
     GUILD,
     ALLY,
-    MODCHAT
+    MODCHAT,
+    ADMINCHAT,
+    DENIED
 }

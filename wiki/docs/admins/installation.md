@@ -194,6 +194,9 @@ web_api:
   # How many member UUIDs to include per guild (for player-head rotation
   # on the site if it doesn't render the banner).
   top_members_per_guild: 5
+  # Add each guild's Hall statue outfit to /api/community/prestige.
+  # Turn this on only once the website accepts it.
+  prestige_statues: false
 ```
 
 **What it does:** Exposes guild leaderboards as JSON. Only enable if you have a website backend that fetches it; always bind to `127.0.0.1` and proxy through a reverse proxy or firewall for security. Leave `bearer_token` empty if it's behind a firewall only.

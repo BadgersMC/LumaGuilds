@@ -55,12 +55,13 @@ class BedrockGuildInfoMenu(
             guildService::getGuild,
         )
 
+        val prestige = GuildInfoPrestige.of(prestigeHistory, guild.id)
         val content = listOf(
             lang.bedrock("bedrock.info.description"),
             createSectionHeader(lang.bedrock("bedrock.info.header.overview")),
-            createOverviewSection(),
+            createOverviewSection(prestige),
             createSectionHeader(lang.bedrock("bedrock.info.header.prestige")),
-            createPrestigeSection(),
+            createPrestigeSection(prestige),
             createSectionHeader(lang.bedrock("bedrock.info.header.members")),
             createMembersSection(),
             createSectionHeader(lang.bedrock("bedrock.info.header.relations")),
@@ -122,7 +123,7 @@ class BedrockGuildInfoMenu(
         return lang.bedrock("bedrock.info.header.format", "title" to title)
     }
 
-    private fun createPrestigeSection(): String = when (val prestige = GuildInfoPrestige.of(prestigeHistory, guild.id)) {
+    private fun createPrestigeSection(prestige: GuildInfoPrestige): String = when (prestige) {
         GuildInfoPrestige.None -> lang.bedrock("bedrock.info.prestige.none")
         GuildInfoPrestige.Unavailable -> lang.bedrock("bedrock.info.prestige.unavailable")
         is GuildInfoPrestige.Prestiged -> {
@@ -140,7 +141,7 @@ class BedrockGuildInfoMenu(
         }
     }
 
-    private fun createOverviewSection(): String {
+    private fun createOverviewSection(prestige: GuildInfoPrestige): String {
         val formatter = DateTimeFormatter.ofPattern(lang.raw("bedrock.info.date_format"))
         val foundedDate = formatter.format(guild.createdAt.atZone(java.time.ZoneId.systemDefault()))
 
@@ -155,7 +156,7 @@ class BedrockGuildInfoMenu(
         return lang.bedrock(
             "bedrock.info.overview.basic",
             "guild" to guild.name,
-            "level" to guild.level,
+            "level" to prestige.displayedLevel(guild.level),
             "emoji" to emoji,
             "description" to description,
             "tag" to tag,

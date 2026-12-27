@@ -26,12 +26,14 @@ internal fun testListenerLumaGuildsExpansionDependencies(): net.lumalyte.lg.infr
         questService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.QuestService>() },
         storage = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         seasonalElo = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator>() },
+        prestigeHistory = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.persistence.PrestigeHistory>() },
         prestigeStandings = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     )
 
 
 internal fun testListenerLumaGuildsChannelDependencies(): net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies =
     net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies(
+        penaltyService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.PenaltyService>() },
         memberService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.MemberService>() },
         guildService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildService>() },
         relationService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.RelationService>() },
@@ -97,6 +99,8 @@ internal fun testListenerLumaGuildsCommandDependencies(): net.lumalyte.lg.intera
     net.lumalyte.lg.interaction.commands.LumaGuildsCommandDependencies(
         lang = lazy { org.koin.core.context.GlobalContext.get().get<net.badgersmc.nexus.i18n.LangService>() },
         guildService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildService>() },
+        bank = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.BankService>() },
+        gold = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildGoldService>() },
         adminOverrideService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.AdminOverrideService>() },
         storage = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         spawnBannerService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit>() },

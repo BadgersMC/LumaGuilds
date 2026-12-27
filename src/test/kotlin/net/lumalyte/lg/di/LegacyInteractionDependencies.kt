@@ -75,11 +75,13 @@ internal fun Scope.legacyLumaGuildsExpansionDependencies(): net.lumalyte.lg.infr
         questService = lazy { get<net.lumalyte.lg.application.services.QuestService>() },
         storage = lazy { get<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         seasonalElo = lazy { get<net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator>() },
+        prestigeHistory = lazy { get<net.lumalyte.lg.application.persistence.PrestigeHistory>() },
         prestigeStandings = lazy { get<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     )
 
 internal fun Scope.legacyLumaGuildsChannelDependencies(): net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies =
     net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies(
+        penaltyService = lazy { get<net.lumalyte.lg.application.services.PenaltyService>() },
         memberService = lazy { get<net.lumalyte.lg.application.services.MemberService>() },
         guildService = lazy { get<net.lumalyte.lg.application.services.GuildService>() },
         relationService = lazy { get<net.lumalyte.lg.application.services.RelationService>() },
@@ -207,6 +209,8 @@ internal fun Scope.legacyLumaGuildsCommandDependencies(): net.lumalyte.lg.intera
     net.lumalyte.lg.interaction.commands.LumaGuildsCommandDependencies(
         lang = lazy { get<net.badgersmc.nexus.i18n.LangService>() },
         guildService = lazy { get<net.lumalyte.lg.application.services.GuildService>() },
+        bank = lazy { get<net.lumalyte.lg.application.services.BankService>() },
+        gold = lazy { get<net.lumalyte.lg.application.services.GuildGoldService>() },
         adminOverrideService = lazy { get<net.lumalyte.lg.application.services.AdminOverrideService>() },
         storage = lazy { get<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         spawnBannerService = lazy { get<net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit>() },

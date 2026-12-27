@@ -27,6 +27,18 @@ private const val JOIN_FEE_QUOTE = 100
 private const val ELIGIBLE_MESSAGE = "Eligible"
 
 internal class GuildRecruitmentServiceTest : GuildRecruitmentFixture() {
+    @Test
+    fun onlyCommittedApplicationsPublishWithoutPrivateAnswers() {
+        val service = service()
+        val notices = captureNotices {
+            every { applications.submit(any(), any(), any()) } returns null
+            service.submit(player, guild.id, "Private application details")
+            every { applications.submit(any(), any(), any()) } returns net.lumalyte.lg.domain.recruitment.SubmissionDenial.DUPLICATE
+            assertFailsWith<IllegalArgumentException> { service.submit(player, guild.id, "Private application details") }
+        }
+        assertEquals(Triple(guild.id, "applications", "A new application is ready for review in game."), notices.single())
+    }
+
     @org.junit.jupiter.api.DisplayName("Recruiters can decline applicants who became ineligible")
     @Test
     fun declineIneligibleApplicant() {

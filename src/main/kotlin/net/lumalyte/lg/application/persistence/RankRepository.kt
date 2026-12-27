@@ -7,6 +7,10 @@ import java.util.UUID
  * A repository that handles the persistence of Ranks.
  */
 interface RankRepository {
+    /** Fail closed for adapters without an atomic member migration. */
+    fun migrateAndRemove(source: Rank, target: Rank, members: MemberRepository,
+                         expected: Set<net.lumalyte.lg.domain.entities.Member>): Boolean = false
+
     /** Forget cached state after a committed guild disband transaction. */
     fun evictGuild(guildId: UUID) {}
 

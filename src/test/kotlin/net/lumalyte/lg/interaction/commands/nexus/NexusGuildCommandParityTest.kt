@@ -42,18 +42,21 @@ class NexusGuildCommandParityTest {
     )
 
     @Test
-    fun `ACF guild command exposes 59 handlers and 68 alias-expanded routes`() {
+    fun `ACF guild command exposes 61 handlers and 70 alias-expanded routes`() {
         val handlers = acfHandlers()
-        assertEquals(59, handlers.size, "ACF handler count")
-        assertEquals(68, acfRoutes().size, "ACF alias-expanded route count (including default)")
+        assertEquals(63, handlers.size, "ACF handler count")
+        assertEquals(72, acfRoutes().size, "ACF alias-expanded route count (including default)")
     }
 
     @Test
     fun `every ACF guild route exists in Nexus with identical permission player-only arguments greediness and suggestions`() {
-        val forkRoutes = listOf(RouteSpec("renamehome", "lumaguilds.guild.sethome", true, listOf(
-            ArgSpec("oldName", "String", false, false, "guild.renamehomenames"),
-            ArgSpec("newName", "String", false, false, null),
-        )))
+        val forkRoutes = listOf(
+            RouteSpec("progression", "lumaguilds.guild.menu", true, emptyList()),
+            RouteSpec("renamehome", "lumaguilds.guild.sethome", true, listOf(
+                ArgSpec("oldName", "String", false, false, "guild.renamehomenames"),
+                ArgSpec("newName", "String", false, false, null),
+            )),
+        )
         val expected = (acfRoutes() + forkRoutes).associateBy { it.path }
         val actual = nexusRoutes()
         val actualByPath = actual.associateBy { it.path }

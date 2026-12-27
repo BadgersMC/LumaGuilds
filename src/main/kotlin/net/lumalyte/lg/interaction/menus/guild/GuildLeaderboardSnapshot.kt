@@ -5,10 +5,16 @@ import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.domain.values.GuildLevelBoard
+import net.lumalyte.lg.domain.values.PrestigeNumeral
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 
-internal data class GuildLeaderboardEntry(val guild: Guild, val rank: Int, val score: Int, val members: Int, val prestige: Int = 0)
+internal data class GuildLeaderboardEntry(val guild: Guild, val rank: Int, val score: Int, val members: Int, val prestige: Int = 0) {
+    fun prestigeDetail(tab: Int, levelLabel: String): String =
+        PrestigeNumeral.of(prestige) + if (tab == 0) " · $levelLabel ${GuildLevelBoard.cycleLevel(guild.level)}" else ""
+}
+
 internal data class GuildLeaderboardSnapshot(val page: Int, val pages: Int, val rows: List<GuildLeaderboardEntry>)
 
 /** Both native presentations share sorting, page bounds, and viewer-visible online counts. */
@@ -34,8 +40,9 @@ internal class GuildLeaderboardSource(
         val pages = maxOf(1, (sorted.size + 3) / 4)
         val page = requestedPage.coerceIn(0, pages - 1)
         return GuildLeaderboardSnapshot(page, pages, sorted.drop(page * 4).take(4).mapIndexed { index, guild ->
-            GuildLeaderboardEntry(guild, page * 4 + index + 1, scores.getValue(guild.id), members.getMemberCount(guild.id),
-                tiers[guild.id] ?: 0)
+            val tier = tiers[guild.id] ?: 0
+            GuildLeaderboardEntry(guild, page * 4 + index + 1, score(tab, scores.getValue(guild.id), tier),
+                members.getMemberCount(guild.id), tier)
         })
     }
 
@@ -49,10 +56,13 @@ internal class GuildLeaderboardSource(
     }
 
     companion object {
-        /** Each tab sorts by its own score, then name; prestige is shown on the row but doesn't change the order. */
-        @Suppress("UNUSED_PARAMETER")
+        private fun score(tab: Int, current: Int, prestige: Int): Int =
+            if (tab == 0) GuildLevelBoard.score(current, prestige) else current
+
         internal fun order(tab: Int, scores: Map<java.util.UUID, Int>, tiers: Map<java.util.UUID, Int>): Comparator<Guild> =
-            compareByDescending<Guild> { scores[it.id] ?: 0 }.thenBy { it.name.lowercase() }.thenBy { it.id.toString() }
+            if (tab == 0) GuildLevelBoard.order(scores, tiers)
+            else compareByDescending<Guild> { scores[it.id] ?: 0 }
+                .thenBy { it.name.lowercase() }.thenBy { it.id.toString() }
 
     }
 }

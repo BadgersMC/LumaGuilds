@@ -1,7 +1,9 @@
 package net.lumalyte.lg.interaction.commands
 
+import com.mojang.brigadier.suggestion.SuggestionProvider
 import io.mockk.every
 import io.mockk.mockk
+import io.papermc.paper.command.brigadier.CommandSourceStack
 import net.badgersmc.nexus.i18n.LangHost
 import net.badgersmc.nexus.i18n.LangService
 import net.badgersmc.nexus.i18n.Locale
@@ -10,6 +12,7 @@ import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import net.lumalyte.lg.application.persistence.MembershipHistoryRepository
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildService
@@ -17,9 +20,12 @@ import net.lumalyte.lg.application.services.GuildHomeActivationService
 import net.lumalyte.lg.application.services.HomeActivationCostResult
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.VaultBackupService
+import net.lumalyte.lg.domain.entities.DepartureReason
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.GuildHome
 import net.lumalyte.lg.domain.entities.GuildHomes
+import net.lumalyte.lg.domain.entities.Member
+import net.lumalyte.lg.domain.entities.MembershipHistory
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.config.MainConfig
 import net.lumalyte.lg.domain.values.Position3D
@@ -27,6 +33,9 @@ import net.lumalyte.lg.infrastructure.i18n.LumaGuildsLang
 import net.lumalyte.lg.infrastructure.i18n.LocaleSourceScanner
 import net.lumalyte.lg.interaction.commands.admin.BankCreditCommand
 import net.lumalyte.lg.interaction.commands.admin.VaultRollbackCommand
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildCommandParityTest
+import net.lumalyte.lg.interaction.commands.nexus.guildDispatcher
+import net.lumalyte.lg.interaction.testListenerGuildCommandDependencies
 import net.lumalyte.lg.utils.GuildHomeSafety
 import org.bukkit.command.Command
 import org.bukkit.Location
@@ -149,6 +158,81 @@ class CommandLocalizationTest {
             listOf("This command can only be used by players"),
             server.consoleSender.renderedMessages(),
         )
+    }
+
+    @Test fun `progression shortcut opens source details for own guild`() {
+        val guild = guild("Test")
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        val factory = mockk<net.lumalyte.lg.interaction.menus.MenuFactory>()
+        val screen = mockk<net.lumalyte.lg.interaction.menus.Menu>(relaxed = true)
+        every { factory.createGuildProgressionMenu(any(), player, guild, true) } returns screen
+        org.koin.core.context.loadKoinModules(module { single { factory } })
+        GuildCommandHandlers(net.lumalyte.lg.interaction.testListenerGuildCommandDependencies()).onProgression(player)
+        io.mockk.verify(exactly = 1) { screen.open() }
+    }
+
+    @Test fun `progression shortcut denies guildless players`() {
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns emptySet()
+        GuildCommandHandlers(net.lumalyte.lg.interaction.testListenerGuildCommandDependencies()).onProgression(player)
+        assertEquals(listOf(localized("command.migrated.guild.rename.you_are_not_in_a_guild")), player.renderedMessages())
+    }
+
+    @Test
+    fun `guild history distinguishes past bans and kicks without exposing management notes`() {
+        val guild = guild("Starlight")
+        val target = server.addPlayer("Bea")
+        val history = mockk<MembershipHistoryRepository>()
+        val kicked = MembershipHistory(
+            UUID.randomUUID(), target.uniqueId, guild.id, Instant.EPOCH, Instant.EPOCH.plusSeconds(60), DepartureReason.KICKED,
+        )
+        val banned = kicked.copy(
+            id = UUID.randomUUID(), joinedAt = Instant.EPOCH.plusSeconds(90),
+            departedAt = Instant.EPOCH.plusSeconds(120), departureReason = DepartureReason.BANNED,
+        )
+        every { history.getByPlayer(target.uniqueId) } returns listOf(kicked, banned)
+        every { guildService.getGuild(guild.id) } returns guild
+        player.addAttachment(permissionPlugin, "lumaguilds.guild.history", true)
+        val dispatch = historyDispatcher(history)
+
+        assertEquals(1, dispatch("g history Bea"))
+
+        val rows = player.renderedMessages().filter { guild.name in it }
+        assertEquals(listOf("Kicked", "Banned"), rows.map { it.substringAfterLast(' ') })
+        io.mockk.verify(exactly = 0) { history.notes(any(), any()) }
+        io.mockk.verify(exactly = 0) { history.removedBy(any(), any()) }
+    }
+
+    @Test
+    fun `roster notes require current membership and member management on every dispatch`() {
+        val guild = guild("Starlight")
+        val stint = UUID.randomUUID()
+        val history = mockk<MembershipHistoryRepository>()
+        val member = Member(player.uniqueId, guild.id, UUID.randomUUID(), Instant.EPOCH)
+        every { guildService.getPlayerGuilds(player.uniqueId) } returns setOf(guild)
+        every { memberService.getMember(player.uniqueId, guild.id) } returns member
+        every { memberService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_MEMBERS) } returns true
+        every { history.note(guild.id, stint, player.uniqueId, "Reviewed by manager") } returns true
+        val dispatch = historyDispatcher(history)
+
+        assertEquals(1, dispatch("guild rosternote $stint Reviewed by manager"))
+        every { memberService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_MEMBERS) } returns false
+        assertEquals(1, dispatch("g rosternote $stint After demotion"))
+        every { memberService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_MEMBERS) } returns true
+        every { memberService.getMember(player.uniqueId, guild.id) } returns null
+        assertEquals(1, dispatch("g rosternote $stint After leaving"))
+
+        io.mockk.verify(exactly = 1) { history.note(guild.id, stint, player.uniqueId, "Reviewed by manager") }
+        io.mockk.verify(exactly = 1) { history.note(any(), any(), any(), any()) }
+    }
+
+    private fun historyDispatcher(history: MembershipHistoryRepository): (String) -> Int {
+        val handlers = GuildCommandHandlers(testListenerGuildCommandDependencies().copy(historyRepository = lazyOf(history)))
+        val suggestions = NexusGuildCommandParityTest.suggestionKeys.associateWith {
+            SuggestionProvider<CommandSourceStack> { _, builder -> builder.buildFuture() }
+        }
+        val dispatcher = guildDispatcher(mapOf(GuildCommandHandlers::class to handlers), suggestions).dispatcher
+        val source = mockk<CommandSourceStack> { every { sender } returns player }
+        return { dispatcher.execute(it, source) }
     }
 
     @Test

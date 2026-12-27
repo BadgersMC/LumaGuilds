@@ -335,6 +335,7 @@ class PermissionCategoryMenu(private val menuNavigator: MenuNavigator, private v
             // Communication
             RankPermission.SEND_ANNOUNCEMENTS -> lang.gui("menu.permission_category.description.send_announcements")
             RankPermission.SEND_PINGS -> lang.gui("menu.permission_category.description.send_pings")
+            RankPermission.GUILD_ADMIN_CHAT -> lang.gui("menu.permission_category.description.guild_admin_chat")
             RankPermission.MODERATE_CHAT -> lang.gui("menu.permission_category.description.moderate_chat")
 
             // Administrative

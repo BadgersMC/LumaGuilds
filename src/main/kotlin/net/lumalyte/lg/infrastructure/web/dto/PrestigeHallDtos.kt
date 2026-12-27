@@ -37,7 +37,29 @@ data class PrestigeGuildDto(
     val memberCount: Int,
     val banner: BannerDto?,
     val history: List<PrestigeHistoryDto>,
+    /** REQ-309: left out of the JSON when null; see [net.lumalyte.lg.infrastructure.web.handlers.PrestigeHallFeed.json]. */
+    val statue: PrestigeStatueDto? = null,
 )
+
+/** REQ-309: what the guild's Hall statue wears. Themes are lower-case [net.lumalyte.lg.domain.rewards.HallTheme] names. */
+data class PrestigeStatueDto(
+    val skinId: String?,
+    val skin: String?,
+    val title: String?,
+    val color: String?,
+    val plinth: String?,
+    val armor: PrestigeStatueArmorDto,
+)
+
+data class PrestigeStatueArmorDto(
+    val head: PrestigeArmorPieceDto,
+    val chest: PrestigeArmorPieceDto,
+    val legs: PrestigeArmorPieceDto,
+    val feet: PrestigeArmorPieceDto,
+)
+
+/** REQ-309: material, trim pattern, trim material, RGB dye and custom texture, in the website's short names. */
+data class PrestigeArmorPieceDto(val m: String, val t: String?, val c: String?, val dye: Int?, val asset: String?)
 
 data class PrestigeHistoryDto(
     val tier: Int,

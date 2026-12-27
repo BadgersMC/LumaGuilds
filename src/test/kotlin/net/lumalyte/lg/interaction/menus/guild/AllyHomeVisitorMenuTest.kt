@@ -43,14 +43,27 @@ class AllyHomeVisitorMenuTest {
     private val host = Guild(UUID.randomUUID(), "Host", createdAt = Instant.now())
     private val allyId = UUID.randomUUID()
     private val officer = Rank(UUID.randomUUID(), allyId, "Officer", 1, emptySet())
-    private val recruit = Rank(UUID.randomUUID(), allyId, "Recruit", 5, emptySet())
+    private val recruit = Rank(UUID.randomUUID(), allyId, "&#ff2424Arrival", 5, emptySet())
     private val hostOwner = Rank(UUID.randomUUID(), host.id, "Leader", 0, emptySet())
     private val hostOfficer = Rank(UUID.randomUUID(), host.id, "HostOfficer", 1, setOf(RankPermission.USE_ALLY_HOMES))
-    private val hostRecruit = Rank(UUID.randomUUID(), host.id, "HostRecruit", 5, emptySet())
+    private val hostRecruit = Rank(UUID.randomUUID(), host.id, "&#ff2424Arrival", 5, emptySet())
     private val guilds = mockk<GuildService>(relaxed = true)
     private var access = AllyHomeAccess()
 
     private lateinit var pane: net.lumalyte.lg.utils.inventoryframework.StaticPane
+
+    private val labels = mutableListOf<Pair<String, String>>()
+
+    @Test fun `both visitor rows format Arrival without exposing hex codes`() {
+        open()
+        val arrival = labels.filter { "Arrival" in it.second }
+        kotlin.test.assertEquals(setOf("allowed", "denied"), arrival.map { it.first.substringAfterLast(".") }.toSet())
+        for ((_, label) in arrival) {
+            val component = net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(label)
+            kotlin.test.assertEquals("Arrival", net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(component))
+            kotlin.test.assertEquals(0xff2424, component.color()?.value())
+        }
+    }
 
     private fun open() {
         val plugin = MockBukkit.createMockPlugin()
@@ -58,7 +71,14 @@ class AllyHomeVisitorMenuTest {
         every { JavaPlugin.getProvidingPlugin(any<Class<*>>()) } returns plugin
         val lang = mockk<LangService>(relaxed = true)
         every { lang.msg(any()) } returns Component.text("msg")
-        every { lang.msg(any(), any()) } returns Component.text("msg")
+        every { lang.msg(any(), any()) } answers {
+            val key = firstArg<String>()
+            if ("visitor.rank." in key) {
+                val pair = secondArg<Array<*>>().single() as Pair<*, *>
+                labels.add(key to pair.second.toString())
+            }
+            Component.text("msg")
+        }
         val ranks = mockk<RankService>()
         every { ranks.hasPermission(player.uniqueId, host.id, RankPermission.MANAGE_HOME) } returns true
         every { ranks.listRanks(allyId) } returns setOf(recruit, officer)

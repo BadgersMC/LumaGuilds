@@ -26,14 +26,12 @@ class ClaimFlagRepositorySQLite(private val storage: Storage<Database>): ClaimFl
     }
 
     override fun add(claimId: UUID, flag: Flag): Boolean {
-        // Write to cache
-        flags.getOrPut(claimId) { mutableSetOf() }.add(flag)
-
-        // Write to database
         try {
-            val rowsAffected = storage.connection.executeUpdate("INSERT INTO claim_flags (claim_id, flag) " +
-                    "VALUES (?,?) ON CONFLICT (claim_id, flag) DO NOTHING;", claimId, flag.name)
-            return rowsAffected > 0
+            val inserted = storage.insertClaimSetting(
+                "INSERT INTO claim_flags (claim_id, flag) VALUES (?, ?)", claimId.toString(), flag.name,
+            )
+            if (inserted) flags.getOrPut(claimId) { mutableSetOf() }.add(flag)
+            return inserted
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to add flag '$flag' for claim_id '$claimId' to the database. " +
                     "Cause: ${error.message}", error)
@@ -41,16 +39,16 @@ class ClaimFlagRepositorySQLite(private val storage: Storage<Database>): ClaimFl
     }
 
     override fun remove(claimId: UUID, flag: Flag): Boolean {
-        // Remove from cache
-        val claimFlags = flags[claimId] ?: return false
-        claimFlags.remove(flag)
-        if (claimFlags.isEmpty()) flags.remove(claimId)
-
-        // Remove from database
         try {
-            val rowsAffected = storage.connection.executeUpdate("DELETE FROM claim_flags WHERE claim_id=? AND flag=?",
-                claimId, flag.name)
-            return rowsAffected > 0
+            val removed = storage.connection.executeUpdate(
+                "DELETE FROM claim_flags WHERE claim_id = ? AND flag = ?", claimId.toString(), flag.name,
+            )
+            if (removed == 0) return false
+            flags[claimId]?.let { entries ->
+                entries.remove(flag)
+                if (entries.isEmpty()) flags.remove(claimId)
+            }
+            return true
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to remove flag '$flag' for claim_id '$claimId' from the " +
                     "database. Cause: ${error.message}", error)
@@ -58,13 +56,12 @@ class ClaimFlagRepositorySQLite(private val storage: Storage<Database>): ClaimFl
     }
 
     override fun removeByClaim(claimId: UUID): Boolean {
-        // Remove from cache
-        flags.remove(claimId)
-
-        // Remove from database
         try {
-            val rowsAffected = storage.connection.executeUpdate("DELETE FROM claim_flags WHERE claim_id=?", claimId)
-            return rowsAffected > 0
+            val removed = storage.connection.executeUpdate(
+                "DELETE FROM claim_flags WHERE claim_id = ?", claimId.toString(),
+            )
+            if (removed > 0) flags.remove(claimId)
+            return removed > 0
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to remove all flags for claim $claimId from the database. " +
                     "Cause: ${error.message}", error)

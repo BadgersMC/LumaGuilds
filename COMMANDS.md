@@ -26,6 +26,10 @@ LumaGuilds is a comprehensive guild management plugin with party chat, claim man
 | `/guild disband` | `lumaguilds.guild.disband` | Disband your guild | `/guild disband` |
 | `/guild menu` | `lumaguilds.guild.menu` | Open guild management menu | `/guild menu` |
 | `/guild bank` (or `/g bank`) | `lumaguilds.guild.menu` | Open your guild bank without unrelated management permissions; bank actions retain their own permissions | `/g bank` |
+| `/guild progression` | `lumaguilds.guild.menu` | View XP sources for your own guild | `/g progression` |
+| `/gc [message]` and `/gac [message]` | `lumaguilds.guild.chat` | Toggle guild or ally chat. Include a message to send it once without switching. | `/gc` or `/gac Meet at spawn` |
+| `/guild adminchat [quick]` | `lumaguilds.guild.chat` and guild admin chat access | Toggle the guild admin channel or open a one-message form. | `/g adminchat quick` |
+| `/guild webhook` | `lumaguilds.guild.chat` and guild ownership | Open [private destination setup](docs/guild-discord-webhooks.md) when enabled. Never enter a URL in chat. | `/g webhook` |
 | `/guild stall` (or `/g stall`, `/g stalls`) | `lumaguilds.guild.menu` | View guild stalls, rent, and guild-granted shop permissions | `/g stall` |
 | `/guild info [guild]` | `lumaguilds.guild.info` | View guild information | `/guild info` or `/guild info OtherGuild` |
 | `/guild list` | `lumaguilds.guild.list` | List all open/public guilds | `/guild list` |
@@ -35,12 +39,15 @@ LumaGuilds is a comprehensive guild management plugin with party chat, claim man
 | Command | Permission | Description | Usage |
 |---------|------------|-------------|-------|
 | `/guild sethome [confirm]` | `lumaguilds.guild.sethome` | Set guild home location | `/guild sethome` or `/guild sethome confirm` |
+| `/guild renamehome <old> <new>` | `lumaguilds.guild.sethome` and Manage Home | Rename an unlocked home. Quote a saved name with spaces and use a single word for the new name. | `/g renamehome "Old Mine" Quarry` |
 | `/guild home` | `lumaguilds.guild.home` | Teleport to guild home | `/guild home` |
 
 ### Member Management
 | Command | Permission | Description | Usage |
 |---------|------------|-------------|-------|
-| `/guild invite <player>` | `lumaguilds.guild.invite` | Invite player to guild | `/guild invite Notch` |
+| `/guild roster [page]` | Current member | View current and former guild members. Pages begin at 1. | `/g roster 2` |
+| `/guild rosternote <membership-id> <text>` | Manage Members | Add a note to a specific kick or ban. Use 1–180 plain text characters. Commands may be logged. | `/g rosternote <membership-id> Reviewed by officers` |
+| `/guild invite <player>` | `lumaguilds.guild.invite` | Invite a player for 24 hours. Resending refreshes the deadline without another leaderboard credit. | `/guild invite Notch` |
 | `/guild kick <player>` | `lumaguilds.guild.kick` | Kick player from guild | `/guild kick BadPlayer` |
 | `/guild block <player>` | `lumaguilds.guild.block` | Stop guild invites from a player and from any guild they are in, and hide their guild, ally and party chat from you (memberships are unchanged) | `/guild block Griefer` |
 | `/guild unblock <player>` | `lumaguilds.guild.block` | Remove that block | `/guild unblock Griefer` |
@@ -133,9 +140,18 @@ LumaGuilds is a comprehensive guild management plugin with party chat, claim man
 | `/lumaguilds exports` | `lumaguilds.admin` | List available exports | `/lumaguilds exports` |
 | `/lumaguilds cancel <exportId>` | `lumaguilds.admin` | Cancel export | `/lumaguilds cancel abc123` |
 | `/lumaguilds override` | `bellclaims.admin` | Toggle admin override mode | `/lumaguilds override` |
+| `lumaguilds bank preview <guild name> <amount> <reference>` | Server console only | Check a proposed raw gold credit without paying it. | `lumaguilds bank preview Red Fox 50 event-42` |
+| `lumaguilds bank credit <guild name> <amount> <reference>` | Server console only | Credit an unfrozen guild within its policy and capacity limits. | `lumaguilds bank credit Red Fox 50 event-42` |
+| `lumaguilds owner transfer <guild name> <current owner> <successor>` | Server console only | Transfer ownership between distinct members by Minecraft username. Both can be offline. | `lumaguilds owner transfer Red Fox Alice Bob` |
 | `/lumaguilds owner recover <guild-uuid> <member-uuid>` | `lumaguilds.admin` and `lumaguilds.admin.owner.recover` | Preview ownership recovery for an ownerless guild | Use an existing guild member's UUID; supports offline members and console. |
 | `/lumaguilds owner recover <guild-uuid> <member-uuid> confirm <token>` | `lumaguilds.admin` and `lumaguilds.admin.owner.recover` | Confirm the reviewed recovery within 60 seconds | Use the exact command and single-use token returned by the preview. |
 | `/lumaguilds help` | `lumaguilds.admin` | Show admin help | `/lumaguilds help` |
+
+For console credits and transfers, enter the exact guild name without quotes.
+Credits require a positive whole amount and a globally unique, case-insensitive
+reference of 4–48 characters. Start with a letter or digit and use only ASCII
+letters, digits, underscores and hyphens. If the result is uncertain, check the
+ledger and reuse the same reference for any retry, even after a restart.
 
 **Admin Override Mode**: When enabled, grants the administrator owner-level
 permissions for guild management checks. Override mode is automatically cleared

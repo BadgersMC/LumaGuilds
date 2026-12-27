@@ -177,7 +177,7 @@ class RankCreationMenu(private val menuNavigator: MenuNavigator, private val pla
                 RankPermission.ACCEPT_PARTY_INVITES
             ),
             "Moderator" to setOf(
-                RankPermission.MODERATE_CHAT, RankPermission.SEND_ANNOUNCEMENTS,
+                RankPermission.GUILD_ADMIN_CHAT, RankPermission.MODERATE_CHAT, RankPermission.SEND_ANNOUNCEMENTS,
                 RankPermission.VIEW_AUDIT_LOGS
             )
         )
@@ -469,7 +469,7 @@ class RankCreationMenu(private val menuNavigator: MenuNavigator, private val pla
                 RankPermission.EDIT_SHOP_STOCK, RankPermission.MODIFY_SHOP_PRICES -> "Banking"
                 
                 RankPermission.SEND_ANNOUNCEMENTS, RankPermission.SEND_PINGS,
-                RankPermission.MODERATE_CHAT -> "Communication"
+                RankPermission.GUILD_ADMIN_CHAT, RankPermission.MODERATE_CHAT -> "Communication"
                 
                 RankPermission.MANAGE_CLAIMS, RankPermission.MANAGE_FLAGS,
                 RankPermission.MANAGE_PERMISSIONS, RankPermission.CREATE_CLAIMS,

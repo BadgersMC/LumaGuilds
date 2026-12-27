@@ -75,11 +75,13 @@ internal fun NexusContext.nexusLumaGuildsExpansionDependencies(): net.lumalyte.l
         questService = lazy { getBean<net.lumalyte.lg.application.services.QuestService>() },
         storage = lazy { getBean<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         seasonalElo = lazy { getBean<net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator>() },
+        prestigeHistory = lazy { getBean<net.lumalyte.lg.application.persistence.PrestigeHistory>() },
         prestigeStandings = lazy { getBean<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
     )
 
 internal fun NexusContext.nexusLumaGuildsChannelDependencies(): net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies =
     net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies(
+        penaltyService = lazy { getBean<net.lumalyte.lg.application.services.PenaltyService>() },
         memberService = lazy { getBean<net.lumalyte.lg.application.services.MemberService>() },
         guildService = lazy { getBean<net.lumalyte.lg.application.services.GuildService>() },
         relationService = lazy { getBean<net.lumalyte.lg.application.services.RelationService>() },
@@ -138,6 +140,8 @@ internal fun NexusContext.nexusLumaGuildsCommandDependencies(): net.lumalyte.lg.
     net.lumalyte.lg.interaction.commands.LumaGuildsCommandDependencies(
         lang = lazy { getBean<net.badgersmc.nexus.i18n.LangService>() },
         guildService = lazy { getBean<net.lumalyte.lg.application.services.GuildService>() },
+        bank = lazy { getBean<net.lumalyte.lg.application.services.BankService>() },
+        gold = lazy { getBean<net.lumalyte.lg.application.services.GuildGoldService>() },
         adminOverrideService = lazy { getBean<net.lumalyte.lg.application.services.AdminOverrideService>() },
         storage = lazy { getBean<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         spawnBannerService = lazy { getBean<net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit>() },

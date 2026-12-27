@@ -4,6 +4,7 @@ import java.util.UUID
 
 interface PersonalEconomyPort {
     fun isAvailable(): Boolean
+    fun walletBalance(playerId: UUID): Long? = null
     fun balance(playerId: UUID): Long?
     fun debit(playerId: UUID, amount: Long): ExternalTransferResult
     fun credit(playerId: UUID, amount: Long): ExternalTransferResult
@@ -28,6 +29,7 @@ sealed interface ExternalTransferResult {
 interface GuildGoldAuthorizationPort {
     fun canDeposit(playerId: UUID, guildId: UUID): Boolean
     /** Physical guild-bank contributions are intentionally broader than virtual-account deposits. */
+    fun canDepositToVault(playerId: UUID, guildId: UUID): Boolean = false
     fun canDepositPhysical(playerId: UUID, guildId: UUID): Boolean = canDeposit(playerId, guildId)
     fun canWithdraw(playerId: UUID, guildId: UUID): Boolean
 

@@ -10,16 +10,20 @@ import net.lumalyte.lg.application.services.GuildBannerService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.LeaderboardService
 import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.RankService
 import net.lumalyte.lg.config.WebApiConfig
 import net.lumalyte.lg.domain.entities.LeaderboardPeriod
 import net.lumalyte.lg.domain.entities.GuildMode
+import net.lumalyte.lg.domain.entities.Member
 import net.lumalyte.lg.domain.rewards.RewardOwnershipRead
 import net.lumalyte.lg.infrastructure.web.dto.BannerDto
 import net.lumalyte.lg.infrastructure.web.dto.BannerPatternDto
 import net.lumalyte.lg.infrastructure.web.dto.GuildLeaderboardEntryDto
 import net.lumalyte.lg.infrastructure.web.dto.GuildLeaderboardResponse
 import net.lumalyte.lg.infrastructure.web.dto.GuildDirectoryPageDto
+import net.lumalyte.lg.infrastructure.web.dto.GuildRankMembersDto
 import net.lumalyte.lg.infrastructure.services.SeasonalEloCoordinator
+import net.lumalyte.lg.utils.RankNameContent
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneOffset
@@ -32,6 +36,7 @@ class GuildLeaderboardHandler(
     private val leaderboardService: LeaderboardService,
     private val guildService: GuildService,
     private val memberService: MemberService,
+    private val rankService: RankService,
     private val bannerService: GuildBannerService,
     private val progressionRepository: ProgressionRepository,
     private val leaderboardRepository: LeaderboardRepository,
@@ -84,6 +89,7 @@ class GuildLeaderboardHandler(
     }
 
     private data class DirectoryCapture(val revision: String, val generatedAt: Instant, val entries: List<GuildLeaderboardEntryDto>)
+    private val maxRoster = 200
     private val directoryCaptures = LinkedHashMap<String, DirectoryCapture>()
 
     /** Freeze a bounded capture for pagination. Source reads are not a database transaction. */
@@ -98,9 +104,12 @@ class GuildLeaderboardHandler(
                 check(guilds.size <= 1000) { "Directory exceeds capture limit" }
                 val entries = guilds.mapIndexed { index, guild ->
                     val entry = requireNotNull(buildEntry(guild.id, index + 1, 0.0)) { "Guild disappeared during directory read" }
-                    val memberIds = memberService.getGuildMembers(guild.id).map { it.playerId.toString() }.sorted()
-                    check(memberIds.size == entry.memberCount) { "Guild membership changed during directory read" }
-                    entry.copy(memberUuids = memberIds.takeIf { it.size <= 200 })
+                    val roster = memberService.getGuildMembers(guild.id)
+                    check(roster.size == entry.memberCount) { "Guild membership changed during directory read" }
+                    if (roster.size > maxRoster) entry else entry.copy(
+                        memberUuids = roster.map { it.playerId.toString() }.sorted(),
+                        memberRanks = memberRanks(guild.id, roster)
+                    )
                 }
                 val bytes = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
                 val id = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -189,6 +198,24 @@ class GuildLeaderboardHandler(
         LeaderboardPeriod.MONTHLY,
         LeaderboardPeriod.ALL_TIME -> currentWeekStart()
     }
+
+    /** Every rank in order, empty ones included. A member whose rank is gone is left out, never guessed. */
+    private fun memberRanks(guildId: UUID, roster: Collection<Member>): List<GuildRankMembersDto>? =
+        try {
+            val holders = roster.groupBy({ it.rankId }, { it.playerId.toString() })
+            rankService.listRanks(guildId)
+                .sortedWith(compareBy({ it.priority }, { it.id.toString() }))
+                .map { rank ->
+                    GuildRankMembersDto(
+                        name = RankNameContent.plain(rank.name).trim().ifEmpty { "Rank" },
+                        priority = rank.priority,
+                        memberUuids = holders[rank.id].orEmpty().sorted()
+                    )
+                }
+        } catch (e: Exception) {
+            net.lumalyte.lg.application.logging.SwallowedErrors.log("GuildLeaderboardHandler:memberRanks", e)
+            null
+        }
 
     private fun buildEntry(guildId: UUID, rank: Int, score: Double): GuildLeaderboardEntryDto? {
         val guild = guildService.getGuild(guildId) ?: return null

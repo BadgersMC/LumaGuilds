@@ -65,6 +65,8 @@ dependencies {
 
     compileOnly("io.papermc.paper:paper-api:26.2.build.129-stable")
     compileOnly("com.github.retrooper:packetevents-spigot:2.11.2")
+    compileOnly("net.luckperms:api:5.4")
+    testImplementation("net.luckperms:api:5.4")
     compileOnly("com.discordsrv:discordsrv:1.28.0")
     testCompileOnly("com.discordsrv:discordsrv:1.28.0")
     // Provider-neutral EnthusiaStaff lifecycle API; CI builds the exact pinned source into libs/.
@@ -208,6 +210,11 @@ tasks.register<Test>("mariaDbRewardTest") {
     filter {
         includeTestsMatching("*Reward*RepositorySQLTest")
         includeTestsMatching("*GuildHomeAccessGrantRepositorySQLTest")
+        includeTestsMatching("*GuildHomeSnapshotSQLTest")
+        includeTestsMatching("*ClaimRepositorySQLitePersistenceTest")
+        includeTestsMatching("*RankMigrationSQLTest")
+        includeTestsMatching("*GuildXpOutboxSQLTest")
+        includeTestsMatching("*GuildInvitationContractTest")
         includeTestsMatching("*GuildOutpostCombinedAcceptanceTest")
         includeTestsMatching("*ExperienceBoostRepositorySQLTest")
         includeTestsMatching("*PrestigeRepositorySQLTest")

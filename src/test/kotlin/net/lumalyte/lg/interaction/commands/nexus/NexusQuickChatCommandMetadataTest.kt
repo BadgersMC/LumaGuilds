@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.commands.nexus
 
+import net.lumalyte.lg.interaction.commands.GuildCommandHandlers
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -62,6 +63,7 @@ class NexusQuickChatCommandMetadataTest {
 
     // --- Pure handler contract (paths that return before RoseChat dispatch) ---
 
+    private val handlers = mockk<GuildCommandHandlers>(relaxUnitFun = true)
     private val lang = mockk<LangService>()
     private val guildService = mockk<GuildService>()
     private val penaltyService = mockk<PenaltyService>()
@@ -80,35 +82,25 @@ class NexusQuickChatCommandMetadataTest {
     @Test
     fun `gc without guild sends not-member and nothing else`() {
         every { guildService.getPlayerGuilds(playerId) } returns emptySet()
-        NexusQuickGuildChatCommand(lang, guildService, penaltyService).execute(player, null)
+        NexusQuickGuildChatCommand(handlers, lang, guildService, penaltyService).execute(player, null)
         verify(exactly = 1) { player.sendMessage(msg("guild.not_member")) }
         verify(exactly = 1) { player.sendMessage(any<Component>()) }
     }
 
     @Test
-    fun `gc with null or blank message shows legacy usage in order`() {
+    fun `gc with blank input toggles the existing channel without printing usage`() {
         every { guildService.getPlayerGuilds(playerId) } returns setOf(guild)
-        val command = NexusQuickGuildChatCommand(lang, guildService, penaltyService)
-        for (input in listOf(null, "", "   ")) {
-            command.execute(player, input)
-        }
-        verify(exactly = 3) {
-            player.sendMessage(msg("command.migrated.quick_guild_chat.default.quick_guild_chat"))
-        }
-        verifyOrder {
-            player.sendMessage(msg("command.migrated.quick_guild_chat.default.quick_guild_chat"))
-            player.sendMessage(msg("command.migrated.quick_guild_chat.default.use_gc_message_to_send_a_single"))
-            player.sendMessage(msg("command.migrated.quick_ally_chat.default.your_chat_channel_won_t_change_you"))
-            player.sendMessage(msg("command.migrated.quick_guild_chat.default.to_toggle_permanent_guild_chat_mode_use"))
-        }
-        verify(exactly = 0) { penaltyService.isGuildMuted(any()) }
+        val command = NexusQuickGuildChatCommand(handlers, lang, guildService, penaltyService)
+        for (input in listOf(null, "", "   ")) command.execute(player, input)
+        verify(exactly = 3) { handlers.onGuildChat(player) }
+        verify(exactly = 0) { player.sendMessage(any<Component>()) }
     }
 
     @Test
     fun `gc message from muted guild is refused before dispatch`() {
         every { guildService.getPlayerGuilds(playerId) } returns setOf(guild)
         every { penaltyService.isGuildMuted(guild.id) } returns true
-        NexusQuickGuildChatCommand(lang, guildService, penaltyService).execute(player, "hello there")
+        NexusQuickGuildChatCommand(handlers, lang, guildService, penaltyService).execute(player, "hello there")
         verify(exactly = 1) {
             player.sendMessage(msg("command.migrated.quick_guild_chat.message.your_guild_is_muted_guild_chat_is"))
         }
@@ -116,21 +108,18 @@ class NexusQuickChatCommandMetadataTest {
     }
 
     @Test
-    fun `gac with no message shows legacy usage in order`() {
+    fun `gac with blank input toggles the existing channel without printing usage`() {
         every { guildService.getPlayerGuilds(playerId) } returns setOf(guild)
-        NexusQuickAllyChatCommand(lang, guildService).execute(player, null)
-        verifyOrder {
-            player.sendMessage(msg("command.migrated.quick_ally_chat.default.quick_ally_chat"))
-            player.sendMessage(msg("command.migrated.quick_ally_chat.default.use_gac_message_to_send_a_single"))
-            player.sendMessage(msg("command.migrated.quick_ally_chat.default.your_chat_channel_won_t_change_you"))
-            player.sendMessage(msg("command.migrated.quick_ally_chat.default.to_toggle_permanent_ally_chat_mode_use"))
-        }
+        val command = NexusQuickAllyChatCommand(handlers, lang, guildService)
+        for (input in listOf(null, "", "   ")) command.execute(player, input)
+        verify(exactly = 3) { handlers.onAllyChat(player) }
+        verify(exactly = 0) { player.sendMessage(any<Component>()) }
     }
 
     @Test
     fun `gac without guild sends not-member`() {
         every { guildService.getPlayerGuilds(playerId) } returns emptySet()
-        NexusQuickAllyChatCommand(lang, guildService).execute(player, "hi")
+        NexusQuickAllyChatCommand(handlers, lang, guildService).execute(player, "hi")
         verify(exactly = 1) { player.sendMessage(msg("guild.not_member")) }
         verify(exactly = 1) { player.sendMessage(any<Component>()) }
     }

@@ -87,6 +87,9 @@ class BedrockGuildMemberListMenu(
                 config.backIconUrl,
                 config.backIconPath
             )
+            .apply {
+                if (memberService.getMember(player.uniqueId, guild.id) != null) button("Lifetime roster")
+            }
             .validResultHandler { response ->
                 Bukkit.getScheduler().runTask(plugin, Runnable {
                     if (player.isOnline) handleFormResponse(response, members)
@@ -162,6 +165,8 @@ class BedrockGuildMemberListMenu(
                 2 -> toggleRankSort() // Sort mode button
                 3 -> handleRefresh() // Refresh button
                 4 -> navigateBack() // Back button
+                5 -> if (memberService.getMember(player.uniqueId, guild.id) != null)
+                    openMenu(menuFactory.createLifetimeRoster(menuNavigator, player, guild))
             }
 
         } catch (e: Exception) {

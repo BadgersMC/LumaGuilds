@@ -151,6 +151,29 @@ class RankServiceBukkit(
         return result
     }
     
+    override fun migrateAndDeleteRank(
+        rankId: UUID,
+        targetId: UUID,
+        actorId: UUID,
+        expected: Set<net.lumalyte.lg.domain.entities.Member>,
+    ): Boolean {
+        val source = rankRepository.getById(rankId) ?: return false
+        val target = rankRepository.getById(targetId) ?: return false
+        val guild = source.guildId
+        if (source.priority <= 0 || target.priority <= 0 || target.guildId != guild || rankId == targetId ||
+            !canEditRank(actorId, source) || !canEditRank(actorId, target) ||
+            !hasPermission(actorId, guild, RankPermission.MANAGE_RANKS) ||
+            !hasPermission(actorId, guild, RankPermission.MANAGE_MEMBERS) ||
+            expected.isEmpty() || expected.any { it.playerId == actorId || hasBypass(it.playerId) } ||
+            memberRepository.getByRank(guild, rankId) != expected) return false
+        if (!rankRepository.migrateAndRemove(source, target, memberRepository, expected)) return false
+        runCatching { rankClaimPermissionProfiles.remove(rankId) }
+            .onFailure { logger.warn("Failed to clear deleted rank profile $rankId", it) }
+        invalidateClaimPermissionCacheForGuild(guild)
+        logger.info("Rank $rankId deleted by $actorId after moving ${expected.size} members to $targetId")
+        return true
+    }
+
     override fun deleteRank(rankId: UUID, actorId: UUID): Boolean {
         val rank = rankRepository.getById(rankId) ?: return false
         if (!canEditRank(actorId, rank)) return false

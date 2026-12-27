@@ -9,6 +9,10 @@ import net.lumalyte.lg.api.GuildPrestigePerkLookupImpl
 import net.lumalyte.lg.di.nexus.GuildNexusFoundation
 import net.lumalyte.lg.infrastructure.services.GuildMenuTitleLookupBukkit
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
+import net.lumalyte.lg.infrastructure.services.GuildWebhookStartupSettings
+import net.lumalyte.lg.infrastructure.services.GuildWebhookCredentialCipher
+import net.lumalyte.lg.infrastructure.services.GuildWebhookManagement
+import net.lumalyte.lg.infrastructure.services.LocalGuildWebhookKey
 import org.bukkit.Bukkit
 import org.bukkit.event.HandlerList
 import org.bukkit.plugin.ServicePriority
@@ -96,11 +100,99 @@ internal class PaperGuildRuntime(
     }
 
     override fun registerListeners(context: ActiveGuildRuntime, shutdown: RuntimeShutdown) {
-        GuildListenerRegistration(plugin, context.graph, shutdown).register(claimsEnabled)
+        val slot = net.lumalyte.lg.infrastructure.services.GuildWebhookRuntimeSlot()
+        shutdown.register(ShutdownStage.TASKS, "Guild webhook delivery") { slot.close() }
+        GuildListenerRegistration(plugin, context.graph, shutdown, slot).register(claimsEnabled)
+        // Companion activity has independent opt-in routes. The webhook slot stays empty until enabled.
+        plugin.server.pluginManager.registerEvents(
+            net.lumalyte.lg.infrastructure.listeners.GuildWebhookActivityListener(
+                publish = { guild, text -> slot.ingress()?.committedActivity(guild, text) },
+                cachedPlayerName = { id -> if (Bukkit.isPrimaryThread()) Bukkit.getPlayer(id)?.name else null },
+            ), plugin,
+        )
+        registerWebhooks(context, shutdown, slot)
         val beans = context.foundation.context
         plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener>(), plugin)
         plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.PrestigeDiscordRoleListener>(), plugin)
         plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.PrestigeCreditJoinListener>(), plugin)
+    }
+
+    private fun registerWebhooks(
+        context: ActiveGuildRuntime,
+        shutdown: RuntimeShutdown,
+        slot: net.lumalyte.lg.infrastructure.services.GuildWebhookRuntimeSlot,
+    ) {
+        val settings = GuildWebhookStartupSettings.resolve(
+            System::getenv, plugin.config.getBoolean("discord-webhooks.enabled", false),
+        ) {
+            if (context.storage.dialect != net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect.SQLITE) {
+                null
+            } else try {
+                LocalGuildWebhookKey.loadOrCreate(plugin.dataFolder.toPath()) {
+                    context.storage.connection.connection.use { connection ->
+                        connection.prepareStatement("SELECT 1 FROM guild_discord_webhook_routes LIMIT 1").use { query ->
+                            query.executeQuery().use { !it.next() }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                plugin.logger.warning("Check webhook key ownership and permissions or restore the original key.")
+                null
+            }
+        }
+        if (!settings.setup && !settings.delivery) return
+        val cipher = GuildWebhookCredentialCipher.fromBase64(settings.key)
+        if (cipher == null) {
+            plugin.logger.warning("Guild webhook setup disabled. A valid webhook key is required.")
+            return
+        }
+        val beans = context.foundation.context
+        val handlers = beans.getBean<net.lumalyte.lg.interaction.commands.GuildCommandHandlers>()
+        val platforms = beans.getBean<net.lumalyte.lg.application.services.PlatformDetectionService>()
+        if (settings.delivery) {
+            plugin.server.scheduler.runTaskLater(plugin, Runnable {
+                try {
+                    val connect = { context.storage.connection.connection }
+                    if (startPrivateRelay(plugin, settings, slot, connect) { rose, active ->
+                        val management = handlers.webhookManagement ?: return@startPrivateRelay
+                        management.tryStartInbox(
+                            System.getenv("LUMAGUILDS_DISCORD_INBOX_ENABLED"),
+                            available = { active() && plugin.server.pluginManager.isPluginEnabled("DiscordSRV") },
+                            create = {
+                                val members = context.graph.memberService
+                                net.lumalyte.lg.infrastructure.services.DiscordSrvGuildInbox(
+                                    plugin, rose, management.inbox, connect, members, beans.getBean(), active,
+                                    net.lumalyte.lg.infrastructure.services.CompanionServices(
+                                        members, beans.getBean(), beans.getBean(),
+                                    ),
+                                )
+                            },
+                            unavailable = { plugin.logger.warning("Guild inbox unavailable. Check DiscordSRV and bot configuration.") },
+                        )
+                    }) {
+                        plugin.logger.info("Guild webhook delivery enabled for opted-in streams.")
+                        return@Runnable
+                    }
+                } catch (_: LinkageError) {
+                    // The installed RoseChat may lack the accepted private message hook.
+                } catch (_: Exception) {
+                    // Provider exceptions may contain credentials.
+                }
+                plugin.logger.warning("Guild webhook delivery disabled. Check RoseChat channels and the private classifier.")
+            }, 40L)
+        }
+        if (!settings.setup) return
+        val management = GuildWebhookManagement(
+            plugin, context.storage, cipher, platforms::isBedrockPlayer,
+            deliveryActive = { slot.ingress()?.isAvailable() == true },
+            activityRouteChanged = { guild -> slot.ingress()?.activityRouteChanged(guild) },
+        )
+        shutdown.register(ShutdownStage.TASKS, "Guild webhook settings") {
+            handlers.webhookManagement = null
+            management.close()
+        }
+        plugin.server.pluginManager.registerEvents(management, plugin)
+        handlers.webhookManagement = management
     }
 
     override fun registerCommands(context: ActiveGuildRuntime, shutdown: RuntimeShutdown) {

@@ -32,9 +32,13 @@ class GuildInvitationStatisticsWiringTest {
     fun inviteConfirmationsFailClosedWhenDurablePersistenceFails() {
         val java = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/guild/GuildInviteConfirmationMenu.kt").readText()
         val bedrock = File("src/main/kotlin/net/lumalyte/lg/interaction/menus/bedrock/BedrockGuildInviteConfirmationMenu.kt").readText()
-        assertTrue(java.contains("if (!invitationStored)"))
+        for (menu in listOf(java, bedrock)) {
+            assertTrue(menu.contains("GuildInvitationManager.sendInvite("))
+            assertTrue(menu.contains("GuildInvitationManager.Result.UNAVAILABLE"))
+            assertTrue(menu.contains("GuildInvitationManager.Result.SAVE_FAILED"))
+            assertTrue(menu.contains("feedback.unavailable"))
+        }
         assertTrue(java.contains("menu.guild_confirmation.invite.feedback.failed"))
-        assertTrue(bedrock.contains("if (!invitationStored)"))
         assertTrue(bedrock.contains("bedrock.invite_confirmation.feedback.failed"))
     }
 }

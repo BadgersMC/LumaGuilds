@@ -41,6 +41,11 @@ internal class GuildScheduleRegistration(
     }
 
     private fun startManagedCleanup() {
+        val invitations = scheduler.runTaskTimer(plugin, Runnable {
+            net.lumalyte.lg.infrastructure.services.GuildInvitationManager.cleanupOldInvites()
+        }, 20L, 15L * 60 * 20)
+        shutdown.register(ShutdownStage.TASKS, "expired guild invitations") { invitations.cancel() }
+
         // Child of the Nexus scope; shutdown() cancels/joins only this job and clears form state.
         FormStateManager.start(graph.scope, graph.virtualDispatcher)
         shutdown.register(ShutdownStage.FLUSH, "Bedrock form state") { FormStateManager.shutdown() }
@@ -72,10 +77,19 @@ internal class GuildScheduleRegistration(
     private fun startProjections() {
         val spawnBanners = graph.spawnBannerService
         val projection = graph.guildLeaderboardProjectionService
-        projection.start { changed -> changed.forEach { key -> spawnBanners.refreshLeaderboard(key.type, key.period) } }
+        val mastery = graph.guildAchievementRuntime
         shutdown.register(ShutdownStage.INTEGRATIONS, "guild leaderboard projection") { projection.stop() }
-        spawnBanners.start()
+        projection.start(onMasteryRanks = { ranks ->
+            if (plugin.server.onlinePlayers.isNotEmpty()) {
+                ranks.forEach { (guildId, rank) ->
+                    mastery.shared(guildId, "GUILD_LEADERBOARD_RANK", rank.toString(), absolute = true)
+                }
+            }
+        }) { changed ->
+            changed.forEach { key -> spawnBanners.refreshLeaderboard(key.type, key.period) }
+        }
         shutdown.register(ShutdownStage.INTEGRATIONS, "spawn banner refresh") { spawnBanners.stop() }
+        spawnBanners.start()
 
         val bannermanRenderer = graph.bannermanRenderService
         bannermanRenderer.sweepOrphans()

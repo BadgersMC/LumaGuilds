@@ -144,6 +144,8 @@ internal fun NexusContext.registerEconomyBindings() {
                 }
                 override fun canDeposit(playerId: UUID, guildId: UUID) =
                     allowed(playerId, guildId, RankPermission.DEPOSIT_TO_BANK)
+                override fun canDepositToVault(playerId: UUID, guildId: UUID) =
+                    allowed(playerId, guildId, RankPermission.DEPOSIT_TO_VAULT)
                 override fun canDepositPhysical(playerId: UUID, guildId: UUID) =
                     members.getByPlayerAndGuild(playerId, guildId) != null
                 override fun canWithdraw(playerId: UUID, guildId: UUID) =
@@ -326,7 +328,7 @@ internal fun NexusContext.registerEconomyBindings() {
 private fun vaultPersonalEconomy(): PersonalEconomyPort {
     // Creating the provider method reference links Vault's Economy return type.
     if (Bukkit.getPluginManager().getPlugin("Vault") == null) return PersonalEconomyPort.Unavailable
-    return VaultPersonalEconomyAdapter(::currentVaultEconomy) { Bukkit.getOfflinePlayer(it) }
+    return VaultPersonalEconomyAdapter(::currentVaultEconomy, { Bukkit.getOfflinePlayer(it) })
 }
 
 @Suppress("UNCHECKED_CAST")

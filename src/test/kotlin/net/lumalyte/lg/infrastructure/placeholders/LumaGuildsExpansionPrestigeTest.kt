@@ -1,5 +1,8 @@
 package net.lumalyte.lg.infrastructure.placeholders
 
+import net.lumalyte.lg.application.persistence.PrestigeHistory
+import net.lumalyte.lg.domain.rewards.HallStanding
+import net.lumalyte.lg.infrastructure.services.NexoEmojiService
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -29,6 +32,7 @@ class LumaGuildsExpansionPrestigeTest {
     private val guildService = mockk<GuildService>()
     private val memberService = mockk<MemberService>()
     private val configService = mockk<ConfigService>()
+    private val history = mockk<PrestigeHistory>()
     private val standings = mockk<GuildPrestigeStandings>()
     private val progression = mockk<ProgressionRepository>()
     private val crowned = guild("Vibe", 12)
@@ -42,8 +46,12 @@ class LumaGuildsExpansionPrestigeTest {
     @BeforeEach
     fun setup() {
         stopKoin()
+        val emoji = mockk<NexoEmojiService>()
+        every { emoji.glyphFont(any()) } returns "nexo:default"
         startKoin {
             modules(module {
+                single<NexoEmojiService> { emoji }
+                single<PrestigeHistory> { history }
                 single<GuildService> { guildService }
                 single<MemberService> { memberService }
                 single<ConfigService> { configService }
@@ -61,6 +69,37 @@ class LumaGuildsExpansionPrestigeTest {
         every { standings.standing(climber.id) } returns PrestigeStanding(3, null, 0)
         every { standings.standing(sameTier.id) } returns PrestigeStanding(3, null, 0)
         every { standings.standing(fresh.id) } returns PrestigeStanding(0, null, 0)
+    }
+
+    @Test
+    fun `level hologram ranks completed tiers before capped guilds with the configured badge`() {
+        val legacy = guild("Legacy", 301)
+        val first = guild("WOT", 1)
+        val second = guild("Vibe", 1)
+        val capped = guild("Alpha", 100)
+        val all = setOf(legacy, first, second, capped)
+        every { guildService.getAllGuilds() } returns all
+        all.forEach { every { guildService.getGuild(it.id) } returns it }
+        every { history.standings() } returns listOf(
+            HallStanding(first.id, 1, Instant.EPOCH), HallStanding(second.id, 2, Instant.EPOCH)
+        )
+        every { configService.loadConfig() } returns MainConfig().apply {
+            progression = ProgressionConfig(prestige = PrestigeConfig(badges = listOf("", "&f\uB025", "&f\uB026")))
+        }
+        val expansion = net.lumalyte.lg.interaction.testListenerLumaGuildsExpansion()
+        fun field(key: String) = expansion.onPlaceholderRequest(null, "top_level_$key")
+        assertEquals("Vibe <white><font:nexo:default>\uB026</font></white>", field("1_name"))
+        assertEquals("Vibe", field("1_raw_name"))
+        assertEquals("201", field("1_level"))
+        assertEquals("WOT <white><font:nexo:default>\uB025</font></white>", field("2_name"))
+        assertEquals("101", field("2_value"))
+        assertEquals("101", field("2_level"))
+        assertEquals("Alpha", field("3_name"))
+        assertEquals("Legacy", field("4_name"))
+        assertEquals("100", field("4_level"))
+        assertEquals("", field("5_name"))
+        verify(exactly = 1) { history.standings() }
+        verify(exactly = 0) { progression.getGuildProgression(any()) }
     }
 
     @AfterEach

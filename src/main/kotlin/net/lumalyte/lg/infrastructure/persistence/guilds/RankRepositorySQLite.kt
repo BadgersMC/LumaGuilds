@@ -157,6 +157,18 @@ class RankRepositorySQLite(private val storage: Storage<Database>) : RankReposit
         }
     }
     
+    override fun migrateAndRemove(
+        source: Rank,
+        target: Rank,
+        members: net.lumalyte.lg.application.persistence.MemberRepository,
+        expected: Set<net.lumalyte.lg.domain.entities.Member>,
+    ): Boolean {
+        if (ranks[source.id] != source || ranks[target.id] != target) return false
+        if (members !is MemberRepositorySQLite || !members.migrateRank(source, target, expected)) return false
+        ranks.remove(source.id)
+        return true
+    }
+
     override fun remove(rankId: UUID): Boolean {
         val sql = "DELETE FROM ranks WHERE id = ?"
         

@@ -119,6 +119,7 @@ class GuildRepositorySQLite(
         storage.connection.connection.use {
             it.ensureGuildVaultSchema()
             GuildChatReconnectSettingsSchema.create(it)
+            GuildDiscordBindings.create(it)
             GuildDescriptionSchema.ensure(it)
         }
         createGuildHomesTable()
@@ -582,6 +583,7 @@ class GuildRepositorySQLite(
     }
 
     override fun refreshCachedLevel(guildId: UUID) {
+        if (!guilds.containsKey(guildId)) return
         val row = storage.connection.getResults("SELECT level FROM guilds WHERE id = ?", guildId.toString()).firstOrNull() ?: return
         guilds.computeIfPresent(guildId) { _, latest -> latest.copy(level = row.getInt("level")) }
     }
@@ -590,9 +592,9 @@ class GuildRepositorySQLite(
 
     @Synchronized
     override fun refreshCachedAccess(guildId: UUID) {
-        val cached = guilds[guildId] ?: return
+        if (!guilds.containsKey(guildId)) return
         val row = storage.connection.getFirstRow("SELECT is_open FROM guilds WHERE id = ?", guildId.toString()) ?: return
-        guilds[guildId] = cached.copy(isOpen = row.guildAccessFlag())
+        guilds.computeIfPresent(guildId) { _, latest -> latest.copy(isOpen = row.guildAccessFlag()) }
     }
 
     @Synchronized
@@ -691,25 +693,9 @@ class GuildRepositorySQLite(
                     db.rollback()
                     return false
                 }
-                val legacy = db.prepareStatement(
-                    "SELECT home_world, home_x, home_y, home_z FROM guilds WHERE id = ?"
-                ).use {
-                    it.setString(1, guildId.toString())
-                    it.executeQuery().use { rows ->
-                        if (!rows.next()) {
-                            db.rollback()
-                            return false
-                        }
-                        rows.getString("home_world")?.let { world ->
-                            GuildHome(UUID.fromString(world), net.lumalyte.lg.domain.values.Position3D(
-                                rows.getInt("home_x"), rows.getInt("home_y"), rows.getInt("home_z"),
-                            ))
-                        }
-                    }
-                }
+                // Match preload: named homes supersede the legacy mirror, even if the latter is stale.
                 val rows = readHomeSnapshot(db, guildId)
-                val current = if (rows.isEmpty() && legacy != null) GuildHomes(mapOf("main" to legacy))
-                    else GuildHomes(rows)
+                val current = if (rows.isEmpty()) readLegacyHome(db, guildId) else GuildHomes(rows)
                 val updated = change(db, current)
                 if (updated == null) {
                     db.rollback()
@@ -739,6 +725,19 @@ class GuildRepositorySQLite(
         logger.error("Failed to write named homes for guild $guildId", error)
         false
     }
+
+    private fun readLegacyHome(db: java.sql.Connection, guildId: UUID): GuildHomes =
+        db.prepareStatement("SELECT home_world, home_x, home_y, home_z FROM guilds WHERE id = ?").use {
+            it.setString(1, guildId.toString())
+            it.executeQuery().use { rows ->
+                if (!rows.next()) throw SQLException("Locked guild $guildId disappeared")
+                val world = rows.getString("home_world") ?: return GuildHomes.EMPTY
+                val position = net.lumalyte.lg.domain.values.Position3D(
+                    rows.getInt("home_x"), rows.getInt("home_y"), rows.getInt("home_z"),
+                )
+                GuildHomes(mapOf("main" to GuildHome(UUID.fromString(world), position)))
+            }
+        }
 
     private fun readHomeSnapshot(db: java.sql.Connection, guildId: UUID): Map<String, GuildHome> =
         db.prepareStatement("SELECT name, world_id, x, y, z, allowed_ranks FROM guild_homes WHERE guild_id = ?").use {
@@ -859,6 +858,7 @@ class GuildRepositorySQLite(
             }
             connection.deleteGuildRelations(guildId)
             GuildChatReconnectSettingsSchema.delete(connection, guildId)
+            GuildDiscordBindings.clear(connection, guildId)
             // REQ-163: keep a prestiged guild's name before its reward account goes.
             net.lumalyte.lg.infrastructure.persistence.migrations.PrestigeTombstoneSchema
                 .recordIfPrestiged(connection, guildId, deletedAt)
@@ -1316,6 +1316,7 @@ class GuildRepositorySQLite(
                 try {
                     lockGuildBeforeDeletion(connection, guildId)
                     GuildChatReconnectSettingsSchema.delete(connection, guildId)
+                    GuildDiscordBindings.clear(connection, guildId)
                     deleteRewardOwnershipState(connection, guildId)
                     connection.prepareStatement("DELETE FROM guild_progression WHERE guild_id = ?").use {
                         it.setString(1, guildId.toString())

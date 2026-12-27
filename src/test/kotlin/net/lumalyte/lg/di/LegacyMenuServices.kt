@@ -78,6 +78,7 @@ internal fun Scope.legacyMenuServices(factory: MenuFactory): MenuServices {
         guildKillLog = lazy { scope.get<net.lumalyte.lg.application.persistence.GuildKillLog>() },
         guildPrestigeStandings = lazy { scope.get<net.lumalyte.lg.application.services.GuildPrestigeStandings>() },
         guildBanService = lazy { scope.get<net.lumalyte.lg.application.services.GuildBanService>() },
+        membershipHistory = lazy { scope.get<net.lumalyte.lg.application.persistence.MembershipHistoryRepository>() },
         diplomacyLog = lazy { scope.get<net.lumalyte.lg.application.services.DiplomacyLog>() },
         prestigeHistory = lazy { scope.get<net.lumalyte.lg.application.persistence.PrestigeHistory>() },
         langService = lazy { scope.get<net.badgersmc.nexus.i18n.LangService>() },

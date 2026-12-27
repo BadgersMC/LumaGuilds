@@ -16,7 +16,6 @@ import net.lumalyte.lg.domain.values.Position3D
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.interaction.commands.GuildCommandDependencies
 import net.lumalyte.lg.interaction.commands.GuildCommandHandlers
-import net.lumalyte.lg.utils.GuildHomeSafety
 import org.bukkit.Location
 import org.bukkit.Server
 import org.bukkit.World
@@ -73,10 +72,11 @@ class NexusGuildRenameEndToEndTest {
         val lang = mockk<LangService>(relaxed = true)
         val guilds = mockk<GuildService>(relaxed = true)
         val config = mockk<ConfigService>()
-        every { config.loadConfig() } returns MainConfig().apply {
+        val settings = MainConfig().apply {
             guild.homeTeleportCooldownSeconds = 120
-            guild.homeTeleportSafetyCheck = false
+            guild.homeTeleportSafetyCheck = true
         }
+        every { config.loadConfig() } returns settings
         val deps = dependencies(lang, guilds, mockk(), config)
         val playerId = UUID.randomUUID()
         val player = mockk<Player>(relaxed = true)
@@ -85,6 +85,8 @@ class NexusGuildRenameEndToEndTest {
         val guildId = UUID.randomUUID()
         val guild = mockk<Guild> { every { id } returns guildId }
         every { guilds.getPlayerGuilds(playerId) } returns setOf(guild)
+        every { guilds.getGuildByName("Own") } returns guild
+        every { guilds.canUseOwnAllyHome(playerId, guildId, 1) } returns true
         val worldId = UUID.randomUUID()
         val world = mockk<World>(relaxed = true)
         every { world.uid } returns worldId
@@ -92,6 +94,9 @@ class NexusGuildRenameEndToEndTest {
         every { player.server } returns server
         every { server.getWorld(worldId) } returns world
         every { player.location } returns Location(world, 0.0, 64.0, 0.0)
+        every { world.maxHeight } returns 320
+        every { world.getBlockAt(any<Location>()).type } returns org.bukkit.Material.LAVA
+        every { guilds.getAllyHome(guildId, 1) } returns GuildHome(worldId, Position3D(4, 64, 5))
         every { guilds.getHome(guildId, "main") } returns GuildHome(worldId, Position3D(1, 64, 3))
         every { deps.guildHomeActivationService.value.isActive(guildId, "main") } returns true
         every { guilds.canUseHome(playerId, guildId, "main") } returns true
@@ -100,18 +105,19 @@ class NexusGuildRenameEndToEndTest {
         var coolingDown = false
         every { teleports.startHomeTeleport(player, any(), any(), any()) } answers {
             val recheck = thirdArg<(() -> Boolean)?>()
-            if (recheck != null) kotlin.test.assertTrue(recheck(), "main home must still match the saved world and position")
+            kotlin.test.assertTrue(requireNotNull(recheck)(), "home must still match the saved world and position")
             if (coolingDown) player.sendMessage(net.kyori.adventure.text.Component.text("cooldown"))
             else coolingDown = true
         }
-        every { teleports.startHomeTeleport(player, any(), null, null) } answers { coolingDown = true }
         val providers = NexusGuildCommandParityTest.suggestionKeys.associateWith {
             SuggestionProvider<CommandSourceStack> { _, builder -> builder.buildFuture() }
         }
         val dispatcher = guildDispatcher(mapOf(GuildCommandHandlers::class to GuildCommandHandlers(deps)), providers).dispatcher
         val source = mockk<CommandSourceStack> { every { sender } returns player }
-        GuildHomeSafety.checkAndRemember(player, Location(null, 1.0, 2.0, 3.0))
+        kotlin.test.assertEquals(1, dispatcher.execute("g allyhome Own", source))
+        verify(exactly = 0) { teleports.startHomeTeleport(player, any(), any(), any()) }
         kotlin.test.assertEquals(1, dispatcher.execute("g allyhome confirm", source))
+        settings.guild.homeTeleportSafetyCheck = false
         kotlin.test.assertEquals(1, dispatcher.execute("guild home", source))
         verify(exactly = 2) { teleports.startHomeTeleport(player, any(), any(), any()) }
         verify(exactly = 0) { teleports.startTeleport(player, any(), any()) }
@@ -161,6 +167,57 @@ class NexusGuildRenameEndToEndTest {
         verify(exactly = 0) { guilds.renameHome(any(), any(), any(), any()) }
         dispatcher.execute(cmd, source)
         verify(exactly = 1) { guilds.renameHome(guildId, homeName, "new_base", playerId) }
+    }
+
+    @Test
+    fun `setallyhome reports the actual blocker before reading location or saving`() {
+        val lang = mockk<LangService>(relaxed = true)
+        val guilds = mockk<GuildService>(relaxed = true)
+        val deps = dependencies(lang, guilds, mockk(), mockk(relaxed = true))
+        val player = mockk<Player>(relaxed = true)
+        val playerId = UUID.randomUUID()
+        val guildId = UUID.randomUUID()
+        val guild = mockk<Guild> { every { id } returns guildId }
+        every { player.uniqueId } returns playerId
+        every { player.hasPermission(any<String>()) } returns true
+        every { guilds.getPlayerGuilds(playerId) } returns setOf(guild)
+        val handlers = GuildCommandHandlers(deps)
+        val dispatcher = guildDispatcher(
+            mapOf(GuildCommandHandlers::class to handlers, LangService::class to lang),
+            NexusGuildCommandParityTest.suggestionKeys.associateWith {
+                SuggestionProvider<CommandSourceStack> { _, builder -> builder.buildFuture() }
+            },
+        ).dispatcher
+        val source = mockk<CommandSourceStack>().also { every { it.sender } returns player }
+        fun attempt(suffix: String = "") = dispatcher.execute("guild setallyhome$suffix", source)
+        val perk = net.lumalyte.lg.domain.values.PerkType.ALLY_HOME_ACCESS
+        val rewards = deps.progressionService.value
+        attempt(" 2")
+        verify { lang.msg("command.guild.allyhome.second_locked") }
+        verify(exactly = 0) { guilds.hasPermission(any(), any(), any()) }
+        attempt()
+        verify { lang.msg("menu.ally_home_access.permission_denied") }
+        verify(exactly = 0) { rewards.hasPerkUnlocked(any(), any()) }
+        every { guilds.hasPermission(playerId, guildId, RankPermission.MANAGE_HOME) } returns true
+        attempt()
+        verify { lang.msg("menu.allied_homes.locked.feedback_v2") }
+        every { rewards.hasPerkUnlocked(guildId, perk) } throws IllegalStateException("offline")
+        attempt()
+        verify(exactly = 1) { lang.msg("command.migrated.guild.setallyhome.save_failed") }
+        verify(exactly = 0) { player.location }
+        verify(exactly = 0) { guilds.setAllyHome(any(), any(), any(), any()) }
+
+        val world = mockk<World>()
+        every { world.uid } returns UUID.randomUUID()
+        every { player.location } returns Location(world, 0.0, 64.0, 0.0)
+        every { rewards.hasPerkUnlocked(guildId, perk) } returns true
+        attempt()
+        verify(exactly = 1) { guilds.setAllyHome(guildId, any(), playerId, 1) }
+        verify(exactly = 2) { lang.msg("command.migrated.guild.setallyhome.save_failed") }
+        every { guilds.allyHomeSlots(guildId) } returns 2
+        every { guilds.setAllyHome(guildId, any(), playerId, 2) } returns true
+        attempt(" 2")
+        verify { lang.msg("command.guild.allyhome.second_set") }
     }
 
     private fun dependencies(

@@ -61,6 +61,32 @@ internal class GuildChatListenerTest {
     }
 
     @Test
+    fun missingPrivateClassificationBlocksAdminChatBeforeJoin() {
+        val channel = mockk<net.lumalyte.lg.infrastructure.services.LumaGuildsChannel>()
+        every { adapter.getChannel(ChatChannelIds.ADMINCHAT) } returns channel
+        every { player.hasPermission("lumaguilds.guild.chat") } returns true
+        every { channel.channelType } returns net.lumalyte.lg.infrastructure.services.LumaGuildsChannelType.ADMINCHAT
+        every { channel.hasPrivateClassification() } returns false
+        every { adapter.getCurrentChannel(player) } returns defaultChannel
+        assertFalse(listener.canUseAdminChat(player))
+        assertNull(listener.adminChat(player, "private message"))
+        verify(exactly = 0) { channel.canJoinByCommand(any()) }
+        verify(exactly = 0) { adapter.quickChat(any(), any(), any()) }
+    }
+
+    @Test
+    fun adminChatRejectsAnOrdinaryChannelAndNeverSendsToGlobal() {
+        every { adapter.getChannel(ChatChannelIds.ADMINCHAT) } returns otherChannel
+        every { adapter.getCurrentChannel(player) } returns defaultChannel
+        every { player.hasPermission("lumaguilds.guild.chat") } returns true
+        assertFalse(listener.canUseAdminChat(player))
+        assertNull(listener.adminChat(player, "private message"))
+        assertNull(listener.adminChat(player, null))
+        verify(exactly = 0) { adapter.quickChat(any(), any(), any()) }
+        verify(exactly = 0) { adapter.switchChannel(any(), any()) }
+    }
+
+    @Test
     fun `listener is constructor injected without Koin service location`() {
         assertFalse(org.koin.core.component.KoinComponent::class.java.isAssignableFrom(GuildChatListener::class.java))
     }

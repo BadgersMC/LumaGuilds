@@ -46,6 +46,31 @@ class NexusGuildCommandDispatchTest {
     }
 
     @Test
+    fun progressionRequiresMenuPermissionAndTakesNoGuildName() {
+        val allowed = source(player("lumaguilds.guild.menu"))
+        assertThrows<CommandSyntaxException> { guild.dispatcher.execute("g progression", source(player())) }
+        assertThrows<CommandSyntaxException> { guild.dispatcher.execute("guild progression Other", allowed) }
+        guild.dispatcher.execute("g progression", allowed)
+    }
+
+    @Test
+    fun guildAdminChatRequiresChatPermission() {
+        val route = "g adminchat quick"
+        assertThrows<CommandSyntaxException> { guild.dispatcher.execute(route, source(player())) }
+        assertEquals(1, guild.dispatcher.execute(route, source(player("lumaguilds.guild.chat"))))
+    }
+
+    @Test
+    fun webhookRequiresGuildChatPermission() {
+        val route = "g webhook guild connect"
+        assertThrows<com.mojang.brigadier.exceptions.CommandSyntaxException> {
+            guild.dispatcher.execute(route, source(player()))
+        }
+        val authorized = player("lumaguilds.guild.chat")
+        assertEquals(1, guild.dispatcher.execute(route, source(authorized)))
+    }
+
+    @Test
     fun `Paper registrar attaches guild alias to the shared handler`() {
         val player = player(all = true)
         val dispatcher = guild.dispatcher
@@ -83,6 +108,14 @@ class NexusGuildCommandDispatchTest {
         Case("ranks chat", "guild ranks chat on") { onRanksChat(it, "on") },
         Case("emoji", "guild emoji") { onEmoji(it, null) },
         Case("emoji", "guild emoji :fire:") { onEmoji(it, ":fire:") },
+        Case("adminchat", "guild adminchat") { onAdminChat(it, null) },
+        Case("adminchat", "guild adminchat quick") { onAdminChat(it, "quick") },
+        Case("webhook", "guild webhook") { onWebhook(it, null, null) },
+        Case("webhook", "guild webhook activity") { onWebhook(it, "activity", null) },
+        Case("webhook", "guild webhook activity disconnect") { onWebhook(it, "activity", "disconnect") },
+        Case("roster", "guild roster") { onRoster(it, null) },
+        Case("roster", "guild roster 2") { onRoster(it, "2") },
+        Case("rosternote", "guild rosternote stint-id sample departure note") { onRosterNote(it, "stint-id", "sample departure note") },
         Case("history", "guild history Some Player") { onHistory(it, "Some Player") },
         Case("chatsettings", "guild chatsettings") { onChatSettings(it) },
         Case("chat", "guild chat") { onGuildChat(it) },
@@ -105,6 +138,7 @@ class NexusGuildCommandDispatchTest {
         Case("quest menu", "guild quest menu") { onQuestMenu(it) },
         Case("leaderboard", "guild leaderboard") { onLeaderboard(it) },
         Case("menu", "guild menu") { onMenu(it) },
+        Case("progression", "guild progression") { onProgression(it) },
         Case("invite", "guild invite Steve") { onInvite(it, "Steve") },
         Case("join", "guild join Iron Order") { onJoin(it, "Iron Order") },
         Case("accept", "guild accept Iron Order") { onJoin(it, "Iron Order") },
@@ -150,7 +184,7 @@ class NexusGuildCommandDispatchTest {
 
     @Test
     fun `cases cover legacy and fork guild routes`() {
-        assertEquals(68 + 1, cases.map { it.path }.toSet().size)
+        assertEquals(72 + 2, cases.map { it.path }.toSet().size)
     }
 
     @Test

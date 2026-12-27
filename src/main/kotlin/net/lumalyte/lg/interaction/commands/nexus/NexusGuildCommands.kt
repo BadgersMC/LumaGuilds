@@ -158,6 +158,31 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
         @Arg("emoji", required = false) @Greedy @Suggests(UNLOCKED_EMOJIS) emoji: String? = null,
     ) = handlers.onEmoji(player, emoji)
 
+    @Subcommand("adminchat")
+    @PlayerOnly
+    @Permission("lumaguilds.guild.chat")
+    fun adminChat(@Context player: Player, @Arg("action", required = false) @Greedy action: String? = null) =
+        handlers.onAdminChat(player, action)
+
+    @Subcommand("webhook")
+    @PlayerOnly
+    @Permission("lumaguilds.guild.chat")
+    fun webhook(
+        @Context player: Player,
+        @Arg("stream", required = false) stream: String? = null,
+        @Arg("action", required = false) @Greedy action: String? = null,
+    ) = handlers.onWebhook(player, stream, action)
+
+    @Subcommand("roster")
+    @PlayerOnly
+    fun roster(@Context player: Player, @Arg("page", required = false) @Greedy @Suggests(ALLY_SLOTS) page: String? = null) =
+        handlers.onRoster(player, page)
+
+    @Subcommand("rosternote")
+    @PlayerOnly
+    fun rosterNote(@Context player: Player, @Arg("stint") stint: String, @Arg("text") @Greedy text: String) =
+        handlers.onRosterNote(player, stint, text)
+
     @Subcommand("history")
     @Permission("lumaguilds.guild.history")
     @PlayerOnly
@@ -263,6 +288,11 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @Permission("lumaguilds.guild.leaderboard")
     @PlayerOnly
     fun leaderboard(@Context player: Player) = handlers.onLeaderboard(player)
+
+    @Subcommand("progression")
+    @Permission("lumaguilds.guild.menu")
+    @PlayerOnly
+    fun progression(@Context player: Player) = handlers.onProgression(player)
 
     @Subcommand("menu")
     @Permission("lumaguilds.guild.menu")

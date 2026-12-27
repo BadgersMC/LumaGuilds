@@ -37,6 +37,9 @@ internal object GuildDialogText {
                 val width =
                     when {
                         code == '\n'.code -> 0
+                        // Compass Starfire badges have 14 or 15 occupied columns at 9/16 scale.
+                        // Both round to 8px plus 1px spacing. Keep unknown fonts on the safe fallback.
+                        font == "nexo:default" && code in 0xB025..0xB02A -> 18
                         icons && font == "lumaguilds:dialog_icons" -> 22
                         font == null || font == "minecraft:default" -> advances[code]?.first ?: return false
                         else -> extraAdvance(font, code) ?: return false

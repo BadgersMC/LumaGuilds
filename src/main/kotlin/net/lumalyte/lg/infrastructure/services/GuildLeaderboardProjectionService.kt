@@ -31,6 +31,8 @@ data class GuildLeaderboardProjectionResult(
     val changedBoards: Set<GuildLeaderboardProjectionKey>,
     val rowsWritten: Int,
     val rowsDeleted: Int,
+    /** Best current positive-score placement on a fully reconciled public banner board. */
+    val masteryRanks: Map<UUID, Int>,
 )
 
 class GuildLeaderboardProjectionService(
@@ -43,26 +45,51 @@ class GuildLeaderboardProjectionService(
     private val leaderboardRepository: LeaderboardRepository,
 ) {
     private val logger = LoggerFactory.getLogger(GuildLeaderboardProjectionService::class.java)
-    private val running = AtomicBoolean(false)
+    @Volatile private var active: Any? = null
+    // A previous schedule may still be completing a database write after stop().
+    private val writing = AtomicBoolean(false)
     private var task: BukkitTask? = null
 
-    fun start(onChanged: (Set<GuildLeaderboardProjectionKey>) -> Unit = {}) {
+    fun start(
+        onMasteryRanks: (Map<UUID, Int>) -> Unit = {},
+        onChanged: (Set<GuildLeaderboardProjectionKey>) -> Unit = {},
+    ) {
         if (task != null) return
+        val schedule = Any()
+        val running = AtomicBoolean(false)
+        active = schedule
         task = plugin.server.scheduler.runTaskTimer(
             plugin,
             Runnable {
-                if (!running.compareAndSet(false, true)) return@Runnable
+                if (active !== schedule || writing.get() || !running.compareAndSet(false, true)) return@Runnable
                 val snapshot = runCatching { captureSnapshot() }.getOrElse { error ->
                     running.set(false)
                     logger.error("Failed to capture guild leaderboard projection snapshot", error)
                     return@Runnable
                 }
-                plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable worker@{
                     try {
-                        val result = reconcile(snapshot)
-                        if (result.changedBoards.isNotEmpty() && plugin.isEnabled) {
-                            plugin.server.scheduler.runTask(plugin, Runnable {
-                                onChanged(result.changedBoards)
+                        if (active !== schedule || !plugin.isEnabled) return@worker
+                        if (!writing.compareAndSet(false, true)) return@worker
+                        val result = try {
+                            if (active !== schedule) return@worker
+                            reconcile(snapshot)
+                        } finally {
+                            writing.set(false)
+                        }
+                        if ((result.changedBoards.isNotEmpty() || result.masteryRanks.isNotEmpty()) && plugin.isEnabled) {
+                            plugin.server.scheduler.runTask(plugin, Runnable publish@{
+                                if (active !== schedule || !plugin.isEnabled) return@publish
+                                try {
+                                    if (result.changedBoards.isNotEmpty()) onChanged(result.changedBoards)
+                                } catch (error: Exception) {
+                                    logger.error("Failed to refresh guild leaderboard displays", error)
+                                }
+                                try {
+                                    if (active === schedule && plugin.isEnabled && result.masteryRanks.isNotEmpty()) onMasteryRanks(result.masteryRanks)
+                                } catch (error: Exception) {
+                                    logger.error("Failed to publish guild leaderboard mastery standings", error)
+                                }
                             })
                         }
                     } catch (error: Exception) {
@@ -78,6 +105,7 @@ class GuildLeaderboardProjectionService(
     }
 
     fun stop() {
+        active = null
         task?.cancel()
         task = null
     }
@@ -146,17 +174,21 @@ class GuildLeaderboardProjectionService(
         )
 
         val changedBoards = linkedSetOf<GuildLeaderboardProjectionKey>()
+        val masteryRanks = mutableMapOf<UUID, Int>()
         var rowsWritten = 0
         var rowsDeleted = 0
         boards.forEach { board ->
             val result = reconcileBoard(board)
+            for ((guildId, rank) in result.masteryRanks) {
+                masteryRanks.merge(guildId, rank, ::minOf)
+            }
             rowsWritten += result.rowsWritten
             rowsDeleted += result.rowsDeleted
             if (result.changed) {
                 changedBoards += GuildLeaderboardProjectionKey(board.type, board.period)
             }
         }
-        return GuildLeaderboardProjectionResult(changedBoards, rowsWritten, rowsDeleted)
+        return GuildLeaderboardProjectionResult(changedBoards, rowsWritten, rowsDeleted, masteryRanks)
     }
 
     private fun reconcileBoard(board: Board): BoardResult {
@@ -173,8 +205,13 @@ class GuildLeaderboardProjectionService(
         val duplicateIds = grouped.filterValues { it.size > 1 }.keys
         val staleIds = grouped.keys - board.values.keys
         var rowsDeleted = 0
+        var complete = existing.size == existingCount && existing.all {
+            it.entityType == EntityType.GUILD && it.leaderboardType == board.type && it.period == board.period
+        }
         (duplicateIds + staleIds).forEach { guildId ->
-            rowsDeleted += leaderboardRepository.deleteLeaderboardEntries(board.type, guildId, board.period)
+            val deleted = leaderboardRepository.deleteLeaderboardEntries(board.type, guildId, board.period)
+            if (deleted != grouped.getValue(guildId).size) complete = false
+            rowsDeleted += deleted
         }
 
         val canonical = grouped
@@ -218,6 +255,11 @@ class GuildLeaderboardProjectionService(
             changed = rowsDeleted > 0 || rowsWritten > 0,
             rowsWritten = rowsWritten,
             rowsDeleted = rowsDeleted,
+            // A batch may report partial success. Check *all* writes and cleanup before issuing irreversible XP.
+            // Even an unchanged board is evidence: players joining later or missed during downtime can catch up.
+            masteryRanks = if (complete && rowsWritten == writes.size && ranked.all { it.value.isFinite() }) {
+                ranked.take(MAX_MASTERY_RANK).filter { it.value > 0 }.associate { it.entityId to it.rank }
+            } else emptyMap(),
         )
     }
 
@@ -242,12 +284,14 @@ class GuildLeaderboardProjectionService(
     )
 
     private data class BoardResult(
+        val masteryRanks: Map<UUID, Int>,
         val changed: Boolean,
         val rowsWritten: Int,
         val rowsDeleted: Int,
     )
 
     companion object {
+        private const val MAX_MASTERY_RANK = 10 // "Climbing the Ranks"; "The 1%" is its top-three subset.
         internal const val REFRESH_TICKS = 20L * 30L
     }
 }

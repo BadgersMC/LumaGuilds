@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.application.services.GuildInfoPrestige
+
 import io.mockk.every
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.lumalyte.lg.application.persistence.PrestigeHistory
@@ -28,9 +30,26 @@ internal class GuildInfoPrestigeMenuTest : GuildRankMenuFixture() {
     }
 
     @Test
+    fun `info display uses completed bands and caps unearned levels`() {
+        val first = GuildInfoPrestige.Entry(1, Instant.EPOCH, false)
+        val tier = GuildInfoPrestige.Prestiged(listOf(first))
+        assertTrue(tier.displayedLevel(60) == 160)
+        assertTrue(tier.displayedLevel(150) == 200)
+        assertTrue(GuildInfoPrestige.None.displayedLevel(101) == 100)
+        assertTrue(GuildInfoPrestige.Unavailable.displayedLevel(101) == 100)
+    }
+
+    @Test
     fun `java info menu lists each prestige with its date and server-first mark`() {
         stubHistory()
         GuildInfoMenu(MenuNavigator(player), player, guild, services = javaALegacyMenuServices()).open()
+        val total = (200 + guild.level.coerceIn(1, 100)).toString()
+        val inventory = player.openInventory.topInventory
+        val plain = PlainTextComponentSerializer.plainText()
+        val title = plain.serialize(checkNotNull(inventory.getItem(3)?.itemMeta?.itemName()))
+        assertTrue(title.endsWith(total), title)
+        val summary = plain.serialize(checkNotNull(inventory.getItem(4)?.lore()).first())
+        assertTrue(summary.contains("ᴘʀᴇꜱᴛɪɢᴇ II") && summary.endsWith(total), summary)
         val lore = checkNotNull(player.openInventory.topInventory.getItem(5)?.lore())
             .map(PlainTextComponentSerializer.plainText()::serialize)
         // REQ-237: each line leads with that tier's badge glyph.
@@ -43,6 +62,7 @@ internal class GuildInfoPrestigeMenuTest : GuildRankMenuFixture() {
     fun `bedrock info form has a prestige section`() {
         stubHistory()
         val form = BedrockGuildInfoMenu(MenuNavigator(player), player, guild, Logger.getAnonymousLogger(), dependencies = net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies()).getForm() as SimpleForm
+        assertTrue(form.content().contains((200 + guild.level.coerceIn(1, 100)).toString()), form.content())
         assertTrue(form.content().contains("ᴄᴜʀʀᴇɴᴛ: ᴘʀᴇꜱᴛɪɢᴇ II"), form.content())
         assertTrue(form.content().contains("ᴘʀᴇꜱᴛɪɢᴇ II · Nov 08, 2026 ✦ ꜰɪʀꜱᴛ ᴏɴ ᴛʜᴇ ꜱᴇʀᴠᴇʀ"), form.content())
     }

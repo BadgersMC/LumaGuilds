@@ -130,7 +130,16 @@ class GuildGoldService(
 
     /** Largest deposit affordable from physical inventory, including fees and bank headroom. */
     fun maximumPhysicalDeposit(guildId: UUID, playerId: UUID): Long {
-        val available = physicalGold.availableValue(playerId)?.coerceAtLeast(0) ?: return 0
+        return maximumDeposit(guildId, physicalGold.availableValue(playerId) ?: 0)
+    }
+
+    fun walletBalance(playerId: UUID): Long? = personalEconomy.walletBalance(playerId)
+
+    fun maximumWalletDeposit(guildId: UUID, playerId: UUID): Long =
+        maximumDeposit(guildId, (walletBalance(playerId) ?: 0).coerceAtMost(Int.MAX_VALUE.toLong()))
+
+    private fun maximumDeposit(guildId: UUID, available: Long): Long {
+        if (available <= 0) return 0
         val settings = settingsProvider.settingsFor(guildId)
         val policy = settings.policy
         var low = 0L
@@ -307,11 +316,13 @@ class GuildGoldService(
         return completeExternal(request.transactionId, applied)
     }
 
-    fun depositPersonal(request: PersonalGoldRequest): GuildGoldResult {
+    fun depositPersonal(request: PersonalGoldRequest, viaVault: Boolean = false, expectedCost: Long? = null): GuildGoldResult {
         if (!personalEconomy.isAvailable()) {
             return GuildGoldResult.Rejected(GuildGoldRejection.EXTERNAL_UNAVAILABLE)
         }
-        if (!authorization.canDeposit(request.playerId, request.guildId)) {
+        val allowed = if (viaVault) authorization.canDepositToVault(request.playerId, request.guildId)
+            else authorization.canDeposit(request.playerId, request.guildId)
+        if (!allowed) {
             return GuildGoldResult.Rejected(GuildGoldRejection.UNAUTHORIZED)
         }
         val settings = settingsProvider.settingsFor(request.guildId)
@@ -327,6 +338,14 @@ class GuildGoldService(
         val fee = GuildGoldCalculator.depositFee(policy, request.amount)
         val externalDebit = exactAdd(request.amount, fee)
             ?: return GuildGoldResult.Rejected(GuildGoldRejection.INVALID_AMOUNT)
+        if (expectedCost != null && externalDebit != expectedCost) {
+            return GuildGoldResult.Rejected(GuildGoldRejection.INVALID_AMOUNT)
+        }
+        if (expectedCost != null) {
+            val bank = walletBalance(request.playerId)
+                ?: return GuildGoldResult.Rejected(GuildGoldRejection.EXTERNAL_UNAVAILABLE)
+            if (bank < externalDebit) return GuildGoldResult.Rejected(GuildGoldRejection.INSUFFICIENT_FUNDS)
+        }
         val mutation = personalMutation(request, GuildGoldDirection.CREDIT, fee)
         existingDepositResultOrPrepare(mutation)?.let { return it }
 

@@ -9,6 +9,17 @@ import kotlin.test.assertEquals
 class LumaGuildsChannelRankFormatTest {
 
     @Test
+    fun reservedChannelMismatchNeverBecomesOrdinaryGuildChat() {
+        for ((id, raw) in listOf("guild-modchat" to "GUILD", "guild-ally" to "MODCHAT",
+            "guild" to "ALLY", "guild-adminchat" to "GUILD", "guild-modchat" to "MODCAHT")) {
+            val channel = LumaGuildsChannel(mockk<ChannelProvider>(relaxed = true),
+                dependencies = net.lumalyte.lg.interaction.testListenerLumaGuildsChannelDependencies())
+            channel.onLoad(id, YamlConfiguration().apply { set("channel-type", raw) })
+            assertEquals("DENIED", channel.channelType.name, id)
+        }
+    }
+
+    @Test
     fun `guild channel decorates chat and shout formats with current guild rank`() {
         val channel = LumaGuildsChannel(mockk<ChannelProvider>(relaxed = true),
             dependencies = net.lumalyte.lg.interaction.testListenerLumaGuildsChannelDependencies(),

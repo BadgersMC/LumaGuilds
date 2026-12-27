@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.application.services.captureNotices
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -17,6 +18,18 @@ import kotlin.test.assertTrue
 
 /** Regression coverage for personal invite blocking and compatibility boundaries. */
 internal class GuildInvitationManagerInviteBlockTest {
+    @Test
+    fun onlyPersistedInvitationsPublishWithoutNames() {
+        every { blocks.refusesGuildInvite(invited, guild, inviter) } returnsMany listOf(true, false, false)
+        every { repository.add(any()) } returnsMany listOf(false, true)
+        GuildInvitationManager.initialize(repository, bans, blocks)
+        val notices = captureNotices {
+            repeat(2) { assertFalse(GuildInvitationManager.addInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME)) }
+            assertTrue(GuildInvitationManager.addInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
+        }
+        assertEquals(Triple(guild, "invites", "A guild invitation was sent."), notices.single())
+    }
+
     private val invited = UUID.randomUUID()
     private val inviter = UUID.randomUUID()
     private val guild = UUID.randomUUID()
@@ -34,6 +47,8 @@ internal class GuildInvitationManagerInviteBlockTest {
         every { blocks.refusesGuildInvite(invited, guild, inviter) } returns true
         GuildInvitationManager.initialize(repository, bans, blocks)
         assertFalse(GuildInvitationManager.addInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
+        assertEquals(GuildInvitationManager.Result.UNAVAILABLE,
+            GuildInvitationManager.sendInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
         verify(exactly = 0) { repository.add(any()) }
     }
 
@@ -70,6 +85,21 @@ internal class GuildInvitationManagerInviteBlockTest {
         assertTrue(GuildInvitationManager.addInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
         assertEquals(1, providerCalls)
         verify(exactly = 1) { repository.add(any()) }
+    }
+
+    @Test
+    fun saveFailureAndBanAreDistinctAndNeitherNotifies() {
+        every { blocks.refusesGuildInvite(invited, guild, inviter) } returns false
+        every { bans.isBanned(guild, invited) } returnsMany listOf(true, false)
+        every { repository.add(any()) } returns false
+        var notifications = 0
+        GuildInvitationManager.initialize(repository, bans, blocks) { notifications++; null }
+        assertEquals(GuildInvitationManager.Result.UNAVAILABLE,
+            GuildInvitationManager.sendInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
+        assertEquals(GuildInvitationManager.Result.SAVE_FAILED,
+            GuildInvitationManager.sendInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
+        verify(exactly = 1) { repository.add(any()) }
+        assertEquals(0, notifications)
     }
 
     private companion object {

@@ -17,6 +17,8 @@ class LumaGuildsChannelProvider(
     override val channelDependencies: LumaGuildsChannelDependencies,
 ) : ChannelProvider(), LumaGuildsChannelDependencySource {
 
+    internal var webhookSlot: GuildWebhookRuntimeSlot? = null
+
     internal fun unregisterFrom(manager: ChannelManager) {
         manager.channelProviders.entries.removeIf { it.value === this }
         manager.channels.entries.removeIf { it.value.provider === this }

@@ -14,6 +14,13 @@
 # mariadb: Production-grade MySQL/MariaDB database (recommended for production)
 database_type: sqlite
 
+# Discord delivery stays off unless enabled here or by the operator environment.
+# Local mode requires SQLite, an owner-only key on POSIX, and the EnthusiaStaff private classifier.
+# Back up webhook-credentials/key securely; existing routes cannot be opened with a different key.
+# Guild owners still have to opt in separately for each destination. Applies on server startup.
+discord-webhooks:
+  enabled: false
+
 # Recruitment board and private in-game applications.
 recruitment:
   maximum_applications: 3
@@ -137,6 +144,10 @@ web_api:
   # How many member UUIDs to include per guild (for player-head rotation
   # on the site if it doesn't render the banner).
   top_members_per_guild: 5
+  # Add each guild's Hall statue outfit to /api/community/prestige (REQ-309).
+  # Turn this on only once the website accepts it: a website that does not know
+  # the field rejects the whole feed.
+  prestige_statues: false
 
 # =====================================
 # Guild System Configuration
@@ -1153,3 +1164,7 @@ strikes:
     # punishment time, attribute to the player's current guild instead
     # (maximizes coverage of the "most troublesome guild" ranking).
     fallback_to_current_guild: true
+
+koth:
+  # Permanent XP per public Guild win, including each Blitz round. 0 disables win XP.
+  guild-win-xp: 50000

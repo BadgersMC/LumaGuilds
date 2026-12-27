@@ -755,7 +755,7 @@ Design, decisions and evidence: [the prestige advancements plan](plans/2026-11-0
 **Event-driven.** WHEN a player runs /party THE SYSTEM SHALL open their guild's party menu; WHEN they run /party invite without a guild THE SYSTEM SHALL open the guild-invite page for their guild's party, or the party creation menu IF their guild has no party.
 
 ### REQ-211
-**Event-driven.** WHEN a player with Manage Parties runs /party invite with a guild name THE SYSTEM SHALL invite that guild to their guild's party, first creating a party IF their guild has none, and SHALL tell the invited guild's online members how to accept.
+**Event-driven.** WHEN a player with Manage Parties runs /party invite with a guild name THE SYSTEM SHALL invite that guild to their guild's party, first creating a party IF their guild has none, and SHALL tell the invited guild's online members how to accept. For every saved party invite, THE SYSTEM SHALL send the announcement once to each online member of either the inviting or invited guild and SHALL NOT announce it to other players.
 
 ### REQ-212
 **Event-driven.** WHEN a player with Manage Parties runs /party accept, /party deny or /party cancel with a guild name THE SYSTEM SHALL accept or deny that guild's request to their guild, or cancel their guild's request to that guild; WHEN no guild is named THE SYSTEM SHALL list the matching requests with clickable actions.
@@ -788,7 +788,7 @@ Design, decisions and evidence: [the prestige advancements plan](plans/2026-11-0
 **State-driven.** WHILE a player is online in a guild THE SYSTEM SHALL check, when they join and every minute, the guild's current member count and the number of whole days since the guild was created, and SHALL award member-count advancements at 10, 25 and 50 members and guild-age advancements at 30, 180 and 365 days.
 
 ### REQ-226
-**Ubiquitous.** THE SYSTEM SHALL count combined play hours without a ceiling, so play-hour advancements above 1,000 hours can be earned, and the advancement inspector SHALL state each advancement's own goal.
+**Ubiquitous.** THE SYSTEM SHALL sum play ticks for all eligible members before converting to whole hours, without a game-defined ceiling, so play-hour advancements above 1,000 hours can be earned, and the advancement inspector SHALL state each advancement's own goal.
 
 ### REQ-227
 **Event-driven.** WHEN a member of a guild completes a guild advancement that carries a guild XP reward THE SYSTEM SHALL award that guild XP to the member's guild once, using a payout ID fixed per guild and advancement, so later members completing the same advancement, restarts and retries never pay that guild again; the award SHALL use its own XP source that no weekend or dated XP boost multiplies.
@@ -1042,7 +1042,7 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 **Ubiquitous.** THE SYSTEM SHALL pose every Hall statue in Guard and SHALL offer only the Nameplate, Title flourish and Plinth theme slots in Hall Display; Pose, Spotlight, Hall sound, Aura and Trophy are removed, and saved choices for them are ignored.
 
 ### REQ-284
-**Ubiquitous.** THE SYSTEM SHALL show each prestiged guild's prestige ("Prestige N") on its guild leaderboard row, on the members line so the card layout and order are unchanged.
+**Ubiquitous.** THE SYSTEM SHALL show each prestiged guild's prestige ("Prestige N") on its guild leaderboard row, on the members line and the configured prestige icon beside the name on Java and Bedrock. On the Level tab, rank and display 100 levels per completed prestige plus the current level capped at 100 before pagination. Only completing a prestige unlocks the next 100 levels. Preserve the current level for gameplay and leave Quest wins and Online scores unchanged.
 
 ### REQ-285
 **Ubiquitous.** THE SYSTEM SHALL show the guild's actual standing ("#N of M guilds") on the Guild Progression page's Guild Rank item, using the leaderboard's level order.
@@ -1100,3 +1100,15 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-306
 **Ubiquitous.** THE SYSTEM SHALL withhold guild XP from a player only while EnthusiaPlaytime reports them AFK. A player reported SUSPICIOUS SHALL earn guild XP like an ACTIVE or IDLE player, because EnthusiaPlaytime's suspicion is an activity-confidence signal that steady, game-paced mining, farming and fishing trigger; daily source caps and the natural-block, mature-crop and brewed-potion rules SHALL keep bounding what any farm earns.
+
+### REQ-307
+**Event-driven.** WHEN a guild member clicks Custom Deposit or Custom Withdraw in the guild bank menu THE SYSTEM SHALL close the menu, ask for the amount in chat, consume the next chat line instead of posting it publicly, apply the deposit or withdrawal with the same checks as the preset buttons when the line is a positive whole number (commas and underscores allowed), reject anything else with a message, treat `cancel` as cancelling, and reopen the bank menu afterwards.
+
+### REQ-308
+**Event-driven.** WHEN a hologram requests the level leaderboard THE SYSTEM SHALL use the same capped cumulative levels and tie order as the guild menu. The existing `top_level_<rank>_name` SHALL append the configured prestige icon for completed tiers, `raw_name` SHALL return the original name, and `level` and `value` SHALL show the cumulative level. Other categories SHALL keep their names and scores.
+
+### REQ-309
+**Event-driven.** WHEN the website requests the Hall of Prestige feed (REQ-301) and `web_api.prestige_statues` is true, THE SYSTEM SHALL add to each guild a `statue` showing what its Hall statue wears: the skin's player UUID and name (the chosen member, else the guild owner), the title, nameplate and plinth themes, and all four armor pieces with trim, leather dye and custom texture, using the tier default for any piece the guild has not picked. It SHALL leave `statue` out, not write it as null, while the setting is false (the default) or when that guild's display cannot be read, because the website rejects a feed with fields it does not know.
+
+### REQ-310
+**Event-driven.** WHEN the website requests `GET /api/community/guild-directory` with the web API bearer token, THE SYSTEM SHALL list each guild's ranks from highest to lowest (visible name without color codes, priority, and the UUIDs of the members holding it), including ranks nobody holds. It SHALL leave out a member whose rank no longer exists, SHALL send no ranks for a guild whose ranks can't be read or whose roster is over 200 while still serving the rest of the directory, and SHALL never add ranks to the public leaderboard.

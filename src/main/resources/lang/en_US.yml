@@ -744,7 +744,7 @@ bedrock:
       activation_paid: '<gold>? <gray>Paid <gold><cost> guild gold <gray>to activate this home.'
       activation_rejected: '<red>? Home activation payment was rejected: <reason>'
       activation_insufficient: '<red>❌ Your guild bank does not have enough gold to activate this home.'
-      funding_tip: '<gray>Deposit <gold>Raw Gold <gray>into your guild bank with <gold>/g bank<gray>, then try again.'
+      funding_tip: '<gray>Open <gold>/g bank<gray> and choose <gold>Deposit virtual Raw Gold<gray> or deposit inventory gold, then try again.'
       activation_config_error: '<red>? Home activation cost is not configured. Contact an administrator.'
       activation_review: '<yellow>? Home payment outcome needs administrator review. Transaction: <transaction>'
       activation_review_no_transaction: '<yellow>? Home activation failed and automatic gold compensation did not complete. Contact an administrator.'
@@ -810,6 +810,7 @@ bedrock:
       already_member: '<yellow><player> is already a member of this guild.'
       sent: '<green>✅ Invitation sent to <player>!'
       failed: '<red>❌ Failed to save the guild invitation. Please try again.'
+      unavailable: '<yellow>This player cannot receive a guild invitation right now.'
     notification:
       title: '<gold><bold>GUILD INVITATION'
       invited: '<gray><player> invited you to join <gold><guild><gray>!'
@@ -1624,6 +1625,13 @@ send_transfer_condition:
   claims: This player would exceed their claim limit.
   exist: This claim could not be found.
   owner: This player already owns this claim.
+guild_webhook:
+  admin_chat:
+    unavailable: '<gray>Guild admin chat is unavailable for your rank or channel.'
+    'on': '<gold>Guild Admin Chat <dark_gray>› <gray>Enabled. Run /guild adminchat to return.'
+    'off': '<gold>Guild Admin Chat <dark_gray>› <gray>Disabled.'
+  unavailable: '<gray>Guild webhook setup is disabled on this server.'
+
 command:
   claim:
     add_flag:
@@ -1749,7 +1757,7 @@ command:
         progression:
           menu: '<click:run_command:''/g help progression''><hover:show_text:''<gold>Open Progression, Rewards & Prestige help''><dark_gray>  [<yellow>Progression, Rewards & Prestige<dark_gray>] <gray>Track Chapter XP, unlock rewards, and use prestige when enabled.</hover></click>'
           page: |-
-            <gold><bold>─── Help · Progression, Rewards & Prestige ───<newline><gray>Track Chapter XP, reward state, source progress, seasonal competition, and prestige.<newline><yellow>Commands:<newline><click:suggest_command:'/g info'><hover:show_text:'<gold>See your guild overview.<newline><gray>Click to prefill in chat'><white>  /g info</hover></click><newline><newline><gray>All guild members can open rankings with /g leaderboard or /guild leaderboard.<newline><gray>Open Progression from /g menu for the full Chapter view.<newline><gray>Read more: <click:open_url:'https://badgersmc.github.io/LumaGuilds/players/progression/'><hover:show_text:'<gold>Open in browser'><aqua><underlined>https://badgersmc.github.io/LumaGuilds/players/progression/</hover></click><newline><click:run_command:'/g help'><hover:show_text:'<gold>Open the topic menu'><yellow>[Back to topics]</hover></click>
+            <gold><bold>─── Help · Progression, Rewards & Prestige ───<newline><gray>Track Chapter XP, reward state, source progress, seasonal competition, and prestige.<newline><yellow>Commands:<newline><click:suggest_command:'/g info'><hover:show_text:'<gold>See your guild overview.<newline><gray>Click to prefill in chat'><white>  /g info</hover></click><newline><newline><gray>All guild members can open rankings with /g leaderboard or /guild leaderboard.<newline><click:run_command:'/g progression'><yellow>/g progression <gray>shows XP sources and caps.</click><newline><gray>Open Progression from /g menu for the full Chapter view.<newline><gray>Read more: <click:open_url:'https://badgersmc.github.io/LumaGuilds/players/progression/'><hover:show_text:'<gold>Open in browser'><aqua><underlined>https://badgersmc.github.io/LumaGuilds/players/progression/</hover></click><newline><click:run_command:'/g help'><hover:show_text:'<gold>Open the topic menu'><yellow>[Back to topics]</hover></click>
         vault:
           menu: '<click:run_command:''/g help vault''><hover:show_text:''<gold>Open Vault help''><dark_gray>  [<yellow>Vault<dark_gray>] <gray>Use the shared guild vault for storing items.</hover></click>'
           page: |-
@@ -1905,6 +1913,7 @@ command:
         joined_date: ' <dark_gray>— <gray>joined <yellow><join_date>'
         joined_prefix: ' <dark_gray><index>. '
         kicked: '<red>● Kicked'
+        banned: '<red>● Banned'
         left: '<gray>● Left'
         player_has_never_played_on_this_server: '<red>Player ''<gold><target_player_name><red>'' has never played on this server.'
         status_separator: ' <dark_gray>· '
@@ -2054,13 +2063,13 @@ command:
       setallyhome:
         allied_guilds_with_the_ally_home_perk: '<gray>Allied guilds with the ally home perk can now teleport here.'
         ally_home_set_to_your_current_location: '<green>✅ Ally home set to your current location!'
-        failed_to_set_ally_home_you_may: '<red>❌ Failed to set ally home. You may not have permission.'
+        save_failed: '<red>❌ Could not save the ally home. Please try again or contact staff.'
       setguildhomecommand:
         failed_to_set_guild_home_you_may: '<red>❌ Failed to set guild home. You may not have permission.'
         guild_set_successfully: '<green>✅ Guild <home_label> set successfully!'
         activation_paid: '<gold>◆ <gray>Paid <gold><cost> guild gold <gray>to activate this home.'
         insufficient_guild_gold: '<red>❌ Your guild bank does not have enough gold to activate this home.'
-        funding_tip: '<gray>Deposit <gold>Raw Gold <gray>into your guild bank with <gold>/g bank<gray>, then try again.'
+        funding_tip: '<gray>Open <gold>/g bank<gray> and choose <gold>Deposit virtual Raw Gold<gray> or deposit inventory gold, then try again.'
         payment_rejected: '<red>❌ Home activation payment was rejected: <reason>'
         activation_cost_misconfigured: '<red>❌ Home activation cost is not configured. Contact an administrator.'
         payment_requires_review: '<yellow>⚠ Home payment outcome needs administrator review. Transaction: <transaction>'
@@ -2193,11 +2202,6 @@ command:
         failed_to_save_party_preference: '<red>❌ Failed to save party preference!'
         guild_chat_off: '<gray>You left guild chat. Only one chat can be on at a time.'
     quick_ally_chat:
-      default:
-        quick_ally_chat: '<dark_aqua>=== Quick Ally Chat ==='
-        to_toggle_permanent_ally_chat_mode_use: '<gray>To toggle permanent ally chat mode, use <white>/g allychat<gray>.'
-        use_gac_message_to_send_a_single: '<gray>Use <white>/gac \<message> <gray>to send a single message to ally chat.'
-        your_chat_channel_won_t_change_you: '<gray>Your chat channel won''t change — you stay in your current chat.'
       message:
         ally_channel_is_not_configured_in_rosechat: '<red>❌ Ally channel is not configured in RoseChat.'
         message_cannot_be_empty: '<red>❌ Message cannot be empty.'
@@ -2215,10 +2219,6 @@ command:
         you_don_t_have_permission_to_send: '<red>❌ You don''t have permission to send announcements!'
         you_have_announcement_permission_in_multiple_guilds: '<red>❌ You have announcement permission in multiple guilds. Please leave extra guilds or ask an admin for help.'
     quick_guild_chat:
-      default:
-        quick_guild_chat: '<dark_green>=== Quick Guild Chat ==='
-        to_toggle_permanent_guild_chat_mode_use: '<gray>To toggle permanent guild chat mode, use <white>/g chat<gray>.'
-        use_gc_message_to_send_a_single: '<gray>Use <white>/gc \<message> <gray>to send a single message to guild chat.'
       message:
         guild_channel_is_not_configured_in_rosechat: '<red>❌ Guild channel is not configured in RoseChat.'
         your_guild_is_muted_guild_chat_is: '<red>❌ Your guild is muted — guild chat is disabled until the mute expires.'
@@ -2837,6 +2837,7 @@ menu:
         received_header: '<gold><bold>GUILD INVITATION'
         sent: '<green>✅ Invitation sent to <player>!'
         failed: '<red>❌ Failed to save the guild invitation. Please try again.'
+        unavailable: '<yellow>This player cannot receive a guild invitation right now.'
       item:
         cancel:
           lore:
@@ -2953,23 +2954,18 @@ menu:
     title: '<white>Bank • <guild>'
     close: '<red>Close'
     back_to_control_panel: Back to Control Panel
-    unavailable:
-      title: '<red>⚠ Guild Bank Unavailable'
-      economy: '<red>Vault economy system not found!'
-      install: '<red>Please install Vault and an economy plugin (Essentials, iConomy, etc.)'
-      contact: '<red>Contact your server administrator for assistance.'
-    anvil:
-      deposit_title: 'Enter Deposit Amount'
-      withdraw_title: 'Enter Withdrawal Amount'
-      deposit_prompt: '<green>Enter the amount you want to deposit in the anvil.'
-      withdraw_prompt: '<green>Enter the amount you want to withdraw in the anvil.'
-      numbers_only: '<gray>Use numbers only (e.g., 5000, 10000)'
+    personal_unavailable: '<yellow>Personal transfers are offline. You can still deposit inventory gold.'
+    chat_input:
+      deposit_prompt: '<green>Type the amount you want to deposit in chat.'
+      withdraw_prompt: '<green>Type the amount you want to withdraw in chat.'
+      numbers_only: '<gray>Numbers only (e.g. 5000 or 10,000). Your message is not sent to chat. Type <white>cancel</white> to stop.'
+      cancelled: '<yellow>Bank transaction cancelled.'
     balance:
       title: Current Balance
       current: 'Guild Balance: <balance>'
       animated: '<balance> Gold Ore <arrow>'
-      player: 'Your Balance: <balance>'
-      player_description: '<gray>Gold Ore you can deposit'
+      player: '<gold>Virtual Raw Gold • <balance>'
+      player_description: '<gray>Use the Ender Chest to deposit from this balance.'
       trend:
         increasing: '↗ Increasing'
         decreasing: '↘ Decreasing'
@@ -2992,8 +2988,6 @@ menu:
       manual_deduction_denied: '<red>Cannot manually enter deductions.'
       processing_error: '<red>Error processing transaction: <reason>'
       positive_amount_required: '<red>Invalid amount. Please enter a positive number.'
-      amount_read_error: '<red>Error reading amount. Please try again.'
-      vault_unavailable: 'Vault economy not available! Guild Bank requires Vault and an economy plugin (Essentials, iConomy, etc.)'
       withdraw_permission_denied: '<red>You don''t have permission to withdraw from the bank!'
       vault_withdraw_failed: '<red>Failed to withdraw from guild vault!'
       withdraw_no_amount: '<red>Nothing to withdraw — the vault balance may have changed since opening the menu. Reopen and try again.'
@@ -6192,7 +6186,7 @@ menu:
       activation_paid: '<gold>? <gray>Paid <gold><cost> guild gold <gray>to activate this home.'
       activation_rejected: '<red>? Home activation payment was rejected: <reason>'
       activation_insufficient: '<red>❌ Your guild bank does not have enough gold to activate this home.'
-      funding_tip: '<gray>Deposit <gold>Raw Gold <gray>into your guild bank with <gold>/g bank<gray>, then try again.'
+      funding_tip: '<gray>Open <gold>/g bank<gray> and choose <gold>Deposit virtual Raw Gold<gray> or deposit inventory gold, then try again.'
       activation_config_error: '<red>? Home activation cost is not configured. Contact an administrator.'
       activation_review: '<yellow>? Home payment outcome needs administrator review. Transaction: <transaction>'
       activation_review_no_transaction: '<yellow>? Home activation failed and automatic gold compensation did not complete. Contact an administrator.'
@@ -6480,6 +6474,7 @@ menu:
       delete_claims: '<gray>Remove territory claims'
       send_announcements: '<gray>Send guild-wide announcements'
       send_pings: '<gray>Send notification pings'
+      guild_admin_chat: '<gray>Send and receive private guild admin chat'
       moderate_chat: '<gray>Moderate guild chat channels'
       access_admin_commands: '<gray>Use administrative commands'
       bypass_restrictions: '<gray>Bypass certain guild restrictions'
@@ -6813,6 +6808,9 @@ permission:
     permissions: Manage Permissions
     ranks: Manage Ranks
     relations: Manage Relations
+  guild:
+    admin:
+      chat: Guild Admin Chat
   moderate:
     chat: Moderate Chat
   modify:

@@ -120,6 +120,59 @@ internal class MemberOwnerRecoveryMariaDbTest {
         f.assertProgressUnchanged()
     }
 
+    @Test
+    @DisplayName("Owner recovery clears stale endpoint in the same MariaDB transaction")
+    fun recoveryClearsWebhook() = fixture { f ->
+        val db = f.storage.connection
+        db.executeUpdate(
+            "INSERT INTO guild_discord_webhook_routes VALUES (?, ?, ?, ?)",
+            f.guild.toString(), "ADMIN_CHAT", f.other.playerId.toString(), "fixture-only",
+        )
+        db.executeUpdate("INSERT INTO guild_discord_admin_inbox VALUES (?, ?, ?, ?)",
+            f.guild.toString(), "rev", "123", "generation")
+        fun inboxes() = db.getFirstRow(
+            "SELECT COUNT(*) AS n FROM guild_discord_admin_inbox WHERE guild_id = ?", f.guild.toString(),
+        )!!.getInt("n")
+        fun routes() = db.getFirstRow(
+            "SELECT COUNT(*) AS n FROM guild_discord_webhook_routes WHERE guild_id = ?", f.guild.toString(),
+        )!!.getInt("n")
+        val preview = f.preview()
+        db.executeUpdate(
+            "CREATE TRIGGER reject_route_delete BEFORE DELETE ON guild_discord_webhook_routes FOR EACH ROW " +
+                "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test fault'",
+        )
+        try {
+            assertRejected(f.repo.recoverOwnership(preview), OwnerRecoveryRejection.STORAGE_FAILURE)
+            assertEquals(0, f.ownerCount())
+            assertEquals(1, routes())
+            assertEquals(1, inboxes())
+        } finally {
+            db.executeUpdate("DROP TRIGGER reject_route_delete")
+        }
+        assertIs<OwnerRecoveryResult.Recovered>(f.repo.recoverOwnership(preview))
+        assertEquals(1, f.ownerCount())
+        assertEquals(0, routes())
+        assertEquals(0, inboxes())
+    }
+
+    @Test
+    @DisplayName("Committed rank comparison respects native DATETIME column precision")
+    fun rankMovementPreservesNativeMembershipPrecision() = fixture { f ->
+        // This fixture defaults to DATETIME(6); production schemas may use DATETIME(0).
+        assertFalse(f.repo.changeNonOwnerRank(f.target.copy(joinedAt = f.joinedAt.plusNanos(1000)), 1, f.thirdRank, 2))
+        assertTrue(f.repo.changeNonOwnerRank(f.target, 1, f.thirdRank, 2))
+        assertEquals(f.thirdRank, f.storedRank(f.target))
+
+        f.storage.connection.executeUpdate("ALTER TABLE members MODIFY joined_at DATETIME NOT NULL")
+        val nativeSeconds = MemberRepositorySQLite(f.storage)
+        val newlyJoined = f.target.copy(playerId = java.util.UUID.randomUUID())
+        assertTrue(nativeSeconds.add(newlyJoined))
+        val joinedBefore = f.storedJoinedAt(newlyJoined)
+        assertTrue(nativeSeconds.changeNonOwnerRank(newlyJoined, 1, f.thirdRank, 2))
+        assertEquals(f.thirdRank, f.storedRank(newlyJoined))
+        assertEquals(joinedBefore, f.storedJoinedAt(newlyJoined))
+    }
+
     private fun fixture(block: (OwnerRecoveryFixture) -> Unit) {
         val port = System.getenv("GUILD_OWNERSHIP_TEST_MARIA_PORT")?.toIntOrNull()
         assumeTrue(port != null, "Disposable loopback MariaDB not configured")
@@ -129,6 +182,7 @@ internal class MemberOwnerRecoveryMariaDbTest {
             listOf("members", "ranks", "guilds").forEach {
                 storage.connection.executeUpdate("DROP TABLE IF EXISTS $it")
             }
+            storage.resetMembershipHistoryFixture()
             block(OwnerRecoveryFixture(storage))
         } finally {
             storage.connection.close(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)

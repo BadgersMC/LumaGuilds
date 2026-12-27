@@ -32,12 +32,6 @@ import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.Sound
 import org.bukkit.entity.Player
-import org.bukkit.event.EventHandler
-import org.bukkit.event.Listener
-import org.bukkit.event.inventory.InventoryClickEvent
-import org.bukkit.event.inventory.InventoryCloseEvent
-import org.bukkit.event.inventory.InventoryType
-import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.scheduler.BukkitRunnable
 import kotlin.math.max
@@ -51,7 +45,8 @@ class GuildBankMenu(
     private val player: Player,
     private var guild: Guild,
     private val services: MenuServices
-) : Menu, Listener {
+) : Menu, net.lumalyte.lg.interaction.listeners.InventoryBoundInput {
+    private val chatInputListener by services.chatInputListener
 
     private val vaultInventoryManager: net.lumalyte.lg.infrastructure.vault.VaultInventoryManager by services.vaultInventoryManager
     private val lang: LangService by services.langService
@@ -85,8 +80,10 @@ class GuildBankMenu(
     private val BALANCE_UPDATE_INTERVAL = 2L
     private val LOADING_SPINNER_INTERVAL = 4L
 
+    // A close or rebind revokes next-tick work queued by this view.
+    private var viewGeneration = 0L
+
     // Custom input state
-    private var awaitingCustomAmount = false
     private var customAmountType: TransactionType? = null
 
     init {
@@ -98,28 +95,20 @@ class GuildBankMenu(
         // Check Vault availability on menu open
         if (!isEconomyAvailable()) {
             // Personal transfers are unavailable; physical deposits must remain accessible.
-            player.sendMessage(lang.msg("menu.bank.unavailable.title"))
-            player.sendMessage(lang.msg("menu.bank.unavailable.economy"))
-            player.sendMessage(lang.msg("menu.bank.unavailable.install"))
-            player.sendMessage(lang.msg("menu.bank.unavailable.contact"))
-
-            // Play error sound
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 0.8f)
+            player.sendMessage(lang.msg("menu.bank.personal_unavailable"))
         }
 
         refreshBalance()
-
-        // Register event listener for custom input
-        Bukkit.getPluginManager().registerEvents(this, net.lumalyte.lg.common.PluginKeys.getPlugin())
 
         gui.show(player)
     }
 
     override fun passData(data: Any?) {
-        // Cleanup any running animations before changing data
+        val replacement = data as? Guild ?: return
+        chatInputListener.stopInputMode(player, this)
+        customAmountType = null
         cleanup()
-
-        guild = data as? Guild ?: return
+        guild = replacement
         refreshBalance()
         gui.update()
     }
@@ -130,6 +119,8 @@ class GuildBankMenu(
     private fun initializeGui() {
         gui = ChestGui(4, MenuTitleBuilder.build(guild.guiTheme, 4, getLocalizedTitle()))
         gui.setOnGlobalClick { event -> event.isCancelled = true }
+        // ChatInputListener owns disconnect cleanup, including while the menu is closed for input.
+        gui.setOnClose { cleanup() }
 
         // Create main pane for balance and quick actions
         mainPane = StaticPane(0, 0, 9, 4, Priority.NORMAL)
@@ -164,6 +155,15 @@ class GuildBankMenu(
      * Setup quick action buttons for common amounts
      */
     private fun setupQuickActions() {
+        val wallet = createMenuItem(Material.ENDER_CHEST, Component.text("Deposit virtual Raw Gold", NamedTextColor.GOLD),
+            listOf(Component.text("Choose an amount from your virtual bank.", NamedTextColor.GRAY),
+                Component.text("Other deposit buttons use inventory gold.", NamedTextColor.GRAY)))
+        mainPane.addItem(GuiItem(wallet) { event ->
+            event.isCancelled = true
+            if (event.isLeftClick && !event.isShiftClick)
+                WalletDepositMenu(bankService, player, guild.id, guild.name, false).open()
+        }, 5, 1)
+
         // Deposit buttons (top row)
         val deposit100Item = createQuickActionItem(
             Material.LIME_WOOL,
@@ -385,7 +385,7 @@ class GuildBankMenu(
     private fun handleQuickAction(amount: Int, isDeposit: Boolean) {
         // Check if Vault economy is available
         if (!isDeposit && !isEconomyAvailable()) {
-            showErrorFeedback(lang.gui("menu.bank.feedback.vault_unavailable"))
+            showErrorFeedback(lang.gui("menu.bank.personal_unavailable"))
             return
         }
 
@@ -415,8 +415,10 @@ class GuildBankMenu(
         )
 
         // Vault providers and inventory operations must run on the server thread.
+        val submittedView = viewGeneration
         object : BukkitRunnable() {
             override fun run() {
+                if (submittedView != viewGeneration || !player.isOnline) return
                 val success = if (isDeposit) {
                     handleDeposit(actualAmount)
                 } else {
@@ -426,6 +428,7 @@ class GuildBankMenu(
                 // Schedule UI update on main thread
                 object : BukkitRunnable() {
                     override fun run() {
+                        if (submittedView != viewGeneration || !player.isOnline) return
                         hideLoadingState()
 
                         if (success) {
@@ -803,7 +806,7 @@ class GuildBankMenu(
      * Update the player balance display
      */
     private fun updatePlayerBalanceDisplay() {
-        val playerBalance = bankService.getPlayerBalance(player.uniqueId)
+        val playerBalance = bankService.walletBalance(player.uniqueId) ?: "Unavailable"
         val playerBalanceItem = createMenuItem(
             Material.GOLD_NUGGET,
             lang.gui("menu.bank.balance.player", "balance" to playerBalance),
@@ -911,50 +914,50 @@ class GuildBankMenu(
     }
 
     /**
-     * Open custom amount input dialog using anvil GUI
+     * Ask for a custom amount in chat (REQ-307). The chat line is consumed, never posted;
+     * the bank menu reopens once the amount is handled or the player types "cancel".
      */
     private fun openCustomAmountDialog(type: TransactionType) {
         customAmountType = type
-        awaitingCustomAmount = true
-
-        // Close current inventory
         player.closeInventory()
-
-        // Create anvil GUI for input
-        val anvilTitle = if (type == TransactionType.DEPOSIT) {
-            lang.msg("menu.bank.anvil.deposit_title")
-        } else {
-            lang.msg("menu.bank.anvil.withdraw_title")
-        }
-        val anvilGui = Bukkit.createInventory(null, InventoryType.ANVIL, anvilTitle)
-
-        // Set up the anvil with a paper item for input
-        val paper = ItemStack.of(Material.PAPER)
-        val meta = paper.itemMeta
-        meta?.displayName(Component.text("0"))
-        paper.itemMeta = meta
-
-        anvilGui.setItem(0, paper)
-
-        // Open the anvil GUI
-        player.openInventory(anvilGui)
-
+        chatInputListener.startInputMode(player, this)
         if (type == TransactionType.DEPOSIT) {
-            player.sendMessage(lang.msg("menu.bank.anvil.deposit_prompt"))
+            player.sendMessage(lang.msg("menu.bank.chat_input.deposit_prompt"))
         } else {
-            player.sendMessage(lang.msg("menu.bank.anvil.withdraw_prompt"))
+            player.sendMessage(lang.msg("menu.bank.chat_input.withdraw_prompt"))
         }
-        player.sendMessage(lang.msg("menu.bank.anvil.numbers_only"))
+        player.sendMessage(lang.msg("menu.bank.chat_input.numbers_only"))
+    }
+
+    override fun onChatInput(player: Player, input: String) {
+        val type = customAmountType ?: return
+        customAmountType = null
+        val amount = parseCustomAmount(input)
+        if (amount == null) {
+            player.sendMessage(lang.msg("menu.bank.feedback.positive_amount_required"))
+            player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
+        } else {
+            processCustomAmount(type, amount)
+        }
+        open()
+    }
+
+    override fun onInventoryReplaced(player: Player) {
+        customAmountType = null
+        player.sendMessage(lang.msg("menu.bank.chat_input.cancelled"))
+    }
+
+    override fun onCancel(player: Player) {
+        onInventoryReplaced(player)
+        open()
     }
 
     /**
      * Process custom amount input
      */
-    private fun processCustomAmount(amount: Int) {
-        if (customAmountType == null) return
-
+    private fun processCustomAmount(type: TransactionType, amount: Int) {
         try {
-            when (customAmountType) {
+            when (type) {
                 TransactionType.DEPOSIT -> {
                     handleDeposit(amount)
                 }
@@ -971,110 +974,34 @@ class GuildBankMenu(
                     player.sendMessage(lang.msg("menu.bank.feedback.manual_deduction_denied"))
                     return
                 }
-                null -> {
-                    // Should not happen due to null check above
-                    return
-                }
             }
 
-            // Play success sound
-            player.playSound(player.location, SUCCESS_SOUND, 1.0f, 1.0f)
+            // Each transaction handler already emits its own success or failure feedback.
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             player.sendMessage(lang.msg("menu.bank.feedback.processing_error", "reason" to e.message))
             player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
-        } finally {
-            customAmountType = null
-            awaitingCustomAmount = false
         }
     }
 
-    /**
-     * Handle inventory click events for anvil GUI
-     */
-    @EventHandler
-    fun onInventoryClick(event: InventoryClickEvent) {
-        if (event.whoClicked != player || !awaitingCustomAmount) return
-
-        if (event.inventory.type == InventoryType.ANVIL && event.slot == 2) {
-            event.isCancelled = true
-
-            // Get the result item (slot 2 is the result slot)
-            val resultItem = event.inventory.getItem(2)
-            if (resultItem != null && resultItem.type == Material.PAPER) {
-                val displayName = resultItem.itemMeta?.displayName()
-                if (displayName != null) {
-                    try {
-                        val amountText = displayName.toString().replace('\u00A7'.toString(), "").trim()
-                        val amount = amountText.toIntOrNull()
-
-                        if (amount != null && amount > 0) {
-                            // Close anvil GUI
-                            player.closeInventory()
-
-                            // Process the amount after a short delay to allow GUI to close
-                            object : BukkitRunnable() {
-                                override fun run() {
-                                    processCustomAmount(amount)
-                                }
-                            }.runTaskLater(net.lumalyte.lg.common.PluginKeys.getPlugin(), 1L)
-                        } else {
-                            player.sendMessage(lang.msg("menu.bank.feedback.positive_amount_required"))
-                            player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
-                        }
-                    } catch (e: Exception) {
-                // Menu operation - catching all exceptions to prevent UI failure
-            // Menu operation - catching all exceptions to prevent UI failure
-                        player.sendMessage(lang.msg("menu.bank.feedback.amount_read_error"))
-                        player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Handle inventory close events
-     */
-    @EventHandler
-    fun onInventoryClose(event: InventoryCloseEvent) {
-        if (event.player == player && awaitingCustomAmount) {
-            awaitingCustomAmount = false
-            customAmountType = null
-
-            // Reopen the bank menu after a short delay
-            object : BukkitRunnable() {
-                override fun run() {
-                    open()
-                }
-            }.runTaskLater(net.lumalyte.lg.common.PluginKeys.getPlugin(), 1L)
-        }
-    }
-
-    @EventHandler
-    fun onPlayerQuit(event: PlayerQuitEvent) {
-        if (event.player.uniqueId != player.uniqueId) return
-
-        // Player disconnected - cleanup
-        cleanup()
-    }
-
-    /**
-     * Cleanup animation tasks when menu is closed
-     */
     private fun cleanup() {
+        viewGeneration++
         animationTasks.forEach { it.cancel() }
         animationTasks.clear()
-
-        // Unregister event listener
-        try {
-            InventoryClickEvent.getHandlerList().unregister(this)
-            InventoryCloseEvent.getHandlerList().unregister(this)
-            PlayerQuitEvent.getHandlerList().unregister(this)
-        } catch (e: Exception) {
-            // Menu operation - catching all exceptions to prevent UI failure
-            // Ignore if already unregistered
+        if (isLoading) {
+            isLoading = false
+            setupQuickActions()
         }
     }
-}
 
+    companion object CustomAmount {
+        /** REQ-307: "5000", "5,000" or "5_000"; anything else (or zero/negative) is rejected. */
+        internal fun parseCustomAmount(input: String): Int? {
+            val value = input.trim()
+            if (!amountPattern.matches(value)) return null
+            return value.replace(",", "").replace("_", "").toIntOrNull()?.takeIf { it > 0 }
+        }
+
+        private val amountPattern = Regex("[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,3}(?:_[0-9]{3})+")
+    }
+}

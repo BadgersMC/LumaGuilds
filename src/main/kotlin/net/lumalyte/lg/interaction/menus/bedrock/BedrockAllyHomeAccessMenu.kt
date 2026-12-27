@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
+import net.lumalyte.lg.utils.RankNameContent
+
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.RankService
@@ -155,7 +157,7 @@ class BedrockAllyHomeAccessMenu(
                 allyId in current.allyHomeAllowedGuilds)
             .label(lang.bedrock("menu.ally_home_access.visitor.ranks_header"))
         ranks.forEach { rank ->
-            form = form.toggle(lang.bedrock("bedrock.ally_home_access.visitor.rank", "rank" to rank.name),
+            form = form.toggle(lang.bedrock("bedrock.ally_home_access.visitor.rank", "rank" to RankNameContent.miniMessage(rank.name)),
                 net.lumalyte.lg.application.services.AllyHomeRankPicks.isAllowed(picks, rank.id))
         }
         // REQ-183: our own ranks for visiting this ally (owner always can, so not listed).
@@ -165,7 +167,7 @@ class BedrockAllyHomeAccessMenu(
         val outboundDefaults = ours.filter { RankPermission.USE_ALLY_HOMES in it.permissions }.map { it.id }.toSet()
         form = form.label(lang.bedrock("bedrock.ally_home_access.visitor.ours_header", "guild" to allyName))
         ours.forEach { rank ->
-            form = form.toggle(lang.bedrock("bedrock.ally_home_access.visitor.ours_rank", "rank" to rank.name),
+            form = form.toggle(lang.bedrock("bedrock.ally_home_access.visitor.ours_rank", "rank" to RankNameContent.miniMessage(rank.name)),
                 outboundPick?.contains(rank.id) ?: (rank.id in outboundDefaults))
         }
         form = form.label(lang.bedrock("bedrock.ally_home_access.visitor.members_header"))
