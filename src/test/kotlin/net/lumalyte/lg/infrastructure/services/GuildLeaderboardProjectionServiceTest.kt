@@ -86,6 +86,7 @@ class GuildLeaderboardProjectionServiceTest {
 
         assertEquals(14, writes.size)
         assertEquals(7, result.changedBoards.size)
+        assertEquals(mapOf(alphaId to 1, betaId to 1), result.masteryRanks)
 
         val levels = writes.filter { it.leaderboardType == ExtendedLeaderboardType.GUILD_LEVEL }
         assertEquals(betaId, levels.single { it.rank == 1 }.entityId)
