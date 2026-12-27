@@ -36,6 +36,7 @@ class BedrockGuildProgressionInfoMenu(
     logger: Logger,
     private val adminOverrideService: AdminOverrideService? = null,
     dependencies: BedrockMenuDependencies,
+    private val sourceDetails: Boolean = false,
 ) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
 
     private val progressionService: ProgressionService by services.progressionService
@@ -62,6 +63,16 @@ class BedrockGuildProgressionInfoMenu(
     }
 
     override fun getForm(): Form {
+        if (sourceDetails) {
+            val content = if (members.getMember(player.uniqueId, guild.id) != null) createSourceUsageSection()
+                else lang.bedrock("menu.guild_progression.feedback.no_access")
+            return CustomForm.builder()
+                .title(lang.bedrock("guild_dialogs.progression.sources"))
+                .label(content)
+                .validResultHandler { bedrockNavigator.goBack() }
+                .closedOrInvalidResultHandler { _, _ -> bedrockNavigator.goBack() }
+                .build()
+        }
         if (isScopedInspector()) return readOnlyProgression()
         when (val rewards = progressionService.getRewardState(guild.id)) {
             GuildRewardRead.Unavailable -> return CustomForm.builder()

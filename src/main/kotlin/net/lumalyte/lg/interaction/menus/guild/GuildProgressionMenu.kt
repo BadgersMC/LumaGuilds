@@ -58,6 +58,7 @@ class GuildProgressionMenu(
     private val configService: ConfigService,
     private val services: MenuServices,
     private val adminOverrideService: AdminOverrideService? = null,
+    private val sourceDetails: Boolean = false,
 ) : Menu {
 
     private val lang: LangService by services.langService
@@ -67,7 +68,7 @@ class GuildProgressionMenu(
     private var currentPage = 0
     private var rewardState: GuildRewardRead = GuildRewardRead.Disabled
     private val itemsPerPage = 24
-    private var sourceDetails = false
+    private var showSources = sourceDetails
     private val nativeDialog = GuildMenuDialog()
     private var rewardPage = 0
 
@@ -83,7 +84,7 @@ class GuildProgressionMenu(
 
     private fun isScopedInspector() = adminOverrideService?.getViewedGuild(player.uniqueId) == guild.id
 
-    private fun canInspectGuild() = isMember() || isScopedInspector()
+    private fun canInspectGuild() = isMember() || (!sourceDetails && isScopedInspector())
 
     private fun canOpenQuests(): Boolean {
         val hasQuestPermission = player.hasPermission("lumaguilds.guild.quests")
@@ -137,7 +138,7 @@ class GuildProgressionMenu(
         cachedOverview = snapshot.overview
         val progression = snapshot.progression
         val sourceUsage = snapshot.sourceUsage
-        if (!sourceDetails && RecruitmentPresentation.supportsDialog(player) &&
+        if (!showSources && RecruitmentPresentation.supportsDialog(player) &&
             showProgressionDialog(progression)) return
         val totalPages = ((sourceUsage.size + itemsPerPage - 1) / itemsPerPage).coerceAtLeast(1)
         val gui = ChestGui(6, MenuTitleBuilder.build(guild.guiTheme, 6, lang.guiTitle("menu.guild_progression.title", "page" to currentPage + 1, "pages" to totalPages)))
@@ -255,7 +256,7 @@ class GuildProgressionMenu(
                 menuNavigator.openMenu(menuFactory.createGuildLeaderboardMenu(menuNavigator, player, guild))
             },
             nativeAction(lang.gui("guild_dialogs.progression.sources")) {
-                sourceDetails = true
+                showSources = true
                 open()
             },
             if (isMember()) nativeAction(lang.gui("menu.guild_progression.prestige.name"), ::openNativePrestige) else null,
@@ -732,8 +733,8 @@ class GuildProgressionMenu(
             .also { it.editMeta { meta -> meta.displayName(lang.gui("menu.guild_progression.navigation.back")) } }
         pane.addItem(
             GuiItem(item) {
-                if (sourceDetails) {
-                    sourceDetails = false
+                if (showSources) {
+                    showSources = false
                     open()
                 } else {
                     menuNavigator.goBack()

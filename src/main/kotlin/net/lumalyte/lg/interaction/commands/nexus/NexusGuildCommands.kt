@@ -289,6 +289,11 @@ internal class NexusGuildCommands(private val handlers: GuildCommandHandlers) {
     @PlayerOnly
     fun leaderboard(@Context player: Player) = handlers.onLeaderboard(player)
 
+    @Subcommand("progression")
+    @Permission("lumaguilds.guild.menu")
+    @PlayerOnly
+    fun progression(@Context player: Player) = handlers.onProgression(player)
+
     @Subcommand("menu")
     @Permission("lumaguilds.guild.menu")
     @PlayerOnly

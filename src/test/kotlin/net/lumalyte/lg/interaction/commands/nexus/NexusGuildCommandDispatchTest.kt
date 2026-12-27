@@ -46,6 +46,14 @@ class NexusGuildCommandDispatchTest {
     }
 
     @Test
+    fun progressionRequiresMenuPermissionAndTakesNoGuildName() {
+        val allowed = source(player("lumaguilds.guild.menu"))
+        assertThrows<CommandSyntaxException> { guild.dispatcher.execute("g progression", source(player())) }
+        assertThrows<CommandSyntaxException> { guild.dispatcher.execute("guild progression Other", allowed) }
+        guild.dispatcher.execute("g progression", allowed)
+    }
+
+    @Test
     fun guildAdminChatRequiresChatPermission() {
         val route = "g adminchat quick"
         assertThrows<CommandSyntaxException> { guild.dispatcher.execute(route, source(player())) }
@@ -130,6 +138,7 @@ class NexusGuildCommandDispatchTest {
         Case("quest menu", "guild quest menu") { onQuestMenu(it) },
         Case("leaderboard", "guild leaderboard") { onLeaderboard(it) },
         Case("menu", "guild menu") { onMenu(it) },
+        Case("progression", "guild progression") { onProgression(it) },
         Case("invite", "guild invite Steve") { onInvite(it, "Steve") },
         Case("join", "guild join Iron Order") { onJoin(it, "Iron Order") },
         Case("accept", "guild accept Iron Order") { onJoin(it, "Iron Order") },
@@ -175,7 +184,7 @@ class NexusGuildCommandDispatchTest {
 
     @Test
     fun `cases cover legacy and fork guild routes`() {
-        assertEquals(72 + 1, cases.map { it.path }.toSet().size)
+        assertEquals(72 + 2, cases.map { it.path }.toSet().size)
     }
 
     @Test

@@ -1456,6 +1456,16 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
 
     fun onDefault(player: Player) = openGuildMenu(player, fallbackToInfo = true)
 
+    fun onProgression(player: Player) {
+        val guild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull()
+        if (guild == null) {
+            player.sendMessage(lang.msg("command.migrated.guild.rename.you_are_not_in_a_guild"))
+            return
+        }
+        val navigator = MenuNavigator(player)
+        navigator.openMenu(menuFactory.createGuildProgressionMenu(navigator, player, guild, sourceDetails = true))
+    }
+
     fun onMenu(player: Player) = openGuildMenu(player, fallbackToInfo = false)
 
     private fun openGuildMenu(player: Player, fallbackToInfo: Boolean) {

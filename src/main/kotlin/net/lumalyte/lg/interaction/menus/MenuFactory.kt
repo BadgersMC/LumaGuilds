@@ -850,11 +850,15 @@ class MenuFactory(
     fun createGuildProgressionMenu(
         menuNavigator: MenuNavigator,
         player: Player,
-        guild: net.lumalyte.lg.domain.entities.Guild
+        guild: net.lumalyte.lg.domain.entities.Guild,
+        sourceDetails: Boolean = false,
     ): Menu {
         val adminOverride = menuServicesOrNull?.adminOverrideServiceOrNull?.value
         return if (shouldUseBedrockMenus(player)) {
-            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildProgressionInfoMenu(menuNavigator, player, guild, logger, adminOverride, dependencies = requiredBedrockDependencies())
+            net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildProgressionInfoMenu(
+                menuNavigator, player, guild, logger, adminOverride,
+                dependencies = requiredBedrockDependencies(), sourceDetails = sourceDetails,
+            )
         } else {
             val guildService = menuServices.guildService.value
             val memberService = menuServices.memberService.value
@@ -863,7 +867,7 @@ class MenuFactory(
             net.lumalyte.lg.interaction.menus.guild.GuildProgressionMenu(
                 menuNavigator, player, guild,
                 guildService, memberService, progressionService,
-                this, menuItemBuilder, configService, menuServices, adminOverride
+                this, menuItemBuilder, configService, menuServices, adminOverride, sourceDetails = sourceDetails
             )
         }
     }

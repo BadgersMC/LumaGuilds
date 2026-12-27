@@ -50,10 +50,13 @@ class NexusGuildCommandParityTest {
 
     @Test
     fun `every ACF guild route exists in Nexus with identical permission player-only arguments greediness and suggestions`() {
-        val forkRoutes = listOf(RouteSpec("renamehome", "lumaguilds.guild.sethome", true, listOf(
-            ArgSpec("oldName", "String", false, false, "guild.renamehomenames"),
-            ArgSpec("newName", "String", false, false, null),
-        )))
+        val forkRoutes = listOf(
+            RouteSpec("progression", "lumaguilds.guild.menu", true, emptyList()),
+            RouteSpec("renamehome", "lumaguilds.guild.sethome", true, listOf(
+                ArgSpec("oldName", "String", false, false, "guild.renamehomenames"),
+                ArgSpec("newName", "String", false, false, null),
+            )),
+        )
         val expected = (acfRoutes() + forkRoutes).associateBy { it.path }
         val actual = nexusRoutes()
         val actualByPath = actual.associateBy { it.path }
