@@ -99,6 +99,8 @@ internal fun testListenerLumaGuildsCommandDependencies(): net.lumalyte.lg.intera
     net.lumalyte.lg.interaction.commands.LumaGuildsCommandDependencies(
         lang = lazy { org.koin.core.context.GlobalContext.get().get<net.badgersmc.nexus.i18n.LangService>() },
         guildService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildService>() },
+        bank = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.BankService>() },
+        gold = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildGoldService>() },
         adminOverrideService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.AdminOverrideService>() },
         storage = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.persistence.storage.Storage<co.aikar.idb.Database>>() },
         spawnBannerService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.infrastructure.services.SpawnBannerServiceBukkit>() },

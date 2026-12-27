@@ -42,6 +42,8 @@ import kotlin.io.path.exists
 internal data class LumaGuildsCommandDependencies(
     val lang: Lazy<LangService>,
     val guildService: Lazy<GuildService>,
+    val bank: Lazy<net.lumalyte.lg.application.services.BankService>,
+    val gold: Lazy<net.lumalyte.lg.application.services.GuildGoldService>,
     val adminOverrideService: Lazy<AdminOverrideService>,
     val storage: Lazy<Storage<Database>>,
     val spawnBannerService: Lazy<SpawnBannerServiceBukkit>,
@@ -86,6 +88,8 @@ internal class LumaGuildsCommand(
     private val progressionService: ProgressionService by dependencies.progressionService
     private val memberService: MemberService by dependencies.memberService
     private val menuFactory: MenuFactory by dependencies.menuFactory
+    private val ownerTransfer by lazy { GuildOwnerTransferCommand(guildService, memberService) }
+    private val bankCredit by lazy { GuildBankCreditCommand(guildService, dependencies.bank.value, dependencies.gold.value) }
     private val ownerRecovery by lazy { GuildOwnerRecoveryCommand(memberService, lang) }
     // REQ-275: Hall of Prestige pedestals.
     private val hallStaff by lazy {
@@ -153,7 +157,16 @@ internal class LumaGuildsCommand(
             "chapter" -> handleChapter(sender, args)
             "override", "bypass" -> handleOverride(sender)
             "admin" -> handleAdmin(sender, args)
-            "owner" -> ownerRecovery.execute(sender, args)
+            "bank" -> if (sender is org.bukkit.command.ConsoleCommandSender && sender === Bukkit.getConsoleSender()) {
+                bankCredit.execute(sender, args)
+            }
+            "owner" -> if (args.getOrNull(1).equals("transfer", ignoreCase = true)) {
+                if (sender is org.bukkit.command.ConsoleCommandSender && sender === Bukkit.getConsoleSender()) {
+                    ownerTransfer.execute(sender, args)
+                }
+            } else {
+                ownerRecovery.execute(sender, args)
+            }
             "prestige" -> prestigeStaff.execute(sender, args)
             "sounds" -> sounds.execute(sender, args)
             "hall" -> hallStaff.execute(sender, args)

@@ -52,6 +52,37 @@ class LumaGuildsCommandTest {
     @Suppress("LateinitUsage")
     private lateinit var memberService: MemberService
 
+    private val bank = mockk<net.lumalyte.lg.application.services.BankService>(relaxed = true)
+    private val gold = mockk<net.lumalyte.lg.application.services.GuildGoldService>(relaxed = true)
+
+    @Test
+    fun consoleBankPreviewIsPrivateAndCannotMutate() {
+        val args = arrayOf("bank", "preview", "Example", "Guild", "50", "pr264-test")
+        val impostor = mockk<org.bukkit.command.ConsoleCommandSender>(relaxed = true)
+        player.isOp = true
+        command.onCommand(player, mockCommand, COMMAND_NAME, args)
+        command.onCommand(impostor, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 0) { guildService.getGuildByName(any()) }
+        every { guildService.getGuildByName("Example Guild") } returns null
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 1) { guildService.getGuildByName("Example Guild") }
+        verify(exactly = 0) { bank.creditToGuildBank(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun consoleTransferRequiresRealServerConsole() {
+        val args = arrayOf("owner", "transfer", "Example", "Guild", "OldOwner", "NewOwner")
+        val impostor = mockk<org.bukkit.command.ConsoleCommandSender>(relaxed = true)
+        player.isOp = true
+        command.onCommand(player, mockCommand, COMMAND_NAME, args)
+        command.onCommand(impostor, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 0) { guildService.getGuildByName(any()) }
+        every { guildService.getGuildByName("Example Guild") } returns null
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 1) { guildService.getGuildByName("Example Guild") }
+        verify(exactly = 0) { memberService.transferOwnership(any(), any(), any()) }
+    }
+
     private val xpTasks = java.util.ArrayDeque<Runnable>()
     private val xpReplies = java.util.ArrayDeque<Runnable>()
     private lateinit var mockCommand: Command
@@ -116,6 +147,8 @@ class LumaGuildsCommandTest {
                 single { guildService }
                 single { progressionService }
                 single { memberService }
+                single { bank }
+                single { gold }
                 single { menuFactory }
             })
         }
