@@ -53,6 +53,7 @@ internal class GuildBankAccountWithdrawalTest {
     private lateinit var history: BankRepository
     private val guildId = UUID.randomUUID()
     private val legacyAudits = mutableListOf<BankAudit>()
+    private var vaultAllowed = false
     private var personalGold = 0.0
     private var feeRate = 0.0
     private var depositFeeRate = 0.0
@@ -110,7 +111,11 @@ internal class GuildBankAccountWithdrawalTest {
         val gold = GuildGoldService(repository,
             GuildGoldPolicyProvider { GuildGoldPolicy(1, 100_000, 1.0, 50_000, depositFeeRate, feeRate, 128, 15, 1_000_000, 50_000, false) },
             GuildGoldCapacityProvider { GuildGoldCapacity(1_000_000, 0) },
-            personalEconomy = VaultPersonalEconomyAdapter({ economy }, { player }),
+            authorization = object : net.lumalyte.lg.application.services.GuildGoldAuthorizationPort by
+                net.lumalyte.lg.application.services.GuildGoldAuthorizationPort.AllowAll {
+                override fun canDepositToVault(playerId: UUID, guildId: UUID) = vaultAllowed
+            },
+            personalEconomy = VaultPersonalEconomyAdapter({ economy }, { player }) { personalGold.toLong() },
             physicalGold = physical)
         manager = mockk(relaxed = true)
         every { manager.getGoldBalance(any()) } answers { balance }
@@ -204,6 +209,112 @@ internal class GuildBankAccountWithdrawalTest {
         assertFalse(withdraw())
         assertEquals(1_000, balance)
         assertEquals(0.0, personalGold)
+    }
+
+    private fun enableWallet() {
+        personalGold = 4084.0
+        every { economy.withdrawPlayer(player, any<Double>()) } answers {
+            assertTrue(org.bukkit.Bukkit.isPrimaryThread())
+            val charge = secondArg<Double>()
+            assertTrue(charge <= personalGold)
+            personalGold -= charge
+            EconomyResponse(charge, personalGold, EconomyResponse.ResponseType.SUCCESS, null)
+        }
+    }
+
+    @Test fun walletChargesOnceIncludingFeeAndNeverUsesInventory() {
+        enableWallet()
+        depositFeeRate = 0.1
+        player.inventory.addItem(ItemStack(Material.RAW_GOLD, 17))
+        val amount = bank.getMaxWalletDeposit(guildId, player.uniqueId).toInt()
+        val cost = requireNotNull(bank.quoteWalletDeposit(guildId, amount))
+        assertTrue(cost in 4083..4084 && amount < cost)
+        assertTrue(requireNotNull(bank.quoteWalletDeposit(guildId, amount + 1)) > 4084)
+        val wallet = WalletDepositMenu(bank, player, guildId, "Test", false)
+        wallet.confirm(amount, cost)
+        wallet.confirm(amount, cost)
+        assertEquals(4084.0 - cost, personalGold)
+        assertEquals(1000L + amount, balance.toLong())
+        assertEquals(17, player.inventory.storageContents.filterNotNull().sumOf { it.amount })
+    }
+
+    @Test fun changedQuoteAndMissingVaultPermissionNeverDebitWallet() {
+        enableWallet()
+        val cost = requireNotNull(bank.quoteWalletDeposit(guildId, 100))
+        depositFeeRate = 0.1
+        assertTrue(bank.depositWallet(guildId, player.uniqueId, 100, cost, false) is net.lumalyte.lg.domain.gold.GuildGoldResult.Rejected)
+        // The test service allows bank transfers but has no explicit vault permission.
+        assertTrue(bank.depositWallet(guildId, player.uniqueId, 100, 110, true) is net.lumalyte.lg.domain.gold.GuildGoldResult.Rejected)
+        assertEquals(4084.0, personalGold)
+        assertEquals(1000, balance)
+        verify(exactly = 0) { economy.withdrawPlayer(player, any<Double>()) }
+    }
+
+    @Test fun authorizedVaultWalletDepositCreditsSameBankWithNoPhysicalGold() {
+        enableWallet()
+        vaultAllowed = true
+        menu.open()
+        val wallet = WalletDepositMenu(bank, player, guildId, "Test", true)
+        wallet.open()
+        server.scheduler.performTicks(2)
+        assertEquals(Material.GOLD_NUGGET, player.openInventory.topInventory.getItem(0)?.type)
+        assertEquals(Material.ENDER_CHEST, player.openInventory.topInventory.getItem(16)?.type)
+        wallet.confirm(250, 250)
+        assertEquals(3834.0, personalGold)
+        assertEquals(1250, balance)
+        assertEquals(0, player.inventory.storageContents.filterNotNull().sumOf { it.amount })
+    }
+
+    @Test fun combinedBalanceCannotFundWalletDepositFromInventory() {
+        enableWallet()
+        personalGold = 10.0
+        player.inventory.addItem(ItemStack(Material.RAW_GOLD, 50))
+        every { economy.getBalance(player) } returns 60.0
+        assertEquals(10L, bank.getMaxWalletDeposit(guildId, player.uniqueId))
+        assertTrue(bank.depositWallet(guildId, player.uniqueId, 40, 40, false) is net.lumalyte.lg.domain.gold.GuildGoldResult.Rejected)
+        verify(exactly = 0) { economy.withdrawPlayer(player, any<Double>()) }
+        assertEquals(1000, balance)
+    }
+
+    @Test fun bankOffersVirtualGoldWhenInventoryIsEmpty() {
+        personalGold = 4084.0
+        menu.open()
+        assertEquals(Material.ENDER_CHEST, player.openInventory.topInventory.getItem(14)?.type)
+    }
+
+    @Test fun switchingToWalletCannotCommitItemsAddedBeforeNextTick() {
+        enableWallet()
+        val deposit = GoldDepositMenu(PluginKeys.getPlugin() as JavaPlugin, player, guildId, "Test",
+            manager, mockk(relaxed = true), services = javaALegacyMenuServices())
+        deposit.open()
+        val inventory = player.openInventory.topInventory
+        val click = mockk<org.bukkit.event.inventory.InventoryClickEvent>(relaxed = true)
+        every { click.whoClicked } returns player
+        every { click.clickedInventory } returns inventory
+        every { click.slot } returns 11
+        every { click.isLeftClick } returns true
+        every { click.isShiftClick } returns false
+        deposit.onInventoryClick(click)
+        verify { click.isCancelled = true }
+        inventory.setItem(0, ItemStack(Material.RAW_GOLD, 40))
+        server.scheduler.performTicks(2)
+        assertEquals(1000, balance)
+        assertEquals(inventory, player.openInventory.topInventory)
+        assertEquals(40, inventory.getItem(0)?.amount)
+        inventory.setItem(0, null)
+        deposit.onInventoryClick(click)
+        server.scheduler.performTicks(2)
+        assertEquals(Material.BARRIER, player.openInventory.topInventory.getItem(18)?.type)
+        player.closeInventory()
+        assertEquals(1000, balance)
+        verify(exactly = 0) { economy.withdrawPlayer(player, any<Double>()) }
+    }
+
+    @Test fun vaultOffersVirtualGoldWhenInventoryIsEmpty() {
+        personalGold = 4084.0
+        GoldDepositMenu(PluginKeys.getPlugin() as JavaPlugin, player, guildId, "Test",
+            manager, mockk(relaxed = true), services = javaALegacyMenuServices()).open()
+        assertEquals(Material.ENDER_CHEST, player.openInventory.topInventory.getItem(11)?.type)
     }
 
     @Test fun physicalDepositUsesCanonicalBalanceAndDoesNotMutateManager() {

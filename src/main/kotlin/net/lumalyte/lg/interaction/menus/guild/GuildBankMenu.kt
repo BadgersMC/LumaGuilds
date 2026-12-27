@@ -161,6 +161,15 @@ class GuildBankMenu(
      * Setup quick action buttons for common amounts
      */
     private fun setupQuickActions() {
+        val wallet = createMenuItem(Material.ENDER_CHEST, Component.text("Deposit virtual Raw Gold", NamedTextColor.GOLD),
+            listOf(Component.text("Choose an amount from your virtual bank.", NamedTextColor.GRAY),
+                Component.text("Other deposit buttons use inventory gold.", NamedTextColor.GRAY)))
+        mainPane.addItem(GuiItem(wallet) { event ->
+            event.isCancelled = true
+            if (event.isLeftClick && !event.isShiftClick)
+                WalletDepositMenu(bankService, player, guild.id, guild.name, false).open()
+        }, 5, 1)
+
         // Deposit buttons (top row)
         val deposit100Item = createQuickActionItem(
             Material.LIME_WOOL,
@@ -800,7 +809,7 @@ class GuildBankMenu(
      * Update the player balance display
      */
     private fun updatePlayerBalanceDisplay() {
-        val playerBalance = bankService.getPlayerBalance(player.uniqueId)
+        val playerBalance = bankService.walletBalance(player.uniqueId) ?: "Unavailable"
         val playerBalanceItem = createMenuItem(
             Material.GOLD_NUGGET,
             lang.gui("menu.bank.balance.player", "balance" to playerBalance),

@@ -88,6 +88,14 @@ class GoldDepositMenu(
         }
         inventory.setItem(13, instructionItem)
 
+        inventory.setItem(11, ItemStack.of(Material.ENDER_CHEST).apply {
+            editMeta { meta ->
+                meta.displayName(Component.text("Deposit virtual Raw Gold", NamedTextColor.GOLD))
+                meta.lore(listOf(Component.text("Wallet • " + (bankService.walletBalance(player.uniqueId) ?: "Unavailable")),
+                    Component.text("Choose an amount without withdrawing items.")))
+            }
+        })
+
         // Add deposit all button
         val depositAllItem = ItemStack.of(Material.GOLD_BLOCK).apply {
             itemMeta = itemMeta?.also { meta ->
@@ -150,6 +158,20 @@ class GoldDepositMenu(
         player.closeInventory()
     }
 
+    // Opening the wallet closes this inventory and commits its contents. Check again on the scheduled tick.
+    private fun canSwitchToWallet(): Boolean {
+        if (!isOpen) return false
+        if (inventory.contents.withIndex().any { (slot, item) ->
+                slot !in controlSlots && item != null && !item.type.isAir
+            }) {
+            player.sendMessage(Component.text("Remove physical items before switching to virtual gold.", NamedTextColor.RED))
+            return false
+        }
+        return true
+    }
+
+    private val controlSlots = setOf(11, 13, 22)
+
     @EventHandler
     fun onInventoryClick(event: InventoryClickEvent) {
         if (event.whoClicked.uniqueId != player.uniqueId) return
@@ -157,6 +179,14 @@ class GoldDepositMenu(
 
         // Check if clicking in the top inventory (deposit menu)
         if (event.clickedInventory == inventory) {
+            if (event.slot == 11) {
+                event.isCancelled = true
+                if (!event.isLeftClick || event.isShiftClick) return
+                if (canSwitchToWallet()) {
+                    WalletDepositMenu(bankService, player, guildId, guildName, true).open(::canSwitchToWallet)
+                }
+                return
+            }
             val clickedItem = event.currentItem
 
             // Handle deposit all button click
@@ -197,7 +227,7 @@ class GoldDepositMenu(
 
         val physical: net.lumalyte.lg.infrastructure.services.BukkitPhysicalGoldAdapter by services.bukkitPhysicalGoldAdapter
         try {
-            physical.withDepositInventory(player.uniqueId, inventory, setOf(13, 22)) {
+            physical.withDepositInventory(player.uniqueId, inventory, controlSlots) {
                 val amount = if (confirm) bankService.getMaxPhysicalDeposit(guildId, player.uniqueId) else 0
                 if (amount > 0) {
                     val result = bankService.depositPhysical(PhysicalGoldRequest(
