@@ -54,6 +54,9 @@ abstract class BaseBedrockMenu(
         /**
          * Cancels a form timeout for a player
          */
+        internal fun claimTimeout(playerId: String, task: FormTimeoutTask): Boolean =
+            activeForms.remove(playerId, task)
+
         fun cancelFormTimeout(playerId: String) {
             activeForms.remove(playerId)?.cancel()
         }
@@ -62,6 +65,11 @@ abstract class BaseBedrockMenu(
     }
 
     private val openGeneration = AtomicLong()
+
+    protected fun responseForCurrentOpening(): () -> Unit {
+        val generation = openGeneration.get()
+        return { if (generation == openGeneration.get()) onFormResponseReceived() }
+    }
 
     protected val menuFactory get() = dependencies.menuFactory
     protected val bedrockLocalization get() = dependencies.localization
@@ -120,7 +128,9 @@ abstract class BaseBedrockMenu(
      */
     protected fun onFormResponseReceived() {
         val playerId = player.uniqueId.toString()
-        cancelFormTimeout(playerId)
+        val task = activeForms[playerId] ?: return
+        if (!task.belongsTo(this) || !claimTimeout(playerId, task)) return
+        task.cancel()
         logger.fine("Form response received for ${this::class.simpleName}, cancelled timeout for player ${player.name}")
     }
 
@@ -579,7 +589,11 @@ class FormTimeoutTask(
     private val navigationToken: Long,
 ) : BukkitRunnable() {
 
+    internal fun belongsTo(owner: BaseBedrockMenu) = menu === owner
+
     override fun run() {
+        // Navigation below can register a successor synchronously.
+        if (!BaseBedrockMenu.claimTimeout(playerId, this)) return
         try {
             // Check if player is still online
             val player = menu.getPlayerInstance()
@@ -587,7 +601,6 @@ class FormTimeoutTask(
                 !player.isOnline ||
                 !menu.getMenuNavigatorInstance().isNavigationCurrent(navigationToken)
             ) {
-                BaseBedrockMenu.cancelFormTimeout(playerId)
                 return
             }
 
@@ -608,9 +621,6 @@ class FormTimeoutTask(
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             menu.getLoggerInstance().warning("Error handling form timeout: ${e.message}")
-        } finally {
-            // Always clean up the timeout tracking
-            BaseBedrockMenu.cancelFormTimeout(playerId)
         }
     }
 }
