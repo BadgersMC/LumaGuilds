@@ -3,11 +3,9 @@ package net.lumalyte.lg.interaction.menus.guild
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.infrastructure.placeholders.PrestigePlaceholder
-import net.lumalyte.lg.infrastructure.services.NexoEmojiService
 import net.lumalyte.lg.utils.ColorCodeUtils
-import org.koin.core.context.GlobalContext
+import net.lumalyte.lg.interaction.menus.MenuServices
 
 /** Resolve only the badges on the current page. The numeric tier remains readable without a pack. */
 internal class LeaderboardBadges(
@@ -28,13 +26,11 @@ internal class LeaderboardBadges(
         icon(tier, false)?.let { name + " " + PlainTextComponentSerializer.plainText().serialize(it) } ?: name
 
     companion object {
-        fun forPage(snapshot: GuildLeaderboardSnapshot): LeaderboardBadges {
-            val services = GlobalContext.getOrNull()
-            val badges = if (snapshot.rows.none { it.prestige > 0 }) emptyList() else runCatching {
-                services?.getOrNull<ConfigService>()?.loadConfig()?.progression?.prestige?.badges
+        fun forPage(snapshot: GuildLeaderboardSnapshot, services: MenuServices?): LeaderboardBadges {
+            val badges = if (services == null || snapshot.rows.none { it.prestige > 0 }) emptyList() else runCatching {
+                services.configService.value.loadConfig().progression.prestige.badges
             }.getOrNull().orEmpty()
-            val nexo by lazy { services?.getOrNull<NexoEmojiService>() }
-            return LeaderboardBadges(badges) { c -> runCatching { nexo?.glyphFont(c) }.getOrNull() }
+            return LeaderboardBadges(badges) { c -> runCatching { services?.nexoEmojiService?.value?.glyphFont(c) }.getOrNull() }
         }
     }
 }

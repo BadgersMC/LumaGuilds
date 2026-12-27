@@ -1,6 +1,5 @@
 package net.lumalyte.lg.infrastructure.services
 
-import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -11,22 +10,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-
-internal enum class GuildWebhookStream { ACTIVITY, GUILD_CHAT, MODERATOR_CHAT, ADMIN_CHAT, ALLY_CHAT }
-
-/** Accept only an ordinary Discord webhook URL. Construct the actual URI from validated fields. */
-internal class GuildWebhookDestination private constructor(internal val uri: URI) {
-    override fun toString(): String = "GuildWebhookDestination([redacted])"
-
-    companion object {
-        private val url = Regex("https://discord\\.com/api/webhooks/([0-9]{17,20})/([A-Za-z0-9_-]{30,150})")
-        fun parse(raw: String): GuildWebhookDestination? {
-            val matched = url.matchEntire(raw.trim()) ?: return null
-            val (id, token) = matched.destructured
-            return GuildWebhookDestination(URI.create("https://discord.com/api/v10/webhooks/$id/$token?wait=true"))
-        }
-    }
-}
 
 /**
  * Outbound-only transport. A route is isolated by guild and stream, and replacement or removal
@@ -40,6 +23,7 @@ internal class GuildDiscordWebhookDispatch(
         1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(128),
         { task -> Thread(task, "LumaGuilds guild webhooks").apply { isDaemon = true } },
     ),
+    private val verifyChannels: () -> Boolean = { true },
 ) : AutoCloseable {
     private data class Key(val guild: UUID, val stream: GuildWebhookStream)
     private class Route(val destination: GuildWebhookDestination)
@@ -113,12 +97,12 @@ internal class GuildDiscordWebhookDispatch(
 
     private fun dispatch(destination: GuildWebhookDestination, body: String, stillAllowed: () -> Boolean) {
         try {
-            if (!stillAllowed()) return
+            if (!verifyChannels() || !stillAllowed()) return
             val response = deliver(destination, body)
             val delay = response.retryAfterMillis
             if (response.status == 429 && delay != null && delay in 1..10_000) {
                 pause(delay)
-                if (stillAllowed()) deliver(destination, body)
+                if (verifyChannels() && stillAllowed()) deliver(destination, body)
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()

@@ -104,13 +104,13 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
         dialect: SqlDialect,
         scope: GuildWebhookCredentialCipher.Scope,
         destination: GuildWebhookDestination,
-    ): Boolean {
+    ): Boolean = changeRoute(connection) {
         val conflict = if (dialect == SqlDialect.MARIADB) {
             "ON DUPLICATE KEY UPDATE owner_id = VALUES(owner_id), credential = VALUES(credential)"
         } else {
             "ON CONFLICT(guild_id, stream) DO UPDATE SET owner_id = excluded.owner_id, credential = excluded.credential"
         }
-        return connection.prepareStatement(WRITE_SQL + conflict).use { statement ->
+        connection.prepareStatement(WRITE_SQL + conflict).use { statement ->
             statement.setString(1, scope.guild.toString())
             statement.setString(2, scope.stream.name)
             statement.setString(3, scope.owner.toString())
@@ -118,21 +118,28 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
             statement.setString(5, scope.guild.toString())
             statement.setString(6, scope.owner.toString())
             (statement.executeUpdate() > 0).also { changed ->
-                if (changed) GuildInboxSQL.clear(connection, scope.guild, scope.stream)
+                if (changed) GuildDiscordBindings.clearInbox(connection, scope.guild, scope.stream)
             }
         }
     }
 
-    fun remove(connection: Connection, scope: GuildWebhookCredentialCipher.Scope): Boolean =
+    fun remove(connection: Connection, scope: GuildWebhookCredentialCipher.Scope): Boolean = changeRoute(connection) {
         connection.prepareStatement(REMOVE_SQL).use { statement ->
             statement.setString(1, scope.guild.toString())
             statement.setString(2, scope.stream.name)
             statement.setString(3, scope.owner.toString())
             statement.setString(4, scope.owner.toString())
             (statement.executeUpdate() == 1).also { changed ->
-                if (changed) GuildInboxSQL.clear(connection, scope.guild, scope.stream)
+                if (changed) GuildDiscordBindings.clearInbox(connection, scope.guild, scope.stream)
             }
         }
+    }
+
+    // Route changes own their transaction. Never commit unrelated caller changes.
+    private fun changeRoute(connection: Connection, change: () -> Boolean): Boolean {
+        check(connection.autoCommit) { "Route changes require a standalone connection" }
+        return connection.committingTransaction(change)
+    }
 
     companion object {
         const val TABLE = "guild_discord_webhook_routes"
@@ -153,26 +160,5 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
         private val REMOVE_SQL = "DELETE FROM " + TABLE + " WHERE guild_id = ? AND stream = ? AND owner_id = ? AND (" +
             OWNER_QUERY.replace("GUILD_ID", TABLE + ".guild_id") + ") = 1"
 
-        fun create(connection: Connection) {
-            GuildInboxSQL.create(connection)
-            GuildCompanionSQL.create(connection)
-            connection.createStatement().use { statement ->
-                statement.execute(
-                    "CREATE TABLE IF NOT EXISTS " + TABLE + " (" +
-                        "guild_id VARCHAR(36) NOT NULL, stream VARCHAR(24) NOT NULL, " +
-                        "owner_id VARCHAR(36) NOT NULL, credential VARCHAR(400) NOT NULL, " +
-                        "PRIMARY KEY (guild_id, stream))",
-                )
-            }
-        }
-
-        fun clear(connection: Connection, guild: UUID) {
-            GuildInboxSQL.clear(connection, guild)
-            GuildCompanionSQL.clear(connection, guild)
-            connection.prepareStatement("DELETE FROM " + TABLE + " WHERE guild_id = ?").use { statement ->
-                statement.setString(1, guild.toString())
-                statement.executeUpdate()
-            }
-        }
     }
 }

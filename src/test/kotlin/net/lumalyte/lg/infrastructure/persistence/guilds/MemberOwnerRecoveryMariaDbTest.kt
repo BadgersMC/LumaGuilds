@@ -128,6 +128,11 @@ internal class MemberOwnerRecoveryMariaDbTest {
             "INSERT INTO guild_discord_webhook_routes VALUES (?, ?, ?, ?)",
             f.guild.toString(), "ADMIN_CHAT", f.other.playerId.toString(), "fixture-only",
         )
+        db.executeUpdate("INSERT INTO guild_discord_admin_inbox VALUES (?, ?, ?, ?)",
+            f.guild.toString(), "rev", "123", "generation")
+        fun inboxes() = db.getFirstRow(
+            "SELECT COUNT(*) AS n FROM guild_discord_admin_inbox WHERE guild_id = ?", f.guild.toString(),
+        )!!.getInt("n")
         fun routes() = db.getFirstRow(
             "SELECT COUNT(*) AS n FROM guild_discord_webhook_routes WHERE guild_id = ?", f.guild.toString(),
         )!!.getInt("n")
@@ -140,12 +145,14 @@ internal class MemberOwnerRecoveryMariaDbTest {
             assertRejected(f.repo.recoverOwnership(preview), OwnerRecoveryRejection.STORAGE_FAILURE)
             assertEquals(0, f.ownerCount())
             assertEquals(1, routes())
+            assertEquals(1, inboxes())
         } finally {
             db.executeUpdate("DROP TRIGGER reject_route_delete")
         }
         assertIs<OwnerRecoveryResult.Recovered>(f.repo.recoverOwnership(preview))
         assertEquals(1, f.ownerCount())
         assertEquals(0, routes())
+        assertEquals(0, inboxes())
     }
 
     @Test
@@ -175,6 +182,7 @@ internal class MemberOwnerRecoveryMariaDbTest {
             listOf("members", "ranks", "guilds").forEach {
                 storage.connection.executeUpdate("DROP TABLE IF EXISTS $it")
             }
+            storage.resetMembershipHistoryFixture()
             block(OwnerRecoveryFixture(storage))
         } finally {
             storage.connection.close(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)

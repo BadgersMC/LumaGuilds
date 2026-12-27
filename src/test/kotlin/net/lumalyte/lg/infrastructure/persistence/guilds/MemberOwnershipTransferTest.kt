@@ -72,6 +72,18 @@ internal class MemberOwnershipTransferTest {
         assertFalse(MemberRepositorySQLite(f.storage).isPlayerInGuild(newcomer.playerId, f.guild))
     }
 
+    @Test fun directMembershipChangesRecordOneVisitPerJoin() = fixture { f ->
+        val history = MembershipHistoryRepositorySQLite(f.storage)
+        fun visits() = history.getByGuild(f.guild).filter { it.playerId == f.next.playerId }
+        assertEquals(1, visits().count { it.isOpen })
+        assertTrue(f.repo.remove(f.next.playerId, f.guild))
+        assertFalse(visits().single().isOpen)
+        assertTrue(f.repo.add(f.next.copy(joinedAt = Instant.now())))
+        MemberRepositorySQLite(f.storage)
+        assertEquals(2, visits().size)
+        assertEquals(1, visits().count { it.isOpen })
+    }
+
     @Test fun committedTransferInvalidatesOldWebhookAndFailedTransferPreservesIt() = fixture { f ->
         val db = f.storage.connection
         db.executeUpdate(
@@ -86,10 +98,24 @@ internal class MemberOwnershipTransferTest {
             "INSERT INTO guild_discord_webhook_routes VALUES (?, ?, ?, ?)",
             other.toString(), "ACTIVITY", f.owner.playerId.toString(), "fixture-only",
         )
+        val bindings = listOf("guild_discord_inbox", "guild_discord_mod_inbox", "guild_discord_admin_inbox")
+        for (table in bindings) {
+            db.executeUpdate("INSERT INTO $table VALUES (?, ?, ?, ?)", f.guild.toString(), "rev", "123", "gen")
+        }
+        db.executeUpdate("INSERT INTO guild_discord_companion VALUES (?, ?, ?, ?, ?)",
+            "123", f.guild.toString(), f.owner.playerId.toString(), "rev", 1)
+        fun checkBindings(expected: Int) {
+            for (table in bindings + "guild_discord_companion") {
+                assertEquals(expected, db.getFirstRow("SELECT COUNT(*) AS n FROM $table WHERE guild_id = ?",
+                    f.guild.toString())!!.getInt("n"), table)
+            }
+        }
         assertFalse(f.repo.transferOwnership(f.owner, f.next, UUID.randomUUID()))
         assertEquals(1, count())
+        checkBindings(1)
         assertTrue(f.repo.transferOwnership(f.owner, f.next, f.lowerRank))
         assertEquals(0, count())
+        checkBindings(0)
         assertEquals(1, db.getFirstRow(
             "SELECT COUNT(*) AS n FROM guild_discord_webhook_routes WHERE guild_id = ?", other.toString(),
         )!!.getInt("n"))

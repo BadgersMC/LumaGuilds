@@ -21,7 +21,7 @@ internal class GuildOwnerTransferCommandTest {
     private val guilds = mockk<GuildService>()
     private val server = mockk<Server>()
     private val console = mockk<ConsoleCommandSender>(relaxed = true)
-    private val command = GuildOwnerTransferCommand(guilds, members)
+    private val command = GuildOwnerTransferCommand(guilds, members) { console }
     private val args = arrayOf("owner", "transfer", "Example", "Guild", "Flashs", "La1x")
     private val ownerMember = mockk<Member> { every { playerId } returns currentOwner }
     private val successorMember = mockk<Member> { every { playerId } returns successor }
@@ -50,6 +50,8 @@ internal class GuildOwnerTransferCommandTest {
     @Test
     fun `players and malformed inputs cannot transfer`() {
         command.execute(mockk<Player>(relaxed = true), args)
+        command.execute(mockk<ConsoleCommandSender>(relaxed = true), args)
+        command.execute(console, args.copyOf().apply { this[lastIndex] = "Flashs" })
         command.execute(console, arrayOf("owner", "transfer", "Okay", "Flashs"))
         command.execute(console, args.copyOf().apply { this[lastIndex] = successor.toString() })
 

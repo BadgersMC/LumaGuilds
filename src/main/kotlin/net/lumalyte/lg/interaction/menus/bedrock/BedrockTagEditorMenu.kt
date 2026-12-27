@@ -9,12 +9,11 @@ import net.lumalyte.lg.application.services.ValidationResult
 import net.lumalyte.lg.application.services.ValidatorType
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.guild.TagEditorMenu
 import net.lumalyte.lg.utils.GuildTagValidationMessages
 import org.bukkit.entity.Player
 import org.geysermc.cumulus.form.CustomForm
 import org.geysermc.cumulus.form.Form
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.util.logging.Logger
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
@@ -28,12 +27,13 @@ class BedrockTagEditorMenu(
     menuNavigator: MenuNavigator,
     player: Player,
     private val guild: Guild,
-    logger: Logger
-) : BaseBedrockMenu(menuNavigator, player, logger) {
+    logger: Logger,
+    dependencies: BedrockMenuDependencies,
+) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
 
-    private val guildService: GuildService by inject()
-    private val configService: ConfigService by inject()
-    private val lang: LangService by inject()
+    private val guildService: GuildService by services.guildService
+    private val configService: ConfigService by services.configService
+    private val lang: LangService by services.langService
 
     override fun getForm(): Form {
         val currentTag = guildService.getTag(guild.id)
@@ -68,7 +68,7 @@ class BedrockTagEditorMenu(
                         player.sendMessage(lang.msg("bedrock.tag_editor.qr.url"))
                         player.sendMessage(lang.msg("bedrock.tag_editor.qr.divider"))
                         // Reopen the menu so they can continue editing
-                        bedrockNavigator.openMenu(BedrockTagEditorMenu(menuNavigator, player, guild, logger))
+                        bedrockNavigator.openMenu(BedrockTagEditorMenu(menuNavigator, player, guild, logger, dependencies = bedrockDependencies))
                         return@validResultHandler
                     }
 
@@ -329,22 +329,6 @@ class BedrockTagEditorMenu(
         return false // For now, keep it simple
     }
 
-    override fun createFallbackJavaMenu(): net.lumalyte.lg.interaction.menus.Menu? {
-        return try {
-            // Import the Java tag editor menu
-            val javaMenuClass = Class.forName("net.lumalyte.lg.interaction.menus.guild.TagEditorMenu")
-            val constructor = javaMenuClass.getConstructor(
-                net.lumalyte.lg.interaction.menus.MenuNavigator::class.java,
-                org.bukkit.entity.Player::class.java,
-                net.lumalyte.lg.domain.entities.Guild::class.java
-            )
-            constructor.newInstance(menuNavigator, player, guild) as net.lumalyte.lg.interaction.menus.Menu
-        } catch (e: Exception) {
-            // Menu operation - catching all exceptions to prevent UI failure
-            logger.warning("Failed to create Java fallback menu for tag editor: ${e.message}")
-            null
-        }
-    }
+    // Do not re-enter platform selection: this player was already routed to a Bedrock form.
+    override fun createFallbackJavaMenu(): TagEditorMenu = TagEditorMenu(menuNavigator, player, guild, services)
 }
-
-

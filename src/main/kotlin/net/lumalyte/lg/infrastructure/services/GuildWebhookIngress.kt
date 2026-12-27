@@ -33,6 +33,7 @@ internal class GuildWebhookIngress(
         source: UUID,
         guilds: Set<UUID>,
     ): Supplier<Consumer<String>?> {
+        if (!isAvailable()) return Supplier { null }
         val audience = java.util.Set.copyOf(guilds)
         return Supplier {
             if (!isAvailable()) return@Supplier null
@@ -72,7 +73,7 @@ internal class GuildWebhookIngress(
     }
 
     fun committedActivity(guild: UUID, summary: String) {
-        if (summary.isBlank() || lookup.isShutdown) return
+        if (summary.isBlank() || !isAvailable()) return
         // This read is nonblocking and precedes queue admission; a late lookup never
         // chooses the destination for this event. A cold/stale binding is fail closed.
         val admitted = activityRoutes[guild]

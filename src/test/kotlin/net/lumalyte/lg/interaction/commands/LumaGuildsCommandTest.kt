@@ -52,6 +52,37 @@ class LumaGuildsCommandTest {
     @Suppress("LateinitUsage")
     private lateinit var memberService: MemberService
 
+    private val bank = mockk<net.lumalyte.lg.application.services.BankService>(relaxed = true)
+    private val gold = mockk<net.lumalyte.lg.application.services.GuildGoldService>(relaxed = true)
+
+    @Test
+    fun consoleBankPreviewIsPrivateAndCannotMutate() {
+        val args = arrayOf("bank", "preview", "Example", "Guild", "50", "pr264-test")
+        val impostor = mockk<org.bukkit.command.ConsoleCommandSender>(relaxed = true)
+        player.isOp = true
+        command.onCommand(player, mockCommand, COMMAND_NAME, args)
+        command.onCommand(impostor, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 0) { guildService.getGuildByName(any()) }
+        every { guildService.getGuildByName("Example Guild") } returns null
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 1) { guildService.getGuildByName("Example Guild") }
+        verify(exactly = 0) { bank.creditToGuildBank(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun consoleTransferRequiresRealServerConsole() {
+        val args = arrayOf("owner", "transfer", "Example", "Guild", "OldOwner", "NewOwner")
+        val impostor = mockk<org.bukkit.command.ConsoleCommandSender>(relaxed = true)
+        player.isOp = true
+        command.onCommand(player, mockCommand, COMMAND_NAME, args)
+        command.onCommand(impostor, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 0) { guildService.getGuildByName(any()) }
+        every { guildService.getGuildByName("Example Guild") } returns null
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, args)
+        verify(exactly = 1) { guildService.getGuildByName("Example Guild") }
+        verify(exactly = 0) { memberService.transferOwnership(any(), any(), any()) }
+    }
+
     private val xpTasks = java.util.ArrayDeque<Runnable>()
     private val xpReplies = java.util.ArrayDeque<Runnable>()
     private lateinit var mockCommand: Command
@@ -70,7 +101,10 @@ class LumaGuildsCommandTest {
         command.onCommand(notTheServer, mockCommand, COMMAND_NAME, settle)
         verify(exactly = 0) { notTheServer.sendMessage(any<String>()) }
         // A genuine server console still cannot settle without the exact KOTH provider running.
+        command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, arrayOf("winterfellxp", "preview"))
+        assertTrue(server.consoleSender.nextMessage()?.contains("WinterFell XP held") == true)
         command.onCommand(server.consoleSender, mockCommand, COMMAND_NAME, settle)
+        assertTrue(server.consoleSender.nextMessage()?.contains("WinterFell XP held") == true)
         assertTrue(xpTasks.isEmpty())
         assertTrue(xpReplies.isEmpty())
         verify(exactly = 0) { progressionService.awardSystemExperienceOnce(any(), any(), any(), any()) }
@@ -113,12 +147,14 @@ class LumaGuildsCommandTest {
                 single { guildService }
                 single { progressionService }
                 single { memberService }
+                single { bank }
+                single { gold }
                 single { menuFactory }
             })
         }
 
         // Create command
-        command = LumaGuildsCommand({ xpTasks.add(it) }, { xpReplies.add(it) })
+        command = LumaGuildsCommand(net.lumalyte.lg.interaction.testListenerLumaGuildsCommandDependencies(), { xpTasks.add(it) }, { xpReplies.add(it) })
 
         // Create a mock player
         player = server.addPlayer("TestAdmin")
@@ -313,7 +349,7 @@ class LumaGuildsCommandTest {
     @Test
     fun xpScheduleRejected() {
         prepareXpGuild()
-        command = LumaGuildsCommand({ throw IllegalStateException(SCHEDULER_DISABLED) }, { xpReplies.add(it) })
+        command = LumaGuildsCommand(net.lumalyte.lg.interaction.testListenerLumaGuildsCommandDependencies(), { throw IllegalStateException(SCHEDULER_DISABLED) }, { xpReplies.add(it) })
         submitXp()
         verify(exactly = 0) { progressionService.awardUncappedSystemExperienceOnce(any(), any(), any(), any()) }
         assertTrue(player.nextMessage()?.contains("No award was attempted") == true)
@@ -324,7 +360,7 @@ class LumaGuildsCommandTest {
     fun xpReplyRejected() {
         prepareXpGuild()
         every { progressionService.awardUncappedSystemExperienceOnce(any(), any(), any(), any()) } returns true
-        command = LumaGuildsCommand({ xpTasks.add(it) }, { throw IllegalStateException(SCHEDULER_DISABLED) })
+        command = LumaGuildsCommand(net.lumalyte.lg.interaction.testListenerLumaGuildsCommandDependencies(), { xpTasks.add(it) }, { throw IllegalStateException(SCHEDULER_DISABLED) })
         submitXp()
         xpTasks.remove().run()
         verify(exactly = 1) { progressionService.awardUncappedSystemExperienceOnce(any(), any(), any(), any()) }

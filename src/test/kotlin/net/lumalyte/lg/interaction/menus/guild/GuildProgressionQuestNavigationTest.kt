@@ -29,6 +29,42 @@ class GuildProgressionQuestNavigationTest {
     @Test fun `stale membership prevents progression quest navigation`() = verifyClick(false, true)
     @Test fun `explicit quest permission denial prevents navigation`() = verifyClick(true, false)
 
+    @Suppress("SpreadOperator")
+    @Test
+    fun directSourcesRequireMembershipEvenWithScopedInspection() {
+        val server = MockBukkit.mock()
+        val plugin = MockBukkit.createMockPlugin()
+        val player = server.addPlayer()
+        val guild = Guild(UUID.randomUUID(), "Guild", createdAt = Instant.EPOCH)
+        val members = mockk<MemberService>()
+        val admin = mockk<AdminOverrideService>()
+        val progression = mockk<net.lumalyte.lg.application.services.ProgressionService>()
+        val lang = mockk<LangService>()
+        every { lang.raw(any()) } answers { firstArg<String>() }
+        every { lang.msg(any(), *anyVararg()) } answers { Component.text(firstArg<String>()) }
+        every { admin.getViewedGuild(player.uniqueId) } returns guild.id
+        every { members.getMember(player.uniqueId, guild.id) } returns null
+        every { progression.getSourceUsage(guild.id, any()) } returns emptyList()
+        stopKoin()
+        startKoin { modules(module { single { members }; single { lang }; single { progression } }) }
+        val javaMenu = GuildProgressionMenu(mockk(), player, guild, mockk(), members, progression,
+            mockk(), mockk(), mockk(), javaALegacyMenuServices(), admin, sourceDetails = true)
+        val inspect = javaMenu.javaClass.getDeclaredMethod("canInspectGuild").apply { isAccessible = true }
+        val bedrock = net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildProgressionInfoMenu(
+            mockk(relaxed = true), player, guild, plugin.logger, admin,
+            net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies(), sourceDetails = true,
+        )
+        Assertions.assertEquals(false, inspect.invoke(javaMenu))
+        Assertions.assertNotNull(bedrock.getForm())
+        verify(exactly = 0) { progression.getSourceUsage(any(), any()) }
+        verify { lang.msg("menu.guild_progression.feedback.no_access", *anyVararg()) }
+        every { members.getMember(player.uniqueId, guild.id) } returns mockk()
+        Assertions.assertEquals(true, inspect.invoke(javaMenu))
+        Assertions.assertNotNull(bedrock.getForm())
+        verify(exactly = 1) { progression.getSourceUsage(guild.id, any()) }
+        verify(exactly = 0) { progression.getRewardState(any()) }
+    }
+
     /** Revoking a scoped view immediately denies quest authorization. */
     @Test fun scopedInspectorRevoked() {
         val playerId = UUID.randomUUID()
@@ -43,7 +79,7 @@ class GuildProgressionQuestNavigationTest {
         every { admin.getViewedGuild(playerId) } answers { if (scoped) guild.id else null }
         val menu =
             GuildProgressionMenu(
-                mockk(), player, guild, mockk(), members, mockk(), mockk(), mockk(), mockk(), admin,
+                mockk(), player, guild, mockk(), members, mockk(), mockk(), mockk(), mockk(), javaALegacyMenuServices(), admin,
             )
         val check = GuildProgressionMenu::class.java.getDeclaredMethod("canOpenQuests").also { it.isAccessible = true }
         org.junit.jupiter.api.Assertions.assertTrue(check.invoke(menu) as Boolean)
@@ -71,7 +107,7 @@ class GuildProgressionQuestNavigationTest {
             every { raw(any()) } returns TEST_LANG
         }
         stopKoin(); startKoin { modules(module { single { lang }; single { members }; single { factory } }) }
-        val menu = GuildProgressionMenu(navigator, player, guild, mockk(), members, mockk(), factory, mockk(), mockk())
+        val menu = GuildProgressionMenu(navigator, player, guild, mockk(), members, mockk(), factory, mockk(), mockk(), services = javaALegacyMenuServices())
         val pane = StaticPane(0, 0, 9, 6)
         val method = GuildProgressionMenu::class.java.getDeclaredMethod("addQuestsButton", StaticPane::class.java,
             Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }
@@ -80,7 +116,9 @@ class GuildProgressionQuestNavigationTest {
         verify(exactly = if (member && permission) 1 else 0) { navigator.openMenu(target) }
         clearMocks(navigator, answers = false)
         val bedrock = net.lumalyte.lg.interaction.menus.bedrock.BedrockGuildProgressionInfoMenu(
-            navigator, player, guild, plugin.logger)
+            navigator, player, guild, plugin.logger,
+            dependencies = net.lumalyte.lg.interaction.menus.bedrock.bedrockWorkerLegacyDependencies(),
+)
         bedrock.javaClass.getDeclaredMethod("openQuests").apply { isAccessible = true }.invoke(bedrock)
         verify(exactly = if (member && permission) 1 else 0) { navigator.openMenu(target) }
     }

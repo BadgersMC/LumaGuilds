@@ -1,12 +1,13 @@
 package net.lumalyte.lg.interaction.commands
 
-import co.aikar.commands.annotation.CommandAlias
-import co.aikar.commands.annotation.CommandCompletion
-import co.aikar.commands.annotation.Default
-import co.aikar.commands.annotation.Subcommand
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import net.badgersmc.nexus.commands.annotations.Command
+import net.lumalyte.lg.interaction.commands.nexus.NexusGuildSuggestionKeys
+import net.badgersmc.nexus.paper.commands.annotations.Suggests
+import net.badgersmc.nexus.paper.commands.annotations.Subcommand
+import net.badgersmc.nexus.paper.commands.annotations.Permission
 import org.junit.jupiter.api.Test
 import java.io.File
 
@@ -16,25 +17,33 @@ internal class PartyCommandContractTest {
 
     @Test
     fun partyCommandHasTheAgreedSubcommands() {
-        assertEquals("party", PartyCommand::class.java.getAnnotation(CommandAlias::class.java).value)
-        assertNotNull(methods.singleOrNull { it.isAnnotationPresent(Default::class.java) }, "/party opens the menu")
+        assertEquals("party", PartyCommand::class.java.getAnnotation(Command::class.java).name)
+        assertNotNull(methods.singleOrNull { it.getAnnotation(Subcommand::class.java)?.value == "" }, "/party opens the menu")
         val subcommands = methods.mapNotNull { it.getAnnotation(Subcommand::class.java)?.value }.toSet()
         assertEquals(
-            setOf("help", "invite", "accept", "deny", "cancel", "info", "list", "leave", "disband", "chat", "rename"),
+            setOf("", "help", "invite", "accept", "deny", "cancel", "info", "list", "leave", "disband", "chat", "rename"),
             subcommands,
         )
-        listOf("onInvite", "onAccept", "onDeny", "onCancel").forEach { name ->
-            assertEquals("@guilds", methods.single { it.name == name }.getAnnotation(CommandCompletion::class.java).value, name)
+        methods.filter { it.isAnnotationPresent(Subcommand::class.java) }.forEach {
+            assertEquals("lumaguilds.party", it.getAnnotation(Permission::class.java).value)
+        }
+    }
+
+    @Test
+    fun guildTargetCommandsOfferTheRegisteredGuildNameProvider() {
+        for (path in listOf("invite", "accept", "deny", "cancel")) {
+            val command = methods.single { it.getAnnotation(Subcommand::class.java)?.value == path }
+            assertEquals(NexusGuildSuggestionKeys.GUILDS, command.parameters.last().getAnnotation(Suggests::class.java)?.value)
         }
     }
 
     @Test
     fun partyIsRegisteredAndOpenToPlayers() {
-        val pluginYml = File("src/main/resources/plugin.yml").readText()
-        assertTrue(Regex("(?m)^  party:\\n").containsMatchIn(pluginYml), "plugin.yml declares /party")
+        val pluginYml = File("src/main/resources/plugin.yml").readText().replace("\r\n", "\n")
+        assertTrue(!Regex("(?m)^  party:\\n").containsMatchIn(pluginYml), "Nexus owns /party")
         assertTrue(Regex("(?m)^  lumaguilds\\.party:\\n(?:    .*\\n)*?    default: true").containsMatchIn(pluginYml))
-        val main = File("src/main/kotlin/net/lumalyte/lg/LumaGuilds.kt").readText()
-        assertTrue(main.contains("registerCommand(net.lumalyte.lg.interaction.commands.PartyCommand(partyChatCommand))"))
+        val main = File("src/main/kotlin/net/lumalyte/lg/di/runtime/GuildCommandCutover.kt").readText()
+        assertTrue(main.contains("net.lumalyte.lg.interaction.commands.PartyCommand::class"))
     }
 
     @Test
@@ -42,6 +51,6 @@ internal class PartyCommandContractTest {
         val source = File("src/main/kotlin/net/lumalyte/lg/interaction/commands/PartyCommand.kt").readText()
         val body = source.substringAfter("private fun openInviteMenu").substringBefore("private fun listRequests")
         assertTrue(body.contains("party == null -> menuFactory.createPartyCreationMenu"))
-        assertTrue(body.contains("PartyInviteGuildMenu(navigator, player, guild, party.id)"))
+        assertTrue(body.contains("menuFactory.createPartyInviteGuildMenu(navigator, player, guild, party.id)"))
     }
 }

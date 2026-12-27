@@ -38,11 +38,13 @@ internal class DiscordGuildCompanion(
     private val session: JDA,
     private val db: GuildCompanionSQL,
     private val connect: () -> Connection,
+    gateway: GuildInboxConnection,
+    private val active: () -> Boolean,
     services: () -> CompanionServices,
 ) : ListenerAdapter(), AutoCloseable {
     private val queue = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
         { task -> Thread(task, "Guild companion commands").apply { isDaemon = true } })
-    private val sync = DiscordGuildRoles(session, db, connect, ::ready)
+    private val sync = DiscordGuildRoles(session, db, connect, gateway, ::ready)
     private val koth = CompanionKoth(plugin)
     private val channels = CompanionChannels(session, db, connect, ::ready, ::linked, ::summary)
     private val presence = CompanionPresence(plugin, services) { guild, text, visible ->
@@ -64,7 +66,7 @@ internal class DiscordGuildCompanion(
     private val activity = CompanionActions(plugin, db, connect, services, ::linked, ::ready, channels)
     internal data class Panel(val text: String, val buttons: List<Button> = emptyList())
 
-    private fun ready() = !queue.isShutdown && session.status == JDA.Status.CONNECTED && DiscordSRV.isReady &&
+    private fun ready() = !queue.isShutdown && active() && session.status == JDA.Status.CONNECTED && DiscordSRV.isReady &&
         DiscordSRV.getPlugin().isEnabled && session.selfUser.id != DiscordSRV.getPlugin().jda.selfUser.id
 
     fun start() {
@@ -73,7 +75,7 @@ internal class DiscordGuildCompanion(
             session.upsertCommand(command).queue({}, { plugin.logger.warning("Guild bot command registration failed.") })
         }
         sync.start()
-        GuildNotices.sink.set(sink)
+        check(GuildNotices.sink.compareAndSet(null, sink)) { "Guild notice provider already registered" }
         Bukkit.getScheduler().runTask(plugin, Runnable {
             if (!queue.isShutdown) {
                 Bukkit.getPluginManager().registerEvents(presence, plugin)
@@ -297,9 +299,15 @@ internal class DiscordGuildCompanion(
         GuildNotices.sink.compareAndSet(sink, null)
         timer.shutdownNow()
         queue.shutdownNow()
-        org.bukkit.event.HandlerList.unregisterAll(presence)
-        koth.close()
         sync.close()
-        session.removeEventListener(this)
+        try {
+            org.bukkit.event.HandlerList.unregisterAll(presence)
+        } finally {
+            try {
+                koth.close()
+            } finally {
+                session.removeEventListener(this)
+            }
+        }
     }
 }

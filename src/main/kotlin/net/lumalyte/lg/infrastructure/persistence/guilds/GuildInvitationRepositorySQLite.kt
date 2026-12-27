@@ -178,8 +178,9 @@ class GuildInvitationRepositorySQLite(private val storage: Storage<Database>) : 
         return try {
             val rowsAffected = storage.connection.getConnection().use { connection ->
                 val sqlite = connection.metaData.databaseProductName.equals("SQLite", ignoreCase = true)
-                // Compare whole seconds so SQLite's optional fractional suffix cannot sort before Z.
-                val sql = if (sqlite) "DELETE FROM guild_invitations WHERE substr(timestamp, 1, 19) < ?"
+                // Both ISO-8601 and legacy SQLite DATETIME values are accepted on preload.
+                // Normalize the separator and ignore fractional seconds at the whole-second cutoff.
+                val sql = if (sqlite) "DELETE FROM guild_invitations WHERE replace(substr(timestamp, 1, 19), ' ', 'T') < ?"
                     else "DELETE FROM guild_invitations WHERE timestamp < ?"
                 connection.prepareStatement(sql).use { statement ->
                     if (sqlite) statement.setString(1, cutoffTime.toString().take(19))

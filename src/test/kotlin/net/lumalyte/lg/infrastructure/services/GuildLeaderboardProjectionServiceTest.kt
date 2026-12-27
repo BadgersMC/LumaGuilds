@@ -26,6 +26,92 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class GuildLeaderboardProjectionServiceTest {
+    @Test fun oldBannerStartupAndTimerCannotRefreshANewSchedule() {
+        val plugin = mockk<LumaGuilds>(relaxed = true)
+        val scheduler = plugin.server.scheduler
+        val timers = mutableListOf<Runnable>()
+        val starts = mutableListOf<Runnable>()
+        every { scheduler.runTaskTimer(plugin, capture(timers), any(), any()) } returns mockk(relaxed = true)
+        every { scheduler.runTask(plugin, capture(starts)) } returns mockk(relaxed = true)
+        val banners = mockk<net.lumalyte.lg.application.persistence.SpawnBannerRepository>(relaxed = true)
+        val service = SpawnBannerServiceBukkit(plugin, banners, leaderboards, mockk(), mockk())
+        service.start()
+        service.stop()
+        service.start()
+        starts.first().run()
+        timers.first().run()
+        verify(exactly = 0) { banners.getAll() }
+        starts.last().run()
+        timers.last().run()
+        verify(exactly = 2) { banners.getAll() }
+        service.stop()
+    }
+
+    @Test fun restartingDuringAWriteCannotStartASecondWriter() {
+        val plugin = mockk<LumaGuilds>(relaxed = true)
+        every { plugin.isEnabled } returns true
+        val scheduler = plugin.server.scheduler
+        val timers = mutableListOf<Runnable>()
+        val workers = mutableListOf<Runnable>()
+        every { scheduler.runTaskTimer(plugin, capture(timers), any(), any()) } returns mockk(relaxed = true)
+        every { scheduler.runTaskAsynchronously(plugin, capture(workers)) } returns mockk(relaxed = true)
+        val projector = io.mockk.spyk(GuildLeaderboardProjectionService(
+            plugin, guilds, members, claims, gold, kills, leaderboards,
+        ))
+        val snapshot = mockk<GuildLeaderboardProjectionService.Snapshot>()
+        every { projector.captureSnapshot() } returns snapshot
+        every { projector.reconcile(snapshot) } answers {
+            projector.stop()
+            projector.start()
+            timers.last().run()
+            GuildLeaderboardProjectionResult(emptySet(), 0, 0, emptyMap())
+        }
+        projector.start()
+        timers.single().run()
+        workers.single().run()
+        assertEquals(1, workers.size, "Second writer was scheduled while the first was still reconciling")
+        timers.last().run()
+        assertEquals(2, workers.size)
+        projector.stop()
+    }
+
+    @Test fun stoppedProjectionCannotPublishIntoANewSchedule() {
+        val plugin = mockk<LumaGuilds>(relaxed = true)
+        every { plugin.isEnabled } returns true
+        val scheduler = plugin.server.scheduler
+        val timers = mutableListOf<Runnable>()
+        val workers = mutableListOf<Runnable>()
+        val publishes = mutableListOf<Runnable>()
+        every { scheduler.runTaskTimer(plugin, capture(timers), any(), any()) } returns mockk(relaxed = true)
+        every { scheduler.runTaskAsynchronously(plugin, capture(workers)) } returns mockk(relaxed = true)
+        every { scheduler.runTask(plugin, capture(publishes)) } returns mockk(relaxed = true)
+        val projector = io.mockk.spyk(GuildLeaderboardProjectionService(
+            plugin, guilds, members, claims, gold, kills, leaderboards,
+        ))
+        val snapshot = mockk<GuildLeaderboardProjectionService.Snapshot>()
+        every { projector.captureSnapshot() } returns snapshot
+        every { projector.reconcile(snapshot) } returns GuildLeaderboardProjectionResult(
+            setOf(GuildLeaderboardProjectionKey(ExtendedLeaderboardType.entries.first(), LeaderboardPeriod.entries.first())),
+            1, 0, mapOf(UUID.randomUUID() to 1),
+        )
+        val deliveries = mutableListOf<String>()
+        fun start() = projector.start({ deliveries += "XP" }) { deliveries += "banner" }
+        start()
+        timers.single().run()
+        workers.single().run()
+        projector.stop()
+        start()
+        publishes.single().run()
+        assertTrue(deliveries.isEmpty(), "Stale publication reached the replacement schedule")
+        timers.first().run()
+        assertEquals(1, workers.size)
+        timers.last().run()
+        workers.last().run()
+        publishes.last().run()
+        assertEquals(listOf("banner", "XP"), deliveries)
+        projector.stop()
+    }
+
     private val guilds = mockk<GuildRepository>()
     private val members = mockk<MemberRepository>()
     private val claims = mockk<ClaimRepository>()
@@ -86,6 +172,7 @@ class GuildLeaderboardProjectionServiceTest {
 
         assertEquals(14, writes.size)
         assertEquals(7, result.changedBoards.size)
+        assertEquals(mapOf(alphaId to 1, betaId to 1), result.masteryRanks)
 
         val levels = writes.filter { it.leaderboardType == ExtendedLeaderboardType.GUILD_LEVEL }
         assertEquals(betaId, levels.single { it.rank == 1 }.entityId)

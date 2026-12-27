@@ -15,9 +15,11 @@ import java.util.UUID
 /** SQLite and MariaDB storage for the second vault (REQ-243, REQ-244). */
 @Suppress("LibraryEntitiesShouldNotBePublic")
 class SecondVaultRepositorySQL(private val storage: Storage<Database>) : SecondVaultRepository {
-    init {
+    // The Nexus listener graph is constructed before optional vault restoration. Open SQL only on
+    // first use, inside the restore failure boundary. Kotlin lazy retries a failed initializer.
+    private val schemaReady: Unit by lazy {
         try {
-            jdbc { SecondVaultSchema.create(it, mariaDb = storage.dialect == SqlDialect.MARIADB) }
+            storage.connection.connection.use { SecondVaultSchema.create(it, mariaDb = storage.dialect == SqlDialect.MARIADB) }
         } catch (e: SQLException) {
             throw DatabaseOperationException("Failed to create second vault tables", e)
         }
@@ -99,7 +101,10 @@ class SecondVaultRepositorySQL(private val storage: Storage<Database>) : SecondV
         }
     }
 
-    private fun <T> jdbc(block: (Connection) -> T): T = storage.connection.connection.use(block)
+    private fun <T> jdbc(block: (Connection) -> T): T {
+        schemaReady
+        return storage.connection.connection.use(block)
+    }
 
     private fun transaction(block: (Connection) -> Unit) = jdbc { c ->
         val auto = c.autoCommit

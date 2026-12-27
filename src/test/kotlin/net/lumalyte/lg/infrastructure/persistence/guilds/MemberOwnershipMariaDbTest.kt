@@ -46,6 +46,7 @@ internal class MemberOwnershipMariaDbTest {
         assumeTrue(port != null, "Disposable loopback MariaDB not configured")
         val storage = MariaDBStorage("127.0.0.1", checkNotNull(port), "lg_shop_xp_test", "xp_test", "xp_test")
         try {
+            storage.resetMembershipHistoryFixture()
             block(Fixture(storage))
         } finally {
             storage.connection.close(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -114,4 +115,25 @@ internal class MemberOwnershipMariaDbTest {
     private companion object {
         const val CLOSE_TIMEOUT_SECONDS = 5L
     }
+}
+
+/** These two minimal native fixtures bypass the normal MariaDBMigrations bootstrap. */
+internal fun MariaDBStorage.resetMembershipHistoryFixture() {
+    listOf("guild_roster_notes", "guild_roster_removals", "membership_history").forEach {
+        connection.executeUpdate("DROP TABLE IF EXISTS $it")
+    }
+    connection.executeUpdate(
+        """
+        CREATE TABLE IF NOT EXISTS membership_history (
+            id VARCHAR(36) PRIMARY KEY,
+            player_id VARCHAR(36) NOT NULL,
+            guild_id VARCHAR(36) NOT NULL,
+            joined_at VARCHAR(64) NOT NULL,
+            departed_at VARCHAR(64),
+            departure_reason VARCHAR(64),
+            recruit_xp_awarded_at VARCHAR(64),
+            INDEX idx_membership_history_player (player_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        """.trimIndent(),
+    )
 }

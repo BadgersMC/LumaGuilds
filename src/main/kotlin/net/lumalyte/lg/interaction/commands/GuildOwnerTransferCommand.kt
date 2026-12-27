@@ -9,9 +9,10 @@ import org.bukkit.command.ConsoleCommandSender
 internal class GuildOwnerTransferCommand(
     private val guilds: GuildService,
     private val members: MemberService,
+    private val console: () -> ConsoleCommandSender = org.bukkit.Bukkit::getConsoleSender,
 ) {
     fun execute(sender: CommandSender, args: Array<out String>) {
-        if (sender !is ConsoleCommandSender) {
+        if (sender !is ConsoleCommandSender || sender !== console()) {
             sender.sendMessage("Run this command from the server console.")
             return
         }
@@ -25,7 +26,7 @@ internal class GuildOwnerTransferCommand(
         val guildName = names.dropLast(2).joinToString(" ")
         val (currentName, successorName) = names.takeLast(2)
         val guild = guilds.getGuildByName(guildName)
-        if (guild == null) {
+        if (guild == null || !guild.name.equals(guildName, ignoreCase = true)) {
             sender.sendMessage("No guild found named $guildName.")
             return
         }
@@ -35,7 +36,7 @@ internal class GuildOwnerTransferCommand(
         }
         val currentOwner = membersByName[currentName.lowercase()]?.singleOrNull()
         val successor = membersByName[successorName.lowercase()]?.singleOrNull()
-        if (currentOwner == null || successor == null) {
+        if (currentOwner == null || successor == null || currentOwner.playerId == successor.playerId) {
             sender.sendMessage("Both usernames must match unique members of ${guild.name}.")
             return
         }

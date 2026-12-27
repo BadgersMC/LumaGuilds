@@ -303,13 +303,5 @@ internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepository
                 PRIMARY KEY(server_id,account_id,role_id))""")
             Unit
         }
-
-        // Preserve the bot's grant ledger for asynchronous revocation after disband/transfer.
-        fun clear(c: Connection, guild: UUID) {
-            c.prepareStatement("DELETE FROM guild_discord_companion WHERE guild_id=?").use {
-                it.setString(1, guild.toString())
-                it.executeUpdate()
-            }
-        }
     }
 }

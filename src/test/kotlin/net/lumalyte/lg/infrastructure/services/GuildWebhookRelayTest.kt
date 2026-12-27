@@ -1,6 +1,8 @@
 package net.lumalyte.lg.infrastructure.services
 
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildInboxSQL
+import net.lumalyte.lg.infrastructure.persistence.guilds.GuildDiscordBindings
+import net.lumalyte.lg.infrastructure.persistence.guilds.committingTransaction
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildWebhookAudienceSQL
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildWebhookRouteRepositorySQL
 import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
@@ -120,7 +122,7 @@ class GuildWebhookRelayTest {
                 lookup.execute { hold.await(5, TimeUnit.SECONDS) }
                 try {
                     ingress.committedActivity(source, "old queued activity")
-                    connect().use { c -> GuildWebhookRouteRepositorySQL.clear(c, source) }
+                    connect().use { c -> c.committingTransaction { GuildDiscordBindings.clear(c, source) } }
                     exec("DELETE FROM members WHERE player_id = '$owner'")
                     exec("INSERT INTO members VALUES ('$allyOwner', '$source', 'owner', 'transfer')")
                     save(source, allyOwner, stream, allyUrl)
@@ -291,7 +293,7 @@ class GuildWebhookRelayTest {
                 db.remember(c, server, "rank", "role")
                 db.track(c, server, "account", "role")
                 assertEquals("role", db.roles(c, server)["rank"])
-                GuildWebhookRouteRepositorySQL.clear(c, source)
+                c.committingTransaction { GuildDiscordBindings.clear(c, source) }
                 assertNull(db.access(c, server, owner))
                 assertFalse(db.configure(c, enabled, "roles"))
                 assertTrue(db.subscribed(c, "bank").isEmpty())
@@ -412,9 +414,55 @@ class GuildWebhookRelayTest {
                 assertNull(inbound.status(c, moderatorRoute))
                 assertNotNull(inbound.admit(c, channel, sender))
                 assertNull(inbound.admit(c, channel, allyOwner))
-                GuildWebhookRouteRepositorySQL.clear(c, source)
+                c.committingTransaction { GuildDiscordBindings.clear(c, source) }
                 assertNull(inbound.admit(c, channel, sender))
                 assertTrue(inbound.channels(c).isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun failedInboxReplacementPreservesExistingChannelAndGeneration() {
+        fixture { _, _, _ ->
+            val stream = GuildWebhookStream.GUILD_CHAT
+            save(source, owner, stream, sourceUrl)
+            connect().use { c ->
+                val inbox = GuildInboxSQL(routes, GuildBotAccess.parse("all"))
+                val stamp = assertNotNull(routes.findStamp(c, source, stream))
+                val old = "123456789012345678"
+                assertTrue(inbox.enable(c, stamp, old))
+                val before = assertNotNull(inbox.admit(c, old, sender))
+                exec("CREATE TRIGGER fail_insert BEFORE INSERT ON guild_discord_inbox BEGIN SELECT RAISE(ABORT, 'fault'); END")
+                kotlin.test.assertFailsWith<java.sql.SQLException> { inbox.enable(c, stamp, "223456789012345678") }
+                assertEquals(before, inbox.admit(c, old, sender))
+                assertTrue(c.autoCommit)
+            }
+        }
+    }
+
+    @Test
+    fun activityWhilePolicyIsOffCannotBeSentAfterReactivation() {
+        fixture { relay, calls, pool ->
+            save(source, owner, GuildWebhookStream.ACTIVITY, sourceUrl)
+            val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
+            val lookup = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
+            GuildWebhookIngress(relay, lookup, allowed::get).use { ingress ->
+                ingress.primeActivityRoutes()
+                lookup.submit {}.get(5, TimeUnit.SECONDS)
+                val hold = CountDownLatch(1)
+                lookup.execute { hold.await(5, TimeUnit.SECONDS) }
+                try {
+                    allowed.set(false)
+                    ingress.committedActivity(source, "disabled activity")
+                    allowed.set(true)
+                } finally {
+                    hold.countDown()
+                }
+                ingress.committedActivity(source, "allowed activity")
+                lookup.submit {}.get(5, TimeUnit.SECONDS)
+                pool.submit {}.get(5, TimeUnit.SECONDS)
+                assertEquals(1, calls.size)
+                assertTrue("allowed activity" in calls.single())
             }
         }
     }
@@ -443,7 +491,7 @@ class GuildWebhookRelayTest {
         exec("CREATE TABLE ranks (id TEXT PRIMARY KEY, guild_id TEXT, priority INT, permissions TEXT)")
         exec("CREATE TABLE members (player_id TEXT, guild_id TEXT, rank_id TEXT, joined_at TEXT)")
         exec("CREATE TABLE relations (id TEXT PRIMARY KEY, guild_a TEXT, guild_b TEXT, type TEXT, status TEXT, updated_at TEXT, expires_at TEXT)")
-        connect().use { GuildWebhookRouteRepositorySQL.create(it) }
+        connect().use { GuildDiscordBindings.create(it) }
         val moderator = UUID.randomUUID()
         exec("INSERT INTO guilds VALUES ('$source'), ('$ally')")
         exec("INSERT INTO ranks VALUES ('owner', '$source', 0, ''), ('allyOwner', '$ally', 0, ''), ('$moderator', '$source', 1, 'MODERATE_CHAT')")

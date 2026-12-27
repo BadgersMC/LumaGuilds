@@ -11,6 +11,7 @@ import net.kyori.adventure.text.Component
 import net.lumalyte.lg.application.persistence.PlayerPartyPreferenceRepository
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.PenaltyService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.PlayerPartyPreference
 import net.lumalyte.lg.domain.entities.RankPermission
@@ -23,9 +24,6 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.koin.core.context.startKoin
-import org.koin.core.context.stopKoin
-import org.koin.dsl.module
 import java.time.Instant
 import java.util.UUID
 
@@ -35,6 +33,7 @@ internal class GuildChatListenerTest {
     private val adapter = mockk<RoseChatAdapter>()
     private val guildService = mockk<GuildService>()
     private val memberService = mockk<MemberService>()
+    private val penaltyService = mockk<PenaltyService>()
     private val lang = mockk<LangService>(relaxed = true)
     private val preferences = mockk<PlayerPartyPreferenceRepository>(relaxed = true)
 
@@ -51,25 +50,58 @@ internal class GuildChatListenerTest {
 
     @BeforeEach
     fun setUp() {
-        stopKoin()
-        startKoin {
-            modules(module {
-                single { guildService }
-                single { memberService }
-                single { lang }
-                single { preferences }
-                single { GuildChatListener() }
-            })
-        }
-
         every { player.uniqueId } returns playerId
         every { modChannel.id } returns ChatChannelIds.MODCHAT
         every { defaultChannel.id } returns "global"
         every { otherChannel.id } returns "local"
 
-        listener = GuildChatListener().apply {
+        listener = GuildChatListener(guildService, memberService, penaltyService, lang, preferences).apply {
             adapter = this@GuildChatListenerTest.adapter
         }
+    }
+
+    @Test
+    fun missingPrivateClassificationBlocksAdminChatBeforeJoin() {
+        val channel = mockk<net.lumalyte.lg.infrastructure.services.LumaGuildsChannel>()
+        every { adapter.getChannel(ChatChannelIds.ADMINCHAT) } returns channel
+        every { player.hasPermission("lumaguilds.guild.chat") } returns true
+        every { channel.channelType } returns net.lumalyte.lg.infrastructure.services.LumaGuildsChannelType.ADMINCHAT
+        every { channel.hasPrivateClassification() } returns false
+        every { adapter.getCurrentChannel(player) } returns defaultChannel
+        assertFalse(listener.canUseAdminChat(player))
+        assertNull(listener.adminChat(player, "private message"))
+        verify(exactly = 0) { channel.canJoinByCommand(any()) }
+        verify(exactly = 0) { adapter.quickChat(any(), any(), any()) }
+    }
+
+    @Test
+    fun adminChatRejectsAnOrdinaryChannelAndNeverSendsToGlobal() {
+        every { adapter.getChannel(ChatChannelIds.ADMINCHAT) } returns otherChannel
+        every { adapter.getCurrentChannel(player) } returns defaultChannel
+        every { player.hasPermission("lumaguilds.guild.chat") } returns true
+        assertFalse(listener.canUseAdminChat(player))
+        assertNull(listener.adminChat(player, "private message"))
+        assertNull(listener.adminChat(player, null))
+        verify(exactly = 0) { adapter.quickChat(any(), any(), any()) }
+        verify(exactly = 0) { adapter.switchChannel(any(), any()) }
+    }
+
+    @Test
+    fun `listener is constructor injected without Koin service location`() {
+        assertFalse(org.koin.core.component.KoinComponent::class.java.isAssignableFrom(GuildChatListener::class.java))
+    }
+
+    @Test
+    fun `guild mute blocks entering guild chat through injected penalty service`() {
+        val guildChannel = mockk<Channel>()
+        every { guildChannel.id } returns ChatChannelIds.GUILD
+        every { adapter.getChannel(ChatChannelIds.GUILD) } returns guildChannel
+        every { adapter.getCurrentChannel(player) } returns otherChannel
+        every { guildService.getPlayerGuilds(playerId) } returns setOf(guildA)
+        every { penaltyService.isGuildMuted(guildA.id) } returns true
+
+        assertFalse(listener.toggleGuildChat(player))
+        verify(exactly = 0) { adapter.switchChannel(any(), any()) }
     }
 
     // ══════════════════════════════════════════════════════════════════

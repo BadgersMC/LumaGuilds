@@ -28,6 +28,16 @@ public final class LocalGuildWebhookKey {
     private LocalGuildWebhookKey() {}
 
     public static String loadOrCreate(Path dataDirectory, BooleanSupplier noStoredRoutes) throws IOException {
+        var directory = checkedDirectory(dataDirectory);
+        var file = directory.resolve(FILE_NAME);
+        if (Files.notExists(file, NOFOLLOW)) {
+            if (!noStoredRoutes.getAsBoolean()) throw new IOException("Missing key for existing routes");
+            createKey(file);
+        }
+        return readKey(directory, file);
+    }
+
+    private static Path checkedDirectory(Path dataDirectory) throws IOException {
         var owner = Files.readAttributes(dataDirectory, PosixFileAttributes.class, NOFOLLOW);
         if (!owner.isDirectory() || owner.permissions().contains(PosixFilePermission.GROUP_WRITE)
                 || owner.permissions().contains(PosixFilePermission.OTHERS_WRITE)) {
@@ -44,28 +54,30 @@ public final class LocalGuildWebhookKey {
         if (!dir.isDirectory() || !dir.owner().equals(owner.owner()) || !dir.permissions().equals(directoryMode)) {
             throw new IOException("Key directory is not owner-only");
         }
-        var file = directory.resolve(FILE_NAME);
+        return directory;
+    }
+
+    private static void createKey(Path file) throws IOException {
         var keyMode = PosixFilePermissions.fromString("rw-------");
-        if (Files.notExists(file, NOFOLLOW)) {
-            // Losing or deleting a key must not leave old credentials silently unreadable.
-            if (!noStoredRoutes.getAsBoolean()) {
-                throw new IOException("Missing key for existing routes");
-            }
-            var raw = new byte[RAW_KEY_BYTES];
-            new SecureRandom().nextBytes(raw);
-            var encoded = Base64.getEncoder().encode(raw);
-            try (var out = FileChannel.open(file, Set.of(StandardOpenOption.CREATE_NEW,
-                    StandardOpenOption.WRITE, NOFOLLOW), PosixFilePermissions.asFileAttribute(keyMode))) {
-                var data = ByteBuffer.wrap(encoded);
-                while (data.hasRemaining()) out.write(data);
-                out.force(true);
-            } catch (FileAlreadyExistsException ignored) {
-                // Another startup won creation; never overwrite it and recheck below.
-            } finally {
-                java.util.Arrays.fill(raw, (byte) 0);
-                java.util.Arrays.fill(encoded, (byte) 0);
-            }
+        var raw = new byte[RAW_KEY_BYTES];
+        new SecureRandom().nextBytes(raw);
+        var encoded = Base64.getEncoder().encode(raw);
+        try (var out = FileChannel.open(file, Set.of(StandardOpenOption.CREATE_NEW,
+                StandardOpenOption.WRITE, NOFOLLOW), PosixFilePermissions.asFileAttribute(keyMode))) {
+            var data = ByteBuffer.wrap(encoded);
+            while (data.hasRemaining()) out.write(data);
+            out.force(true);
+        } catch (FileAlreadyExistsException ignored) {
+            // Another startup won creation; never overwrite it and recheck below.
+        } finally {
+            java.util.Arrays.fill(raw, (byte) 0);
+            java.util.Arrays.fill(encoded, (byte) 0);
         }
+    }
+
+    private static String readKey(Path directory, Path file) throws IOException {
+        var dir = Files.readAttributes(directory, PosixFileAttributes.class, NOFOLLOW);
+        var keyMode = PosixFilePermissions.fromString("rw-------");
         var attr = Files.readAttributes(file, PosixFileAttributes.class, NOFOLLOW);
         if (!attr.isRegularFile() || !attr.owner().equals(dir.owner()) || !attr.permissions().equals(keyMode)) {
             throw new IOException("Key file is not owner-only");
@@ -75,10 +87,16 @@ public final class LocalGuildWebhookKey {
         }
         try (var in = Files.newInputStream(file, NOFOLLOW)) {
             var encoded = in.readNBytes(ENCODED_KEY_BYTES + 1);
-            if (encoded.length != ENCODED_KEY_BYTES) throw new IOException("Key length is invalid");
+            byte[] decoded = null;
             try {
+                if (encoded.length != ENCODED_KEY_BYTES) throw new IOException("Key length is invalid");
+                decoded = Base64.getDecoder().decode(encoded);
+                if (decoded.length != RAW_KEY_BYTES) throw new IOException("Invalid webhook key");
                 return new String(encoded, StandardCharsets.US_ASCII);
+            } catch (IllegalArgumentException invalid) {
+                throw new IOException("Invalid webhook key");
             } finally {
+                if (decoded != null) java.util.Arrays.fill(decoded, (byte) 0);
                 java.util.Arrays.fill(encoded, (byte) 0);
             }
         }

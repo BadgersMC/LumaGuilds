@@ -15,30 +15,61 @@ import net.lumalyte.lg.domain.values.ChatChannelIds
 import org.bukkit.Bukkit
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.entity.Player
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.util.UUID
+
+/** Explicit lazy collaborators for [LumaGuildsChannel] (REQ-NEXUS-DI-1..3); each resolves on first use. */
+data class LumaGuildsChannelDependencies(
+    val penaltyService: Lazy<net.lumalyte.lg.application.services.PenaltyService>,
+    val memberService: Lazy<MemberService>,
+    val guildService: Lazy<GuildService>,
+    val relationService: Lazy<RelationService>,
+    val chatSettingsRepository: Lazy<ChatSettingsRepository>,
+    val rankSettings: Lazy<net.lumalyte.lg.application.services.GuildChatRankSettingsService>,
+    val rankService: Lazy<net.lumalyte.lg.application.services.RankService>,
+)
+
+/** Implemented by the RoseChat [ChannelProvider] that hands [LumaGuildsChannel] its explicit dependencies. */
+interface LumaGuildsChannelDependencySource {
+    val channelDependencies: LumaGuildsChannelDependencies
+}
+
+private fun dependenciesOf(provider: ChannelProvider): LumaGuildsChannelDependencies =
+    (provider as? LumaGuildsChannelDependencySource)?.channelDependencies
+        ?: throw IllegalStateException(
+            "LumaGuildsChannel requires a ChannelProvider implementing LumaGuildsChannelDependencySource",
+        )
 
 /**
  * RoseChat [Channel] backed by LumaGuilds guild membership.
  *
- * Three channel types matching `channels.yml`:
+ * Private channel types matching `channels.yml`:
  * - `GUILD`   — messages visible only to fellow guild members
  * - `ALLY`    — messages visible to own guild + allied guilds
+ * - `ADMINCHAT` — owner or dedicated guild admin permission
  * - `MODCHAT` — messages visible only to members with moderation permissions
  *
  * Recipients are computed at call time from live guild data, respecting
  * per-player chat visibility toggles stored in [ChatSettingsRepository].
  */
-class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), KoinComponent {
+class LumaGuildsChannel(
+    provider: ChannelProvider,
+    dependencies: LumaGuildsChannelDependencies,
+) : RoseChatChannel(provider) {
 
-    private val memberService: MemberService by inject()
-    private val guildService: GuildService by inject()
-    private val penaltyService: net.lumalyte.lg.application.services.PenaltyService by inject()
-    private val relationService: RelationService by inject()
-    private val chatSettingsRepository: ChatSettingsRepository by inject()
-    private val rankSettings: net.lumalyte.lg.application.services.GuildChatRankSettingsService by inject()
-    private val rankService: net.lumalyte.lg.application.services.RankService by inject()
+    /**
+     * RoseChat instantiates channel generators reflectively with only their [ChannelProvider]; the LumaGuilds
+     * provider carries the explicit dependency bundle. Fails closed for any other provider.
+     */
+    constructor(provider: ChannelProvider) : this(provider, dependenciesOf(provider))
+
+    private val webhookSlot = (provider as? LumaGuildsChannelProvider)?.webhookSlot
+    private val penaltyService by dependencies.penaltyService
+    private val memberService: MemberService by dependencies.memberService
+    private val guildService: GuildService by dependencies.guildService
+    private val relationService: RelationService by dependencies.relationService
+    private val chatSettingsRepository: ChatSettingsRepository by dependencies.chatSettingsRepository
+    private val rankSettings: net.lumalyte.lg.application.services.GuildChatRankSettingsService by dependencies.rankSettings
+    private val rankService: net.lumalyte.lg.application.services.RankService by dependencies.rankService
     private var guildRankFormat: String? = null
 
     /** Resolved from the `channel-type` key in `channels.yml` (default: GUILD). */
@@ -101,7 +132,7 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
     }
 
     private fun currentWebhookIngress(): GuildWebhookIngress? =
-        org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<GuildWebhookRuntimeSlot>()?.ingress()
+        webhookSlot?.ingress()
 
     private fun webhookStream(): GuildWebhookStream? =
         when {
@@ -115,6 +146,7 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
     override fun send(options: ChannelMessageOptions) {
         if (channelType == LumaGuildsChannelType.DENIED) return
         if (channelType == LumaGuildsChannelType.ADMINCHAT) {
+            if (!isPrivateAdminChannel()) return
             val sender = options.sender()?.asPlayer() ?: return
             val source = guildService.getPlayerGuilds(sender.uniqueId).singleOrNull() ?: return
             if (options.messageId() != null || options.wrapper() != null || options.isJson() ||
@@ -301,16 +333,33 @@ class LumaGuildsChannel(provider: ChannelProvider) : RoseChatChannel(provider), 
 
     internal companion object {
         fun resolveType(id: String, raw: String?): LumaGuildsChannelType {
-            val type = raw?.uppercase(java.util.Locale.ROOT)
-            if (id == ChatChannelIds.ADMINCHAT || type == "ADMINCHAT") {
-                return if (id == ChatChannelIds.ADMINCHAT && type == "ADMINCHAT") LumaGuildsChannelType.ADMINCHAT
-                else LumaGuildsChannelType.DENIED
-            }
-            return when (type) {
+            val type = when (raw?.uppercase(java.util.Locale.ROOT)) {
                 "ALLY" -> LumaGuildsChannelType.ALLY
                 "OFFICER", "MODCHAT" -> LumaGuildsChannelType.MODCHAT
-                else -> LumaGuildsChannelType.GUILD
+                "ADMINCHAT" -> LumaGuildsChannelType.ADMINCHAT
+                "GUILD", null -> LumaGuildsChannelType.GUILD
+                else -> LumaGuildsChannelType.DENIED
             }
+            val required = requiredChannels[id]
+            if (required != null && required != type) return LumaGuildsChannelType.DENIED
+            if (type == LumaGuildsChannelType.ADMINCHAT && id != ChatChannelIds.ADMINCHAT) return LumaGuildsChannelType.DENIED
+            return type
         }
+
+        val requiredChannels = mapOf(
+            ChatChannelIds.GUILD to LumaGuildsChannelType.GUILD,
+            ChatChannelIds.MODCHAT to LumaGuildsChannelType.MODCHAT,
+            ChatChannelIds.ADMINCHAT to LumaGuildsChannelType.ADMINCHAT,
+            ChatChannelIds.ALLY to LumaGuildsChannelType.ALLY,
+        )
     }
+}
+
+/** Older RoseChat versions cannot guarantee private local delivery. */
+internal fun LumaGuildsChannel.isPrivateAdminChannel(): Boolean = try {
+    hasPrivateClassification() && forcesPrivateLocalDelivery()
+} catch (_: LinkageError) {
+    false
+} catch (_: RuntimeException) {
+    false
 }

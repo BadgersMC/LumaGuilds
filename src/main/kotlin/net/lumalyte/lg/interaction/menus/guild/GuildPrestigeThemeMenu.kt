@@ -15,8 +15,6 @@ import net.lumalyte.lg.utils.inventoryframework.addPane
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 /**
  * REQ-260: the step between choosing the reward to keep and confirming a prestige. Owned themes
@@ -26,9 +24,9 @@ class GuildPrestigeThemeMenu(
     private val player: Player,
     private val owned: List<HallTheme>,
     private val back: () -> Unit,
+    private val lang: LangService,
     private val chosen: (HallTheme) -> Unit,
-) : Menu, KoinComponent {
-    private val lang: LangService by inject()
+) : Menu {
 
     internal fun createGui(): ChestGui {
         val gui = ChestGui(3, lang.guiTitle("hall.pick.title"))

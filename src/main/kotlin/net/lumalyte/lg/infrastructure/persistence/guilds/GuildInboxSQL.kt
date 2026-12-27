@@ -35,13 +35,18 @@ internal class GuildInboxSQL(private val routes: GuildWebhookRouteRepositorySQL,
     }
 
     fun enable(c: Connection, stamp: RouteStamp, channel: String): Boolean {
+        check(c.autoCommit) { "Inbox changes require a standalone connection" }
+        return c.committingTransaction { replaceChannel(c, stamp, channel) }
+    }
+
+    private fun replaceChannel(c: Connection, stamp: RouteStamp, channel: String): Boolean {
         val guild = stamp.scope.guild
         if (!policy.allows(guild, stamp.scope.owner) || stamp.scope.stream !in tables ||
             !channel.matches(Regex("[0-9]{17,20}")) || routes.findStamp(c, guild, stamp.scope.stream) != stamp
         ) return false
         if (status(c, stamp) == channel) return true
         if (channel in channels(c)) return false
-        clear(c, guild, stamp.scope.stream)
+        GuildDiscordBindings.clearInbox(c, guild, stamp.scope.stream)
         return c.prepareStatement(
             "INSERT INTO ${tables.getValue(stamp.scope.stream)} (guild_id, revision, channel_id, generation) VALUES (?, ?, ?, ?)",
         ).use { s ->
@@ -49,7 +54,8 @@ internal class GuildInboxSQL(private val routes: GuildWebhookRouteRepositorySQL,
             s.setString(2, stamp.revision)
             s.setString(3, channel)
             s.setString(4, UUID.randomUUID().toString())
-            s.executeUpdate() == 1
+            check(s.executeUpdate() == 1) { "Expected one channel binding" }
+            true
         }
     }
 
@@ -78,36 +84,11 @@ internal class GuildInboxSQL(private val routes: GuildWebhookRouteRepositorySQL,
     }
 
     companion object {
-        // Preserve existing ordinary-chat consent and never reuse it for privileged streams.
-        private val tables = mapOf(
-            GuildWebhookStream.GUILD_CHAT to "guild_discord_inbox",
-            GuildWebhookStream.MODERATOR_CHAT to "guild_discord_mod_inbox",
-            GuildWebhookStream.ADMIN_CHAT to "guild_discord_admin_inbox",
-        )
+        private val tables = GuildDiscordBindings.inboxes
         private val lookup = tables.entries.joinToString(" UNION ALL ") { (stream, table) ->
             "SELECT '$stream', generation FROM $table WHERE channel_id = ?"
         }
 
         fun supports(stream: GuildWebhookStream?) = stream != null && stream in tables
-
-        fun create(c: Connection) {
-            c.createStatement().use { statement ->
-                for (table in tables.values) {
-                    statement.execute("CREATE TABLE IF NOT EXISTS $table (" +
-                        "guild_id VARCHAR(36) PRIMARY KEY, revision VARCHAR(64) NOT NULL, " +
-                        "channel_id VARCHAR(20) NOT NULL UNIQUE, generation VARCHAR(36) NOT NULL)")
-                }
-            }
-        }
-
-        fun clear(c: Connection, guild: UUID, stream: GuildWebhookStream? = null) {
-            for ((kind, table) in tables) {
-                if (stream != null && stream != kind) continue
-                c.prepareStatement("DELETE FROM $table WHERE guild_id = ?").use {
-                    it.setString(1, guild.toString())
-                    it.executeUpdate()
-                }
-            }
-        }
     }
 }

@@ -497,7 +497,7 @@ class LocaleContractTest {
         const val BASELINE_POSITIONAL_PLACEHOLDERS = 0
         const val BASELINE_MISSING_KEYS = 0
         // Reference dialogs add thirteen finite state-dependent calls.
-        const val BASELINE_DYNAMIC_CALLS = 52 // REQ-290 removed the guild mode menus.
+        const val BASELINE_DYNAMIC_CALLS = 43 // The legacy ACF adapters now live in test sources.
         const val BASELINE_HARDCODED_PLAYER_TEXT = 0
         const val BASELINE_PLACEHOLDER_MISMATCHES = 0
     }

@@ -23,21 +23,21 @@ import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import org.geysermc.cumulus.form.*
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import java.time.Instant
 import java.util.UUID
 
 /** Both renderers use the same actions and recheck access after every input. */
 internal class LifetimeRosterMenu(
     private val nav: MenuNavigator, private val viewer: Player,
-    private val guild: Guild, private var page: Int, private val bedrock: Boolean
-) : Menu, KoinComponent {
-    private val members: MemberService by inject()
-    private val history: MembershipHistoryRepository by inject()
-    private val bans: GuildBanService by inject()
-    private val input: ChatInputListener by inject()
-    private val plugin: Plugin by inject()
+    private val guild: Guild, private var page: Int, private val bedrock: Boolean,
+    private val services: MenuServices,
+    private val factory: MenuFactory,
+) : Menu {
+    private val members: MemberService by services.memberService
+    private val history: MembershipHistoryRepository by services.membershipHistory
+    private val bans: GuildBanService by services.guildBanService
+    private val input: ChatInputListener by services.chatInputListener
+    private val plugin: Plugin by services.plugin
     private var filter = RosterFilter.ALL
     private var sort = RosterOrder.NEWEST
     private var query = ""
@@ -197,7 +197,7 @@ internal class LifetimeRosterMenu(
     }
 
     private fun form(build: () -> Form) {
-        object : BaseBedrockMenu(nav, viewer, plugin.logger) {
+        object : BaseBedrockMenu(nav, viewer, plugin.logger, factory.requiredBedrockDependencies()) {
             override fun getForm() = build()
             override fun handleResponse(player: Player, response: Any?) = Unit
         }.open()

@@ -1,9 +1,17 @@
 # Guild Discord webhooks
 
-Webhook delivery is disabled by default. It is one-way, from Minecraft to Discord, for independently opted-in player guild activity, guild chat, moderator chat, guild admin chat or ally chat. The separate guild admin channel does not include network staff chat.
+Delivery defaults to off. Each guild owner can configure separate destinations for activity, guild chat, guild moderator chat, guild admin chat and ally chat. This integration sends outbound messages only. Network staff chat is outside its scope.
 
-- The owner uses /guild webhook (alias /g webhook), the existing guild-chat command permission and the matching native form. Owner checks apply on both input and save. Never put a webhook URL in a slash command, chat log, issue, or build environment shared with other operators.
-- Setup-only mode can store a route without sending. Live delivery requires the matching RoseChat private-render capability, exact guild channel types, an explicitly recognized private classifier, and a separate deployment encryption key protected outside the repository.
-- Chat uses the visible in-game line. Cancelled and rewritten echoes, public chat, server staff chat, and unauthorized audiences are not relayed. Discord mentions and embeds are suppressed. All guilds in an ally audience must opt in. Rotation, removal and entitlement changes invalidate queued delivery. Disconnect also closes any pending setup for that stream. Activity waits for a verified route snapshot: a cold or stale snapshot drops the event instead of sending it to a replacement destination.
-- Before staging: review and build the exact merged LumaGuilds and RoseChat revisions, verify the intended server's private classification and CommandWhitelist policy, and validate native Java and supported Bedrock setup. Existing command permissions must not be broadened. Verify one opted-in guild in a restricted channel before expanding.
-- Rollback: disable outbound delivery, and preserve current guild data and encrypted configuration. Verify no further delivery after disabling, allowing for any request already accepted by Discord.
+## Owner setup
+
+Use `/g webhook` with the guild chat permission. The database must identify the player as the current owner of exactly one candidate guild. Enter the URL only in the private Java or Bedrock form. Each destination should be visible only to the appropriate guild ranks. Setup preview can save a destination without sending any messages.
+
+Use `/g adminchat` to toggle guild admin chat. With setup available, `/g adminchat quick` opens a private form for one message. Guild owners and ranks with the guild admin chat permission may participate. Moderator permission alone does not grant access.
+
+## Who receives a message
+
+The source guild must opt in to the stream. For ally chat, the source destination and configured allies can receive the accepted message. An ally without a configured destination receives no Discord copy and does not block other destinations. New allies and new destinations never receive earlier queued messages.
+
+The relay uses the rendered private chat line. It suppresses Discord mentions and embeds. It checks the audience and route revisions again before sending and retrying. Ownership changes clear saved bindings. Replacing an authorized RoseChat channel invalidates pending delivery when the worker detects the replacement. Requests already accepted by Discord cannot be recalled.
+
+See [startup and verification](guild-webhook-startup.md) for operational checks.

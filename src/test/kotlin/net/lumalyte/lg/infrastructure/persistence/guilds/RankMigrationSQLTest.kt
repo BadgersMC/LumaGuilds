@@ -27,14 +27,17 @@ class RankMigrationSQLTest : RewardSqlTestFixture() {
         val b = Member(UUID.randomUUID(), guild, old.id, Instant.now())
         members.add(a)
         members.add(b)
+        // Compare stored timestamps at the precision supported by the active database.
+        val persisted = MemberRepositorySQLite(storage).getByRank(guild, old.id)
+        assertEquals(setOf(a.playerId, b.playerId), persisted.map { it.playerId }.toSet())
         kotlin.test.assertFalse(ranks.migrateAndRemove(old, next, members, linkedSetOf(a, b.copy(joinedAt = Instant.EPOCH))))
         kotlin.test.assertFalse(ranks.migrateAndRemove(old, next, members, setOf(a)))
         assertEquals(setOf(a, b), members.getByRank(guild, old.id))
-        assertEquals(setOf(a, b), MemberRepositorySQLite(storage).getByRank(guild, old.id))
+        assertEquals(persisted, MemberRepositorySQLite(storage).getByRank(guild, old.id))
         kotlin.test.assertTrue(ranks.migrateAndRemove(old, next, members, setOf(a, b)))
         assertNull(ranks.getById(old.id))
         assertNull(RankRepositorySQLite(storage).getById(old.id))
         assertEquals(2, members.getByRank(guild, next.id).size)
-        assertEquals(2, MemberRepositorySQLite(storage).getByRank(guild, next.id).size)
+        assertEquals(persisted.map { it.copy(rankId = next.id) }.toSet(), MemberRepositorySQLite(storage).getByRank(guild, next.id))
     }
 }

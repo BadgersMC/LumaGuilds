@@ -16,7 +16,6 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.geysermc.cumulus.form.Form
 import org.geysermc.cumulus.form.SimpleForm
-import org.koin.core.component.inject
 import java.util.logging.Logger
 
 /**
@@ -29,11 +28,12 @@ class BedrockGuildInviteConfirmationMenu(
     private val guild: Guild,
     private val targetPlayer: Player,
     logger: Logger,
-) : BaseBedrockMenu(menuNavigator, player, logger) {
-    private val guildService: GuildService by inject()
-    private val memberService: MemberService by inject()
-    private val lang: LangService by inject()
-    private val plugin: Plugin by inject()
+    dependencies: BedrockMenuDependencies,
+) : BaseBedrockMenu(menuNavigator, player, logger, dependencies) {
+    private val guildService: GuildService by services.guildService
+    private val memberService: MemberService by services.memberService
+    private val lang: LangService by services.langService
+    private val plugin: Plugin by services.plugin
 
     override fun getForm(): Form {
         return SimpleForm.builder()
@@ -77,7 +77,8 @@ class BedrockGuildInviteConfirmationMenu(
             player.sendMessage(lang.msg("command.migrated.guild.invite.player_is_not_online", "target_player_name" to targetPlayer.name))
             return
         }
-        if (guildService.getGuild(guild.id) == null ||
+        val currentGuild = guildService.getGuild(guild.id)
+        if (currentGuild == null ||
             !GuildRecruitmentPermissions.canInvite(memberService, player.uniqueId, guild.id)
         ) {
             player.sendMessage(lang.msg("command.migrated.guild.invite.you_don_t_have_permission_to_invite"))
@@ -95,7 +96,7 @@ class BedrockGuildInviteConfirmationMenu(
         val result =
             GuildInvitationManager.sendInvite(
                 guildId = guild.id,
-                guildName = guild.name,
+                guildName = currentGuild.name,
                 invitedPlayerId = targetPlayer.uniqueId,
                 inviterPlayerId = player.uniqueId,
                 inviterName = player.name,
@@ -122,12 +123,12 @@ class BedrockGuildInviteConfirmationMenu(
             lang.msg(
                 "bedrock.invite_confirmation.notification.invited",
                 "player" to player.name,
-                "guild" to guild.name,
+                "guild" to currentGuild.name,
             ),
         )
         targetPlayer.sendMessage(lang.msg("menu.common.blank"))
-        targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.accept", "guild" to guild.name))
-        targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.decline", "guild" to guild.name))
+        targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.accept", "guild" to currentGuild.name))
+        targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.decline", "guild" to currentGuild.name))
         targetPlayer.sendMessage(lang.msg("menu.common.blank"))
         targetPlayer.playSound(targetPlayer.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
 

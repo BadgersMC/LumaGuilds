@@ -26,15 +26,13 @@ class ClaimPermissionRepositorySQLite(private val storage: Storage<Database>): C
     }
 
     override fun add(claimId: UUID, permission: ClaimPermission): Boolean {
-        // Add to cache
-        permissions.getOrPut(claimId) { mutableSetOf() }.add(permission)
-
-        // Add to database
         try {
-            val rowsAffected = storage.connection.executeUpdate("INSERT INTO claim_default_permissions " +
-                    "(claim_id, permission) VALUES (?,?) ON CONFLICT (claim_id, permission) DO NOTHING",
-                claimId, permission.name)
-            return rowsAffected > 0
+            val inserted = storage.insertClaimSetting(
+                "INSERT INTO claim_default_permissions (claim_id, permission) VALUES (?, ?)",
+                claimId.toString(), permission.name,
+            )
+            if (inserted) permissions.getOrPut(claimId) { mutableSetOf() }.add(permission)
+            return inserted
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to add permission '$permission' for claim_id '$claimId' to the " +
                     "database. Cause: ${error.message}", error)
@@ -42,16 +40,16 @@ class ClaimPermissionRepositorySQLite(private val storage: Storage<Database>): C
     }
 
     override fun remove(claimId: UUID, permission: ClaimPermission): Boolean {
-        // Remove from cache
-        val claimPermissions = permissions[claimId] ?: return false
-        claimPermissions.remove(permission)
-        if (claimPermissions.isEmpty()) permissions.remove(claimId)
-
-        // Remove from database
         try {
-            val rowsAffected = storage.connection.executeUpdate("DELETE FROM claim_default_permissions WHERE " +
-                    "claim_id=? AND permission=?", claimId, permission.name)
-            return rowsAffected > 0
+            val removed = storage.connection.executeUpdate(
+                "DELETE FROM claim_default_permissions WHERE claim_id = ? AND permission = ?", claimId.toString(), permission.name,
+            )
+            if (removed == 0) return false
+            permissions[claimId]?.let { entries ->
+                entries.remove(permission)
+                if (entries.isEmpty()) permissions.remove(claimId)
+            }
+            return true
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to remove permission '$permission' for claim_id '$claimId' from " +
                     "the database. Cause: ${error.message}", error)
@@ -59,14 +57,12 @@ class ClaimPermissionRepositorySQLite(private val storage: Storage<Database>): C
     }
 
     override fun removeByClaim(claimId: UUID): Boolean {
-        // Remove from cache
-        permissions.remove(claimId)
-
-        // Remove from database
         try {
-            val rowsAffected = storage.connection.executeUpdate("DELETE FROM claim_default_permissions WHERE " +
-                    "claim_id=?", claimId)
-            return rowsAffected > 0
+            val removed = storage.connection.executeUpdate(
+                "DELETE FROM claim_default_permissions WHERE claim_id = ?", claimId.toString(),
+            )
+            if (removed > 0) permissions.remove(claimId)
+            return removed > 0
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to remove all permissions for claim_id $claimId from the " +
                     "database. Cause: ${error.message}", error)

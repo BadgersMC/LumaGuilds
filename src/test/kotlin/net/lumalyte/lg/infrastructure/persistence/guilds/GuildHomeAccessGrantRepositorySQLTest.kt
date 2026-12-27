@@ -69,7 +69,7 @@ class GuildHomeAccessGrantRepositorySQLTest : RewardSqlTestFixture() {
         val ranks = setOf(UUID.randomUUID())
         val guild = repo.getById(guildId)!!
         val restricted = guild.homes.getHome("outpost-1")!!.copy(allowedRankIds = ranks)
-        assertTrue(repo.updateHomes(guild.id, guild.homes, guild.homes.withHome("outpost-1", restricted)))
+        assertTrue(repo.updateHomes(guildId, guild.homes, guild.homes.withHome("outpost-1", restricted)))
         val before = repo.getById(guildId)!!.homes.getHome("outpost-1")
         assertEquals(ranks, before?.allowedRankIds)
         assertFalse(repo.renameHome(guildId, "outpost-1", "LEGACY-2"))
@@ -88,14 +88,16 @@ class GuildHomeAccessGrantRepositorySQLTest : RewardSqlTestFixture() {
 
     @Test fun `failed rename rolls back location and ledger and leaves the cache unchanged`() {
         val (storage, repo, access) = open()
-        if (storage.dialect == SqlDialect.MARIADB) return
         val activation = GuildHomeActivationRepositorySQL(storage)
         createAcquisitionTable(storage)
         assertTrue(access.reconcileVerified(guildId, classifications(), "verified", reviewer))
         assertTrue(activation.activate(guildId, "legacy-1", null))
         val before = homeRows(storage)
-        storage.connection.executeUpdate("""CREATE TRIGGER refuse_rename BEFORE UPDATE OF home_name
-            ON guild_home_access_grants BEGIN SELECT RAISE(ABORT, 'test rollback'); END""")
+        val failure = if (storage.dialect == SqlDialect.MARIADB)
+            "FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test rollback'"
+        else "BEGIN SELECT RAISE(ABORT, 'test rollback'); END"
+        val event = if (storage.dialect == SqlDialect.MARIADB) "UPDATE" else "UPDATE OF home_name"
+        storage.connection.executeUpdate("CREATE TRIGGER refuse_rename BEFORE $event ON guild_home_access_grants $failure")
         assertFalse(repo.renameHome(guildId, "legacy-1", "mine"))
         assertEquals(before, homeRows(storage))
         assertTrue(activation.isActive(guildId, "legacy-1"))
@@ -111,6 +113,88 @@ class GuildHomeAccessGrantRepositorySQLTest : RewardSqlTestFixture() {
         assertFalse(repo.renameHome(guildId, "legacy-1", "used"))
         assertTrue(repo.renameHome(guildId, "legacy-1", "new"))
         assertFalse(activation.isActive(guildId, "new"))
+    }
+
+
+    @Test fun `unrelated profile update preserves a renamed home after reload`() {
+        val (storage, repo, access) = open()
+        createAcquisitionTable(storage)
+        assertTrue(access.reconcileVerified(guildId, classifications(), "synthetic fixture", reviewer))
+        val beforeRename = repo.getById(guildId)!!
+        assertTrue(repo.renameHome(guildId, "legacy-1", "farm"))
+        assertTrue(repo.update(beforeRename.copy(description = "new description")))
+        val cold = GuildRepositorySQLite(storage).getById(guildId)!!
+        assertEquals("new description", cold.description)
+        assertNotNull(cold.homes.getHome("farm"))
+        assertNull(cold.homes.getHome("legacy-1"))
+        assertEquals(GuildHomeAccessState.ACTIVE_BASE, access.state(guildId, "farm"))
+        assertNotNull(repo.getById(guildId)!!.homes.getHome("farm"))
+    }
+
+    @Test fun `main can be renamed and clearing the sole home does not restore it from fallback columns`() {
+        val (storage, repo, _) = open()
+        createAcquisitionTable(storage)
+        val before = repo.getById(guildId)!!
+        val location = before.homes.getHome("legacy-1")!!
+        assertTrue(repo.updateHomes(guildId, before.homes, net.lumalyte.lg.domain.entities.GuildHomes(mapOf("main" to location))))
+        assertTrue(repo.renameHome(guildId, "main", "Farm"))
+        val cold = GuildRepositorySQLite(storage).getById(guildId)!!
+        assertEquals(location, cold.homes.defaultHome)
+        assertEquals(setOf("Farm"), cold.homes.homeNames)
+        assertTrue(repo.renameHome(guildId, "Farm", "farm"))
+        assertEquals(setOf("farm"), GuildRepositorySQLite(storage).getById(guildId)!!.homes.homeNames)
+        val snapshot = repo.getById(guildId)!!
+        assertTrue(repo.updateHomes(guildId, snapshot.homes, net.lumalyte.lg.domain.entities.GuildHomes.EMPTY))
+        assertTrue(repo.update(snapshot.copy(description = "stale profile")))
+        assertEquals(emptySet(), GuildRepositorySQLite(storage).getById(guildId)!!.homes.homeNames)
+    }
+
+    @Test fun `concurrent distinct repository instances cannot overwrite a renamed home from the old snapshot`() {
+        val (storage, repo, _) = open()
+        createAcquisitionTable(storage)
+        val second = GuildRepositorySQLite(storage)
+        val before = second.getById(guildId)!!
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val a = executor.submit<Boolean> { gate.await(); repo.renameHome(guildId, "legacy-1", "mine") }
+            val b = executor.submit<Boolean> { gate.await(); second.renameHome(guildId, "legacy-1", "farm") }
+            gate.countDown()
+            assertTrue(a.get(5, java.util.concurrent.TimeUnit.SECONDS) xor b.get(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertFalse(second.updateHomes(guildId, before.homes, before.homes.withoutHome("legacy-2")))
+            val reread = second.getById(guildId)!!.homes
+            assertNull(reread.getHome("legacy-1"))
+            val movedName = listOf("mine", "farm").single { reread.getHome(it) != null }
+            val moved = reread.getHome(movedName)!!
+            val revisited = moved.copy(position = moved.position.copy(x = moved.position.x + 1))
+            assertTrue(second.updateHomes(guildId, reread, reread.withHome(movedName, revisited)))
+        } finally {
+            executor.shutdownNow()
+        }
+        val cold = GuildRepositorySQLite(storage).getById(guildId)!!
+        assertNull(cold.homes.getHome("legacy-1"))
+        assertTrue((cold.homes.getHome("mine") != null) xor (cold.homes.getHome("farm") != null))
+        assertNotNull(cold.homes.getHome("legacy-2"))
+    }
+
+    @Test fun `new guild draft preserves named homes and their fallback after profile edits`() {
+        val (storage, repo, _) = open()
+        val draftId = UUID.randomUUID()
+        val homes = net.lumalyte.lg.domain.entities.GuildHomes(mapOf(
+            "main" to net.lumalyte.lg.domain.entities.GuildHome(
+                world, net.lumalyte.lg.domain.values.Position3D(4, 64, 9),
+            ),
+            "farm" to net.lumalyte.lg.domain.entities.GuildHome(
+                world, net.lumalyte.lg.domain.values.Position3D(-2, 64, 15),
+            ),
+        ))
+        val draft = Guild(draftId, "Draft", homes = homes, createdAt = Instant.now())
+        assertTrue(repo.add(draft))
+        assertTrue(repo.update(draft.copy(description = "profile stored")))
+        val cold = GuildRepositorySQLite(storage).getById(draftId)!!
+        assertEquals(homes, cold.homes)
+        assertEquals(homes.getHome("main"), cold.homes.defaultHome)
+        assertEquals("profile stored", cold.description)
     }
 
     private fun classifications(): Map<String, VerifiedGuildHomeGrant> = buildMap {

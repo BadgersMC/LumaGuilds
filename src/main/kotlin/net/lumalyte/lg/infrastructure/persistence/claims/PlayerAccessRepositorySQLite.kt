@@ -34,57 +34,67 @@ class PlayerAccessRepositorySQLite(private val storage: Storage<Database>): Play
     }
 
     override fun add(claimId: UUID, playerId: UUID, permission: ClaimPermission): Boolean {
-        playerAccess.getOrPut(claimId) { mutableMapOf() }.getOrPut(playerId) { mutableSetOf() }.add(permission)
         try {
-            val rowsAffected = storage.connection.executeUpdate("INSERT INTO claim_player_permissions (claim_id, " +
-                    "player_id, permission) VALUES (?,?,?) ON CONFLICT (claim_id, player_id, permission) DO NOTHING",
-                claimId, playerId, permission.name)
-            return rowsAffected > 0
+            val inserted = storage.insertClaimSetting(
+                "INSERT INTO claim_player_permissions (claim_id, player_id, permission) VALUES (?, ?, ?)",
+                claimId.toString(), playerId.toString(), permission.name,
+            )
+            if (inserted) {
+                playerAccess.getOrPut(claimId) { mutableMapOf() }.getOrPut(playerId) { mutableSetOf() }.add(permission)
+            }
+            return inserted
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to add permission '${permission}' for claim_id '$claimId' to " +
                     "the database. Cause: ${error.message}", error)
         }
     }
 
-    override fun remove(claimId: UUID, playerId: UUID, permission: ClaimPermission): Boolean  {
-        val claimPermissions = playerAccess[claimId] ?: return false
-        val playerPermissions = claimPermissions[playerId] ?: return false
-        playerPermissions.remove(permission)
-        if (playerPermissions.isEmpty()) {
-            claimPermissions.remove(playerId)
-        }
-
+    override fun remove(claimId: UUID, playerId: UUID, permission: ClaimPermission): Boolean {
         try {
-            val rowsAffected = storage.connection.executeUpdate("DELETE FROM claim_player_permissions WHERE " +
-                    "claim_id=? AND player_id=? AND permission=?", claimId, playerId, permission.name)
-            return rowsAffected > 0
+            val removed = storage.connection.executeUpdate(
+                "DELETE FROM claim_player_permissions WHERE claim_id = ? AND player_id = ? AND permission = ?",
+                claimId.toString(), playerId.toString(), permission.name,
+            )
+            if (removed == 0) return false
+            playerAccess[claimId]?.let { players ->
+                players[playerId]?.let { permissions ->
+                    permissions.remove(permission)
+                    if (permissions.isEmpty()) players.remove(playerId)
+                }
+                if (players.isEmpty()) playerAccess.remove(claimId)
+            }
+            return true
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to remove permission '$permission' for player_id '$playerId' " +
                     "in claim_id '$claimId' from the database. Cause: ${error.message}", error)
         }
     }
 
-    override fun removeByPlayer(claimId: UUID, playerId: UUID): Boolean  {
-        val claimPermissions = playerAccess[claimId] ?: return false
-        claimPermissions.remove(playerId)
-
+    override fun removeByPlayer(claimId: UUID, playerId: UUID): Boolean {
         try {
-            val rowsAffected = storage.connection.executeUpdate("DELETE FROM claim_player_permissions WHERE " +
-                    "claim_id=? AND player_id=?", claimId, playerId)
-            return rowsAffected > 0
+            val removed = storage.connection.executeUpdate(
+                "DELETE FROM claim_player_permissions WHERE claim_id = ? AND player_id = ?",
+                claimId.toString(), playerId.toString(),
+            )
+            if (removed == 0) return false
+            playerAccess[claimId]?.let { players ->
+                players.remove(playerId)
+                if (players.isEmpty()) playerAccess.remove(claimId)
+            }
+            return true
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to remove permissions for player_id '$playerId' " +
                     "in claim_id '$claimId' from the database. Cause: ${error.message}", error)
         }
     }
 
-    override fun removeByClaim(claimId: UUID): Boolean  {
-        playerAccess.remove(claimId)
-
+    override fun removeByClaim(claimId: UUID): Boolean {
         try {
-            val rowsAffected = storage.connection.executeUpdate("DELETE FROM claim_player_permissions WHERE claim_id=?",
-                claimId)
-            return rowsAffected > 0
+            val removed = storage.connection.executeUpdate(
+                "DELETE FROM claim_player_permissions WHERE claim_id = ?", claimId.toString(),
+            )
+            if (removed > 0) playerAccess.remove(claimId)
+            return removed > 0
         } catch (error: SQLException) {
             throw DatabaseOperationException("Failed to remove permissions for claim_id '$claimId' from the " +
                     "database. Cause: ${error.message}", error)

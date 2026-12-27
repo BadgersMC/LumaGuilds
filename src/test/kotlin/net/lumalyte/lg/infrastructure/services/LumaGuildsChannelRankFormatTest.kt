@@ -9,8 +9,21 @@ import kotlin.test.assertEquals
 class LumaGuildsChannelRankFormatTest {
 
     @Test
+    fun reservedChannelMismatchNeverBecomesOrdinaryGuildChat() {
+        for ((id, raw) in listOf("guild-modchat" to "GUILD", "guild-ally" to "MODCHAT",
+            "guild" to "ALLY", "guild-adminchat" to "GUILD", "guild-modchat" to "MODCAHT")) {
+            val channel = LumaGuildsChannel(mockk<ChannelProvider>(relaxed = true),
+                dependencies = net.lumalyte.lg.interaction.testListenerLumaGuildsChannelDependencies())
+            channel.onLoad(id, YamlConfiguration().apply { set("channel-type", raw) })
+            assertEquals("DENIED", channel.channelType.name, id)
+        }
+    }
+
+    @Test
     fun `guild channel decorates chat and shout formats with current guild rank`() {
-        val channel = LumaGuildsChannel(mockk<ChannelProvider>(relaxed = true))
+        val channel = LumaGuildsChannel(mockk<ChannelProvider>(relaxed = true),
+            dependencies = net.lumalyte.lg.interaction.testListenerLumaGuildsChannelDependencies(),
+        )
         val config = YamlConfiguration().apply {
             set("channel-type", "GUILD")
             set("formats.chat", "{prefix}{player}{separator}{message}")
@@ -31,7 +44,9 @@ class LumaGuildsChannelRankFormatTest {
 
     @Test
     fun `ally channel format is not modified by rank restore`() {
-        val channel = LumaGuildsChannel(mockk<ChannelProvider>(relaxed = true))
+        val channel = LumaGuildsChannel(mockk<ChannelProvider>(relaxed = true),
+            dependencies = net.lumalyte.lg.interaction.testListenerLumaGuildsChannelDependencies(),
+        )
         val config = YamlConfiguration().apply {
             set("channel-type", "ALLY")
             set("formats.chat", "{prefix}{player}{separator}{message}")
@@ -46,7 +61,9 @@ class LumaGuildsChannelRankFormatTest {
     }
     @Test
     fun `guild channel honors custom rank format template`() {
-        val channel = LumaGuildsChannel(mockk<ChannelProvider>(relaxed = true))
+        val channel = LumaGuildsChannel(mockk<ChannelProvider>(relaxed = true),
+            dependencies = net.lumalyte.lg.interaction.testListenerLumaGuildsChannelDependencies(),
+        )
         val config = YamlConfiguration().apply {
             set("channel-type", "GUILD")
             set("guild-rank-format", "&6<&f<rank>&6>&r ")

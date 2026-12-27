@@ -79,10 +79,12 @@ class BukkitQuestTargetProviderTest {
 
         val tips = listOf(Material.CAVE_VINES, Material.KELP, Material.WEEPING_VINES, Material.TWISTING_VINES)
         for (tip in tips) {
-            assertTrue(targets.any {
+            // REQ-176 lists kelp as a farm crop and excludes the other vine tips.
+            val harvest = targets.any {
                 it.id == "minecraft:block/${tip.key.key}" &&
                     QuestAction.HARVEST_CROPS in it.allowedActions
-            })
+            }
+            kotlin.test.assertEquals(tip == Material.KELP, harvest, tip.name)
         }
 
         val segments = listOf(
