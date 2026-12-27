@@ -303,7 +303,7 @@ internal class GuildBankAccountWithdrawalTest {
         assertTrue(legacy.isCancelled && legacy.recipients.isEmpty())
         assertFalse(chat.ownsChat(player))
         verify(exactly = 0) { menu.open() }
-        verify { lang.msg("menu.bank.anvil.cancelled") }
+        verify { lang.msg("menu.bank.chat_input.cancelled") }
     }
 
     @Test fun deniedOpenAndUnrelatedPromptsAreUnaffected() {
@@ -371,6 +371,9 @@ internal class GuildBankAccountWithdrawalTest {
         reply("1,2")
         assertEquals(1_040, balance)
         reply("1_000", slot = 24)
+        verify { lang.msg("menu.bank.chat_input.deposit_prompt") }
+        verify { lang.msg("menu.bank.chat_input.withdraw_prompt") }
+        verify { lang.msg("menu.bank.chat_input.numbers_only") }
         assertEquals(40, balance)
         assertEquals(1_000.0, personalGold)
         assertEquals(initial, quitListeners())
@@ -409,10 +412,13 @@ internal class GuildBankAccountWithdrawalTest {
                 GuildGoldPolicyProvider { GuildGoldPolicy(1, 100_000, 1.0, 50_000, 0.0, 0.0, 128, 15, 1_000_000, 50_000, false) },
                 GuildGoldCapacityProvider { GuildGoldCapacity(1_000_000, 0) }))
         assertFalse(unavailableBank.isEconomyAvailable())
+        io.mockk.clearMocks(lang, answers = false)
         org.koin.core.context.loadKoinModules(module { single<BankService> { unavailableBank } })
         menu = GuildBankMenu(mockk(relaxed = true), player, Guild(guildId, "Physical only", createdAt = Instant.EPOCH), services = javaALegacyMenuServices())
         menu.open()
         assertEquals(36, player.openInventory?.topInventory?.size, "Physical-only bank must open in the approved four-row shell")
+        verify { lang.msg("menu.bank.personal_unavailable") }
+        verify(exactly = 0) { lang.msg("menu.bank.unavailable.title") }
         assertFalse(withdraw())
         assertEquals(1_000, balance)
         assertEquals(0.0, personalGold)

@@ -2953,12 +2953,8 @@ menu:
     title: '<white>Bank • <guild>'
     close: '<red>Close'
     back_to_control_panel: Back to Control Panel
-    unavailable:
-      title: '<red>⚠ Guild Bank Unavailable'
-      economy: '<red>Vault economy system not found!'
-      install: '<red>Please install Vault and an economy plugin (Essentials, iConomy, etc.)'
-      contact: '<red>Contact your server administrator for assistance.'
-    anvil:
+    personal_unavailable: '<yellow>Personal transfers are offline. You can still deposit inventory gold.'
+    chat_input:
       deposit_prompt: '<green>Type the amount you want to deposit in chat.'
       withdraw_prompt: '<green>Type the amount you want to withdraw in chat.'
       numbers_only: '<gray>Numbers only (e.g. 5000 or 10,000). Your message is not sent to chat. Type <white>cancel</white> to stop.'
@@ -2991,7 +2987,6 @@ menu:
       manual_deduction_denied: '<red>Cannot manually enter deductions.'
       processing_error: '<red>Error processing transaction: <reason>'
       positive_amount_required: '<red>Invalid amount. Please enter a positive number.'
-      vault_unavailable: 'Vault economy not available! Guild Bank requires Vault and an economy plugin (Essentials, iConomy, etc.)'
       withdraw_permission_denied: '<red>You don''t have permission to withdraw from the bank!'
       vault_withdraw_failed: '<red>Failed to withdraw from guild vault!'
       withdraw_no_amount: '<red>Nothing to withdraw — the vault balance may have changed since opening the menu. Reopen and try again.'

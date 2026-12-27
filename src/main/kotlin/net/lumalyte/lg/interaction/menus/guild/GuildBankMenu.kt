@@ -95,13 +95,7 @@ class GuildBankMenu(
         // Check Vault availability on menu open
         if (!isEconomyAvailable()) {
             // Personal transfers are unavailable; physical deposits must remain accessible.
-            player.sendMessage(lang.msg("menu.bank.unavailable.title"))
-            player.sendMessage(lang.msg("menu.bank.unavailable.economy"))
-            player.sendMessage(lang.msg("menu.bank.unavailable.install"))
-            player.sendMessage(lang.msg("menu.bank.unavailable.contact"))
-
-            // Play error sound
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 0.8f)
+            player.sendMessage(lang.msg("menu.bank.personal_unavailable"))
         }
 
         refreshBalance()
@@ -391,7 +385,7 @@ class GuildBankMenu(
     private fun handleQuickAction(amount: Int, isDeposit: Boolean) {
         // Check if Vault economy is available
         if (!isDeposit && !isEconomyAvailable()) {
-            showErrorFeedback(lang.gui("menu.bank.feedback.vault_unavailable"))
+            showErrorFeedback(lang.gui("menu.bank.personal_unavailable"))
             return
         }
 
@@ -928,11 +922,11 @@ class GuildBankMenu(
         player.closeInventory()
         chatInputListener.startInputMode(player, this)
         if (type == TransactionType.DEPOSIT) {
-            player.sendMessage(lang.msg("menu.bank.anvil.deposit_prompt"))
+            player.sendMessage(lang.msg("menu.bank.chat_input.deposit_prompt"))
         } else {
-            player.sendMessage(lang.msg("menu.bank.anvil.withdraw_prompt"))
+            player.sendMessage(lang.msg("menu.bank.chat_input.withdraw_prompt"))
         }
-        player.sendMessage(lang.msg("menu.bank.anvil.numbers_only"))
+        player.sendMessage(lang.msg("menu.bank.chat_input.numbers_only"))
     }
 
     override fun onChatInput(player: Player, input: String) {
@@ -950,7 +944,7 @@ class GuildBankMenu(
 
     override fun onInventoryReplaced(player: Player) {
         customAmountType = null
-        player.sendMessage(lang.msg("menu.bank.anvil.cancelled"))
+        player.sendMessage(lang.msg("menu.bank.chat_input.cancelled"))
     }
 
     override fun onCancel(player: Player) {
