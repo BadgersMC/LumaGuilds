@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.application.services.GuildNotices
 import net.lumalyte.lg.application.persistence.GuildInvitationRepository
 import net.lumalyte.lg.application.services.GuildBanService
 import net.lumalyte.lg.application.services.InviteBlockService
@@ -70,6 +71,7 @@ object GuildInvitationManager {
         )
 
         if (!repository.add(invitation)) return Result.SAVE_FAILED
+        GuildNotices.send(guildId, "invites", "A guild invitation was sent.")
 
         try {
             val notificationService = notifications()

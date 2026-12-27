@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.application.services.captureNotices
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -39,6 +40,21 @@ private const val BANK_ACTIVITY_XP = 10
 private const val QUEST_REWARD_XP = 500
 
 class ProgressionServiceBukkitAwardTest {
+    @Test
+    fun unlockedPerksPublishOnlyWhenPresent() {
+        val service = io.mockk.spyk(serviceWith(RecordingRepository()))
+        val guild = UUID.randomUUID()
+        every { service.getPerksForLevel(10) } returns listOf(net.lumalyte.lg.domain.values.PerkType.ADDITIONAL_HOMES)
+        every { service.getPerksForLevel(11) } returns emptyList()
+        val notices = captureNotices {
+            withCapturedLevelEvents {
+                service.processLevelUp(guild, 10)
+                service.processLevelUp(guild, 11)
+            }
+        }
+        assertEquals(Triple(guild, "progress", "Upgrades unlocked: additional homes"), notices.single())
+    }
+
 
     /** A non-level bank award must update cached menu reads. */
     @Test

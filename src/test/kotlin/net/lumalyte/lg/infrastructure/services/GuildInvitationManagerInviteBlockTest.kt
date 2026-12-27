@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.application.services.captureNotices
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -17,6 +18,18 @@ import kotlin.test.assertTrue
 
 /** Regression coverage for personal invite blocking and compatibility boundaries. */
 internal class GuildInvitationManagerInviteBlockTest {
+    @Test
+    fun onlyPersistedInvitationsPublishWithoutNames() {
+        every { blocks.refusesGuildInvite(invited, guild, inviter) } returnsMany listOf(true, false, false)
+        every { repository.add(any()) } returnsMany listOf(false, true)
+        GuildInvitationManager.initialize(repository, bans, blocks)
+        val notices = captureNotices {
+            repeat(2) { assertFalse(GuildInvitationManager.addInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME)) }
+            assertTrue(GuildInvitationManager.addInvite(guild, GUILD_NAME, invited, inviter, INVITER_NAME))
+        }
+        assertEquals(Triple(guild, "invites", "A guild invitation was sent."), notices.single())
+    }
+
     private val invited = UUID.randomUUID()
     private val inviter = UUID.randomUUID()
     private val guild = UUID.randomUUID()

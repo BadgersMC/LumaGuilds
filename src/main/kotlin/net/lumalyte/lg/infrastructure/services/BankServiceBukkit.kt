@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.application.services.GuildNotices
 import net.lumalyte.lg.domain.gold.GuildGoldResult
 import net.lumalyte.lg.domain.gold.GuildGoldRejection
 import net.lumalyte.lg.application.persistence.BankRepository
@@ -296,6 +297,11 @@ class BankServiceBukkit(
             amount = amount, fee = Math.toIntExact(result.fee), description = description)
 
     private fun recordCanonicalHistory(transaction: BankTransaction) {
+        when (transaction.type) {
+            TransactionType.DEPOSIT -> GuildNotices.send(transaction.guildId, "bank", "Deposited ${transaction.amount} gold.")
+            TransactionType.WITHDRAWAL -> GuildNotices.send(transaction.guildId, "bank", "Withdrew ${transaction.amount} gold.")
+            else -> Unit
+        }
         runCatching { bankRepository.recordTransaction(transaction) }
             .onFailure { logger.warn("Failed to record compatibility history for ${transaction.id}", it) }
         runCatching { vaultInventoryManager.refreshGoldDisplay(transaction.guildId) }

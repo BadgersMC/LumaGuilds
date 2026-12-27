@@ -103,6 +103,13 @@ internal class PaperGuildRuntime(
         val slot = net.lumalyte.lg.infrastructure.services.GuildWebhookRuntimeSlot()
         shutdown.register(ShutdownStage.TASKS, "Guild webhook delivery") { slot.close() }
         GuildListenerRegistration(plugin, context.graph, shutdown, slot).register(claimsEnabled)
+        // Companion activity has independent opt-in routes. The webhook slot stays empty until enabled.
+        plugin.server.pluginManager.registerEvents(
+            net.lumalyte.lg.infrastructure.listeners.GuildWebhookActivityListener(
+                publish = { guild, text -> slot.ingress()?.committedActivity(guild, text) },
+                cachedPlayerName = { id -> if (Bukkit.isPrimaryThread()) Bukkit.getPlayer(id)?.name else null },
+            ), plugin,
+        )
         registerWebhooks(context, shutdown, slot)
         val beans = context.foundation.context
         plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener>(), plugin)
@@ -143,12 +150,6 @@ internal class PaperGuildRuntime(
         val handlers = beans.getBean<net.lumalyte.lg.interaction.commands.GuildCommandHandlers>()
         val platforms = beans.getBean<net.lumalyte.lg.application.services.PlatformDetectionService>()
         if (settings.delivery) {
-            plugin.server.pluginManager.registerEvents(
-                net.lumalyte.lg.infrastructure.listeners.GuildWebhookActivityListener(
-                    publish = { guild, text -> slot.ingress()?.committedActivity(guild, text) },
-                    cachedPlayerName = { id -> if (Bukkit.isPrimaryThread()) Bukkit.getPlayer(id)?.name else null },
-                ), plugin,
-            )
             plugin.server.scheduler.runTaskLater(plugin, Runnable {
                 try {
                     if (startPrivateRelay(plugin, settings, slot) { context.storage.connection.connection }) {

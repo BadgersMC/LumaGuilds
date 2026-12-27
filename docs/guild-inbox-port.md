@@ -80,3 +80,20 @@ CompanionRoleGrantsTest exercises SQLite, disposable loopback MariaDB, simulated
 provider failure and reconnects. It does not connect to Discord or test actual JDA
 event timing. Verify hierarchy, permission changes, deletion, unlinking, shutdown
 and reconnect with two isolated guilds before enabling registration.
+
+## Guild activity notices on Nexus
+
+Only send notices after accepted applications, persisted invites, applied bank
+transfers and level-up effects. Never include application answers, transaction
+descriptions, invitee identity or moderation reasons. Member and progress events
+can reach an active Companion sink with ordinary webhooks disabled. Webhook
+delivery still requires its own configured runtime. Inbound Discord and Companion
+startup remain disconnected. These handlers alone never start a bot.
+
+All five new tests failed before wiring. After wiring they passed with an
+intentionally failing sink, including denied and failed writes, a rejected
+withdrawal, the no-perk case and preservation of webhook delivery. The first
+local run passed 127 tests and both packaging checks. Four tests required
+separate MariaDB or Market fixtures. See the local notices-green26 report.
+Verify opt-in private channel routing and real provider failure in isolation
+before enabling delivery.

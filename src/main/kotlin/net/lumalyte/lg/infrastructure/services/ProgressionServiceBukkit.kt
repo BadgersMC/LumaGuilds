@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.application.services.GuildNotices
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.title.Title
 import net.lumalyte.lg.application.persistence.ProgressionRepository
@@ -653,6 +654,10 @@ class ProgressionServiceBukkit(
         val sideEffects = Runnable {
             notifyGuildMembers(guildId, newLevel, newPerks)
             applyPerkEffects(guildId, newPerks)
+            if (newPerks.isNotEmpty()) {
+                val names = newPerks.joinToString { it.name.lowercase().replace('_', ' ') }
+                GuildNotices.send(guildId, "progress", "Upgrades unlocked: $names")
+            }
             Bukkit.getPluginManager().callEvent(GuildLevelUpEvent(guildId, newLevel))
         }
         if (Bukkit.isPrimaryThread()) {

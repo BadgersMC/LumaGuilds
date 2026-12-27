@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.listeners
 
+import net.lumalyte.lg.application.services.GuildNotices
 import net.lumalyte.lg.api.events.GuildLevelUpEvent
 import net.lumalyte.lg.api.events.GuildMemberJoinEvent
 import net.lumalyte.lg.api.events.GuildMemberRemovedEvent
@@ -40,12 +41,12 @@ internal class GuildWebhookActivityListener(
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun level(event: GuildLevelUpEvent) {
-        send(event.guildId, "The guild reached level " + event.newLevel + ".")
+        send(event.guildId, "The guild reached level " + event.newLevel + ".", "progress")
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun prestige(event: GuildPrestigeEvent) {
-        send(event.guildId, "The guild reached Prestige " + PrestigeNumeral.of(event.tier) + ".")
+        send(event.guildId, "The guild reached Prestige " + PrestigeNumeral.of(event.tier) + ".", "progress")
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -53,5 +54,8 @@ internal class GuildWebhookActivityListener(
         send(event.guildId, "The guild was renamed to " + event.newName + ".")
     }
 
-    private fun send(guild: UUID, text: String) = publish(guild, text)
+    private fun send(guild: UUID, text: String, topic: String = "members") {
+        GuildNotices.send(guild, topic, text)
+        publish(guild, text)
+    }
 }

@@ -37,6 +37,7 @@ internal class GuildRecruitmentService(
         require(
             applications.submit(application, policy, at) == null,
         ) { "An application is already active or your application limit was reached" }
+        GuildNotices.send(guildId, "applications", "A new application is ready for review in game.")
         return application
     }
 

@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.application.services.captureNotices
 import io.mockk.*
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
@@ -40,6 +41,20 @@ import kotlin.test.assertFalse
 
 /** Real menu + bank facade + canonical service/SQLite, with only the external economy controlled. */
 internal class GuildBankAccountWithdrawalTest {
+    @Test fun bankNoticesOnlyFollowAppliedTransactions() {
+        val notices = captureNotices {
+            submitWithdrawal("1,000")
+            assertEquals(0, balance)
+            assertEquals(null, bank.withdraw(guildId, player.uniqueId, 5, "private"))
+            enableWallet()
+            val quote = requireNotNull(bank.quoteWalletDeposit(guildId, 40))
+            bank.depositWallet(guildId, player.uniqueId, 40, quote, false)
+            assertEquals(40, balance)
+        }
+        assertEquals(listOf("Withdrew 1000 gold.", "Deposited 40 gold."), notices.map { it.third })
+        assertTrue(notices.all { it.first == guildId && it.second == "bank" })
+    }
+
     @TempDir lateinit var directory: Path
     private lateinit var storage: VirtualThreadSQLiteStorage
     private lateinit var sql: GuildGoldRepositorySQL
