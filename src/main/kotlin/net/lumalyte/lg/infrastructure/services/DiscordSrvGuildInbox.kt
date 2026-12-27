@@ -4,6 +4,7 @@ import dev.rosewood.rosechat.RoseChat
 import dev.rosewood.rosechat.api.RoseChatAPI
 import dev.rosewood.rosechat.message.RosePlayer
 import github.scarsz.discordsrv.DiscordSRV
+import github.scarsz.discordsrv.dependencies.jda.api.events.StatusChangeEvent
 import github.scarsz.discordsrv.dependencies.jda.api.JDA
 import github.scarsz.discordsrv.dependencies.jda.api.JDABuilder
 import github.scarsz.discordsrv.dependencies.jda.api.utils.cache.CacheFlag
@@ -53,6 +54,7 @@ internal class DiscordSrvGuildInbox(
     @Volatile private var channels = emptyMap<String, String>()
 
     @Volatile private var client: JDA? = null
+    private val gateway = GuildInboxConnection()
     private val lifecycle = GuildInboxLifecycle()
     @Volatile private var invite: String? = null
 
@@ -91,11 +93,12 @@ internal class DiscordSrvGuildInbox(
                 ?: return@submit
             connection().use(::refresh)
             session.addEventListener(object : ListenerAdapter() {
+                override fun onStatusChange(event: StatusChangeEvent) = gateway.changed()
                 override fun onGuildMessageReceived(event: GuildMessageReceivedEvent) = receive(event)
             })
             synchronized(this) {
                 if (worker.isShutdown) return@submit
-                val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection) { services }
+                val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection, gateway) { services }
                 if (!lifecycle.install(companion, companion::start)) return@submit
                 client = session
                 invite = url
@@ -149,6 +152,7 @@ internal class DiscordSrvGuildInbox(
 
     // Resolve only the existing validated Discord endpoint. Never accept a user-supplied channel ID.
     override fun verify(owner: UUID, destination: GuildWebhookDestination): String? = runCatching {
+        val sameSession = gateway.capture()
         if (!DiscordSRV.isReady || worker.isShutdown) return null
         val srv = DiscordSRV.getPlugin()
         val account = srv.accountLinkManager.getDiscordId(owner) ?: return null
@@ -160,10 +164,13 @@ internal class DiscordSrvGuildInbox(
         if (!safe(channel) || hook.getString("guild_id") != channel.guild.id) return null
         val admin = channel.guild.retrieveMemberById(account, true).submit().get(4, TimeUnit.SECONDS)
         channel.id.takeIf { admin.hasPermission(channel, Permission.MANAGE_CHANNEL) &&
-            srv.accountLinkManager.getUuid(account) == owner }
+            srv.accountLinkManager.getUuidBypassCache(account) == owner &&
+            srv.accountLinkManager.getDiscordIdBypassCache(owner) == account &&
+            DiscordSRV.getPlugin() === srv && safe(channel) && sameSession() }
     }.getOrNull()
 
     private fun receive(event: GuildMessageReceivedEvent) {
+        val sameSession = gateway.capture()
         val channel = event.channel
         val generation = channels[channel.id] ?: return
         if (worker.isShutdown || !safe(channel)) return
@@ -175,7 +182,7 @@ internal class DiscordSrvGuildInbox(
         val text = filter.accept(message.id, author.id, author.isBot || author.isSystem,
             message.isWebhookMessage, message.contentRaw, now, hasAttachments = message.attachments.isNotEmpty()) ?: return
         val account = author.id
-        submit { relay(channel, generation, account, text, now) }
+        submit { relay(channel, generation, account, text, now, sameSession) }
     }
 
     private fun eligible(id: UUID, guild: UUID, stream: GuildWebhookStream): Boolean {
@@ -187,11 +194,13 @@ internal class DiscordSrvGuildInbox(
         }
     }
 
-    private fun relay(channel: TextChannel, generation: String, account: String, text: String, received: Long) {
+    private fun relay(channel: TextChannel, generation: String, account: String, text: String, received: Long,
+                      sameSession: () -> Boolean) {
+        if (!sameSession()) return
         val srv = DiscordSRV.getPlugin()
         val links = srv.accountLinkManager
         val sender = links.getUuid(account) ?: return
-        fun current() = !worker.isShutdown && System.currentTimeMillis() - received < 10000 &&
+        fun current() = sameSession() && !worker.isShutdown && System.currentTimeMillis() - received < 10000 &&
             channels[channel.id] == generation && safe(channel) &&
             DiscordSRV.getPlugin() === srv && srv.accountLinkManager === links
         if (!current() || links.getDiscordId(sender) != account) return
@@ -264,6 +273,7 @@ internal class DiscordSrvGuildInbox(
 
     @Synchronized
     override fun close() {
+        gateway.changed()
         worker.shutdownNow()
         channels = emptyMap()
         invite = null

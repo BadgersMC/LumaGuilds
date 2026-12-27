@@ -38,11 +38,12 @@ internal class DiscordGuildCompanion(
     private val session: JDA,
     private val db: GuildCompanionSQL,
     private val connect: () -> Connection,
+    gateway: GuildInboxConnection,
     services: () -> CompanionServices,
 ) : ListenerAdapter(), AutoCloseable {
     private val queue = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
         { task -> Thread(task, "Guild companion commands").apply { isDaemon = true } })
-    private val sync = DiscordGuildRoles(session, db, connect, ::ready)
+    private val sync = DiscordGuildRoles(session, db, connect, gateway, ::ready)
     private val koth = CompanionKoth(plugin)
     private val channels = CompanionChannels(session, db, connect, ::ready, ::linked, ::summary)
     private val presence = CompanionPresence(plugin, services) { guild, text, visible ->

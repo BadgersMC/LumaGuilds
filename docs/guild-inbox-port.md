@@ -63,3 +63,20 @@ The inbox serializes startup and shutdown. A partially started companion
 is closed on failure. An active notice sink cannot be replaced. Client
 shutdown still runs when cleanup fails. The lifecycle tests use fake resources
 and token tests use synthetic data. Live JDA registration remains unverified.
+
+## Rank reconciliation and reconnects
+
+Guilds records a proposed role assignment before sending it to Discord. It
+rechecks current membership, the paired server and both account links before
+the request. A failed removal keeps the record and blocks a different rank for
+that account. Other accounts can proceed. A failed acknowledgment leaves a
+record for reconciliation after reconnect. Only tracked assignments are removed.
+
+JDA status changes invalidate pending chat, webhook verification and role passes,
+including when JDA reuses the same objects. A new pass can start after connection
+recovery. This cannot cancel an already submitted Discord request.
+
+CompanionRoleGrantsTest exercises SQLite, disposable loopback MariaDB, simulated
+provider failure and reconnects. It does not connect to Discord or test actual JDA
+event timing. Verify hierarchy, permission changes, deletion, unlinking, shutdown
+and reconnect with two isolated guilds before enabling registration.
