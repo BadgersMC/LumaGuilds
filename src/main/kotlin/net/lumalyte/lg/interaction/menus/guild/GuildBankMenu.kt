@@ -45,7 +45,7 @@ class GuildBankMenu(
     private val player: Player,
     private var guild: Guild,
     private val services: MenuServices
-) : Menu, net.lumalyte.lg.interaction.listeners.ChatInputHandler {
+) : Menu, net.lumalyte.lg.interaction.listeners.InventoryBoundInput {
     private val chatInputListener by services.chatInputListener
 
     private val vaultInventoryManager: net.lumalyte.lg.infrastructure.vault.VaultInventoryManager by services.vaultInventoryManager
@@ -948,9 +948,13 @@ class GuildBankMenu(
         open()
     }
 
-    override fun onCancel(player: Player) {
+    override fun onInventoryReplaced(player: Player) {
         customAmountType = null
         player.sendMessage(lang.msg("menu.bank.anvil.cancelled"))
+    }
+
+    override fun onCancel(player: Player) {
+        onInventoryReplaced(player)
         open()
     }
 

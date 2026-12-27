@@ -21,6 +21,11 @@ import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.milkbowl.vault.economy.Economy
 import net.milkbowl.vault.economy.EconomyResponse
+import io.papermc.paper.event.player.AsyncChatEvent
+import net.lumalyte.lg.application.persistence.PlayerPartyPreferenceRepository
+import net.lumalyte.lg.interaction.listeners.ChatInputHandler
+import net.lumalyte.lg.interaction.listeners.PartyChatListener
+import net.lumalyte.lg.interaction.listeners.PartyChatListenerDependencies
 import org.bukkit.Material
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.event.inventory.InventoryAction
@@ -226,6 +231,92 @@ internal class GuildBankAccountWithdrawalTest {
         assertEquals(500, balance)
         assertEquals(500.0, personalGold)
         verify(exactly = 1) { menu.open() }
+    }
+
+    private fun paperReply(cancelled: Boolean = true): AsyncChatEvent {
+        val message = Component.text("500")
+        return AsyncChatEvent(
+            true, player, mutableSetOf<net.kyori.adventure.audience.Audience>(player),
+            io.papermc.paper.chat.ChatRenderer.defaultRenderer(), message, message,
+            net.kyori.adventure.chat.SignedMessage.system("500", message),
+        ).apply { isCancelled = cancelled }
+    }
+
+    @Test fun latePaperEventCannotPublishCompletedWithdrawalToParty() {
+        val preferences = mockk<PlayerPartyPreferenceRepository>(relaxed = true)
+        every { preferences.getByPlayerId(any()) } returns null
+        val config = mockk<ConfigService>()
+        every { config.loadConfig() } returns MainConfig().apply { partiesEnabled = true }
+        val party = PartyChatListener(PartyChatListenerDependencies(
+            lazy { mockk() }, lazy { preferences }, lazy { mockk() }, lazy { mockk() },
+            lazy { mockk() }, lazy { config }, lazy { chat }, lazy { PluginKeys.getPlugin() }, lazy { lang },
+        ))
+        val legacy = queuedWithdrawal()
+        server.scheduler.performTicks(2)
+        assertEquals(500, balance)
+        assertFalse(chat.ownsChat(player))
+        val modern = paperReply()
+        chat.onPlayerChat(modern)
+        party.onPlayerChat(modern)
+        verify(exactly = 0) { preferences.getByPlayerId(any()) }
+        assertTrue(modern.isCancelled && modern.viewers().isEmpty())
+        assertTrue(legacy.recipients.isEmpty())
+        val ordinary = paperReply(cancelled = false)
+        chat.onPlayerChat(ordinary)
+        party.onPlayerChat(ordinary)
+        val playerId = player.uniqueId
+        verify(exactly = 1) { preferences.getByPlayerId(playerId) }
+    }
+
+    @Test fun delayedChatPhasesCannotSubmitToANewerPrompt() {
+        val legacy = queuedWithdrawal()
+        val replacement = mockk<ChatInputHandler>(relaxed = true)
+        chat.startInputMode(player, replacement)
+        chat.onPlayerChatFallbackHighest(legacy)
+        chat.onPlayerChat(paperReply())
+        server.scheduler.performTicks(2)
+        verify(exactly = 0) { replacement.onChatInput(any(), any()) }
+        assertTrue(chat.isInInputMode(player))
+        assertEquals(1_000, balance)
+        chat.onPlayerChat(paperReply(cancelled = false))
+        server.scheduler.performTicks(2)
+        verify(exactly = 1) { replacement.onChatInput(player, "500") }
+    }
+
+    private fun openOtherInventory(cancelled: Boolean = false) {
+        val view = mockk<org.bukkit.inventory.InventoryView>()
+        val top = server.createInventory(null, 9)
+        every { view.topInventory } returns top
+        every { view.player } returns player
+        val event = org.bukkit.event.inventory.InventoryOpenEvent(view)
+        event.isCancelled = cancelled
+        server.pluginManager.callEvent(event)
+    }
+
+    @Test fun anotherInventoryRevokesQueuedBankInputWithoutReopening() {
+        server.pluginManager.registerEvents(chat, PluginKeys.getPlugin())
+        val legacy = queuedWithdrawal()
+        openOtherInventory()
+        server.scheduler.performTicks(2)
+        assertEquals(1_000, balance)
+        assertEquals(0.0, personalGold)
+        assertTrue(legacy.isCancelled && legacy.recipients.isEmpty())
+        assertFalse(chat.ownsChat(player))
+        verify(exactly = 0) { menu.open() }
+        verify { lang.msg("menu.bank.anvil.cancelled") }
+    }
+
+    @Test fun deniedOpenAndUnrelatedPromptsAreUnaffected() {
+        server.pluginManager.registerEvents(chat, PluginKeys.getPlugin())
+        queuedWithdrawal()
+        openOtherInventory(cancelled = true)
+        server.scheduler.performTicks(2)
+        assertEquals(500, balance)
+        verify(exactly = 1) { menu.open() }
+        val unrelated = mockk<ChatInputHandler>()
+        chat.startInputMode(player, unrelated)
+        openOtherInventory()
+        assertTrue(chat.stopInputMode(player, unrelated))
     }
 
     @Test fun switchingGuildRevokesScheduledQuickDeposit() {

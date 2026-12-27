@@ -7,12 +7,16 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
+import org.bukkit.event.inventory.InventoryOpenEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import java.lang.ref.WeakReference
 import java.util.*
 
-/**
- * Interface for handling different types of chat input
- */
+/** A new inventory supersedes these prompts without reopening their original screen. */
+interface InventoryBoundInput : ChatInputHandler {
+    fun onInventoryReplaced(player: Player)
+}
+
 interface ChatInputHandler {
     fun onChatInput(player: Player, input: String)
     fun onCancel(player: Player)
@@ -60,6 +64,14 @@ class ChatInputListener(
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) = stopInputMode(event.player)
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onInventoryOpen(event: InventoryOpenEvent) {
+        val player = event.player as? Player ?: return
+        val current = prompt(player) ?: return
+        val handler = current.handler as? InventoryBoundInput ?: return
+        if (prompts.remove(player.uniqueId, current)) handler.onInventoryReplaced(player)
+    }
+
     fun startInputMode(player: Player, handler: ChatInputHandler) {
         prompts[player.uniqueId] = Prompt(player, handler)
     }
@@ -79,18 +91,38 @@ class ChatInputListener(
     // Legacy chat and Paper chat may both see the same line before the next tick.
     fun ownsChat(player: Player): Boolean = prompt(player) != null
 
+    // Paper dispatches both chat phases on the same chat worker. The main thread can
+    // finish the callback between phases. Never keep message text or players alive here.
+    private val privateLegacy = ThreadLocal<WeakReference<Player>>()
+    private val privatePaper = ThreadLocal<WeakReference<AsyncChatEvent>>()
+
+    internal fun ownsLegacyLine(player: Player): Boolean =
+        privateLegacy.get()?.get() === player || ownsChat(player)
+
+    internal fun ownsPaperLine(event: AsyncChatEvent): Boolean =
+        privatePaper.get()?.get() === event || ownsChat(event.player)
+
     @EventHandler(priority = EventPriority.LOWEST)
     fun onPlayerChat(event: AsyncChatEvent) {
-        val current = prompt(event.player) ?: return
+        val replay = privateLegacy.get()?.get() === event.player && event.isCancelled
+        privateLegacy.remove()
+        privatePaper.remove()
+        val current = prompt(event.player)
+        if (!replay && current == null) return
+        privatePaper.set(WeakReference(event))
         event.isCancelled = true
         event.viewers().clear()
-        enqueue(current) { PlainTextComponentSerializer.plainText().serialize(event.message()) }
+        if (!replay && current != null) {
+            enqueue(current) { PlainTextComponentSerializer.plainText().serialize(event.message()) }
+        }
     }
 
     @Suppress("DEPRECATION")
     @EventHandler(priority = EventPriority.LOWEST)
     fun onPlayerChatFallbackLowest(event: org.bukkit.event.player.AsyncPlayerChatEvent) {
+        privateLegacy.remove()
         val current = prompt(event.player) ?: return
+        privateLegacy.set(WeakReference(event.player))
         event.isCancelled = true
         event.recipients.clear()
         enqueue(current) { event.message }
@@ -98,8 +130,14 @@ class ChatInputListener(
 
     @Suppress("DEPRECATION")
     @EventHandler(priority = EventPriority.HIGHEST)
-    fun onPlayerChatFallbackHighest(event: org.bukkit.event.player.AsyncPlayerChatEvent) =
-        onPlayerChatFallbackLowest(event)
+    fun onPlayerChatFallbackHighest(event: org.bukkit.event.player.AsyncPlayerChatEvent) {
+        if (privateLegacy.get()?.get() === event.player) {
+            event.isCancelled = true
+            event.recipients.clear()
+        } else {
+            onPlayerChatFallbackLowest(event)
+        }
+    }
 
     private fun enqueue(current: Prompt, text: () -> String) {
         if (!current.queued.compareAndSet(false, true)) return
