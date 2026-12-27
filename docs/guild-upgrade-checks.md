@@ -15,3 +15,7 @@ Require mutable chat to stay empty and cancelled even when another handler chang
 Five regressions failed before the fix. The two-client Paper 26.4.1 trial on 63403965 also delivered a competing handler's replacement text to the observer. After the fix, the first trial stopped at the public chat control while Staff storage initialized. Waiting for migrations before joining resolved the fixture issue. With the gate33 JAR, all four prompts stayed blank and cancelled with zero recipients in both event phases. Public controls reached the observer before and after. Deposits of 25 and 15 and a single withdrawal of 17 moved the bank from 23 to 46. The unavailable provider caused no debit for 12. See client-wire33ready.log and paper27-wire33ready.log.
 
 This protects ordinary routing. Plugins can still inspect immutable originals or signed content. The two loopback clients were unsigned and no live Discord delivery or staff spy audience was tested.
+
+## Reopening existing claims
+
+Use the shared timestamp reader for both MariaDB DATETIME values and legacy SQLite text. Before the change one SQLite case and two MariaDB cases failed. All four cases now pass on each engine, including reopening an ownership-checked update. See migration32-claim-{red,green}-{sqlite,maria}.log. Include this suite in the MariaDB task for future runs. Combined Gradle verification of this additional fix is pending.

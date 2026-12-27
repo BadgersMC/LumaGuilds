@@ -6,9 +6,9 @@ import net.lumalyte.lg.application.errors.DatabaseOperationException
 import net.lumalyte.lg.application.persistence.ClaimRepository
 import net.lumalyte.lg.domain.entities.Claim
 import net.lumalyte.lg.domain.values.Position3D
+import net.lumalyte.lg.infrastructure.persistence.getInstantNotNull
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import java.sql.SQLException
-import java.time.Instant
 import java.util.*
 
 class ClaimRepositorySQLite(private val storage: Storage<Database>): ClaimRepository {
@@ -136,7 +136,7 @@ class ClaimRepositorySQLite(private val storage: Storage<Database>): ClaimReposi
                     UUID.fromString(result.getString("world_id")),
                     UUID.fromString(result.getString("owner_id")),
                     teamId,
-                    Instant.parse(result.getString("creation_time")), result.getString("name"),
+                    result.getInstantNotNull("creation_time"), result.getString("name"),
                     result.getString("description"), Position3D(result.getInt("position_x"),
                         result.getInt("position_y"), result.getInt("position_z")),
                     result.getString("icon"))
