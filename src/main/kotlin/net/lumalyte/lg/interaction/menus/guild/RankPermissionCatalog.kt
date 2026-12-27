@@ -30,7 +30,7 @@ internal object RankPermissionCatalog {
                 -> "Diplomacy"
 
                 RankPermission.SEND_ANNOUNCEMENTS, RankPermission.SEND_PINGS,
-                RankPermission.MODERATE_CHAT,
+                RankPermission.MODERATE_CHAT, RankPermission.GUILD_ADMIN_CHAT,
                 -> "Communication"
 
                 RankPermission.MANAGE_CLAIMS, RankPermission.MANAGE_FLAGS,

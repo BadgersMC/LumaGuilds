@@ -6479,6 +6479,7 @@ menu:
       delete_claims: '<gray>Remove territory claims'
       send_announcements: '<gray>Send guild-wide announcements'
       send_pings: '<gray>Send notification pings'
+      guild_admin_chat: '<gray>Send and receive private guild admin chat'
       moderate_chat: '<gray>Moderate guild chat channels'
       access_admin_commands: '<gray>Use administrative commands'
       bypass_restrictions: '<gray>Bypass certain guild restrictions'

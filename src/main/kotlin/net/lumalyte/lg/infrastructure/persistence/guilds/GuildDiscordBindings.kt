@@ -6,7 +6,7 @@ import java.util.UUID
 
 /** Owner-scoped bindings must expire even when Discord delivery is disabled. */
 internal object GuildDiscordBindings {
-    private val inboxes = mapOf(
+    val inboxes = mapOf(
         GuildWebhookStream.GUILD_CHAT to "guild_discord_inbox",
         GuildWebhookStream.MODERATOR_CHAT to "guild_discord_mod_inbox",
         GuildWebhookStream.ADMIN_CHAT to "guild_discord_admin_inbox",
@@ -14,15 +14,13 @@ internal object GuildDiscordBindings {
     private val bindings = inboxes.values + listOf("guild_discord_companion", "guild_discord_webhook_routes")
 
     fun create(connection: Connection) {
+        GuildCompanionSQL.create(connection)
         connection.createStatement().use { statement ->
             for (table in inboxes.values) {
                 statement.execute("""CREATE TABLE IF NOT EXISTS $table (
                     guild_id VARCHAR(36) PRIMARY KEY, revision VARCHAR(64) NOT NULL,
                     channel_id VARCHAR(20) NOT NULL UNIQUE, generation VARCHAR(36) NOT NULL)""")
             }
-            statement.execute("""CREATE TABLE IF NOT EXISTS guild_discord_companion (
-                server_id VARCHAR(20) PRIMARY KEY, guild_id VARCHAR(36) NOT NULL UNIQUE, owner_id VARCHAR(36) NOT NULL,
-                revision VARCHAR(36) NOT NULL, sync_roles INTEGER NOT NULL)""")
             statement.execute("""CREATE TABLE IF NOT EXISTS guild_discord_webhook_routes (
                 guild_id VARCHAR(36) NOT NULL, stream VARCHAR(24) NOT NULL,
                 owner_id VARCHAR(36) NOT NULL, credential VARCHAR(400) NOT NULL,
