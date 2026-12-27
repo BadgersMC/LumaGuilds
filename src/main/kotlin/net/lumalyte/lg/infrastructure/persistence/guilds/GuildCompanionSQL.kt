@@ -75,8 +75,8 @@ internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepository
 
     fun stats(c: Connection, guild: UUID) = c.rows(
         """SELECT g.name, COALESCE(p.current_level,g.level), COALESCE(p.total_experience,0), COALESCE(v.balance,0)
-            FROM guilds g LEFT JOIN guild_progression p ON p.guild_id=g.id
-            LEFT JOIN vault_gold v ON v.guild_id=g.id WHERE g.id=?""", guild,
+            FROM guilds g LEFT JOIN guild_progression p ON p.guild_id=?
+            LEFT JOIN vault_gold v ON v.guild_id=? WHERE g.id=?""", guild, guild, guild,
     ) { Stats(it.getString(1), it.getInt(2), it.getLong(3), it.getLong(4)) }.singleOrNull()
 
     fun members(c: Connection, guild: UUID) = c.rows(

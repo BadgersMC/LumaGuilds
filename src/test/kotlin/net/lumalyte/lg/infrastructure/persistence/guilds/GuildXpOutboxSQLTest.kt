@@ -34,6 +34,11 @@ class GuildXpOutboxSQLTest : RewardSqlTestFixture() {
         val outbox = GuildXpOutboxSQL(migrated)
         val intent = GuildXpIntent(guild, WinterFellOpeningXp.NODE, 2_500)
         assertEquals(intent, outbox.stageOpening(intent, proof.event))
+        if (migrated.dialect == SqlDialect.MARIADB) {
+            migrated.connection.executeUpdate(
+                "ALTER TABLE guild_winterfell_xp_origin CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci",
+            )
+        }
         val policy = ExperiencePolicy(source, source.name, 1, 0, CapPeriod.UNLIMITED, true)
         fun award(id: UUID, amount: Int, at: Long): ExperienceAwardResult {
             val request = ExperienceAwardRequest(guild, null, source, 1, Instant.ofEpochMilli(at), transactionId = id)
@@ -83,6 +88,11 @@ class GuildXpOutboxSQLTest : RewardSqlTestFixture() {
     @Test fun `legacy epoch ledgers still preserve subsecond XP receipts after migration`() {
         val storage = openStorage()
         ExperienceAwardRepositorySQL(storage, curve)
+        if (storage.dialect == SqlDialect.MARIADB) {
+            storage.connection.executeUpdate(
+                "ALTER TABLE guild_progression CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci",
+            )
+        }
         migrateProductionSchema(storage)
         assertTrue(GuildRepositorySQLite(storage).add(Guild(guild, "Legacy", createdAt = Instant.ofEpochMilli(start))))
         GuildXpOutboxSQL(storage).page("", 1)
