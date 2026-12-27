@@ -33,6 +33,7 @@ internal fun testListenerLumaGuildsExpansionDependencies(): net.lumalyte.lg.infr
 
 internal fun testListenerLumaGuildsChannelDependencies(): net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies =
     net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies(
+        penaltyService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.PenaltyService>() },
         memberService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.MemberService>() },
         guildService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.GuildService>() },
         relationService = lazy { org.koin.core.context.GlobalContext.get().get<net.lumalyte.lg.application.services.RelationService>() },

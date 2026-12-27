@@ -81,6 +81,7 @@ internal fun NexusContext.nexusLumaGuildsExpansionDependencies(): net.lumalyte.l
 
 internal fun NexusContext.nexusLumaGuildsChannelDependencies(): net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies =
     net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies(
+        penaltyService = lazy { getBean<net.lumalyte.lg.application.services.PenaltyService>() },
         memberService = lazy { getBean<net.lumalyte.lg.application.services.MemberService>() },
         guildService = lazy { getBean<net.lumalyte.lg.application.services.GuildService>() },
         relationService = lazy { getBean<net.lumalyte.lg.application.services.RelationService>() },

@@ -81,6 +81,7 @@ internal fun Scope.legacyLumaGuildsExpansionDependencies(): net.lumalyte.lg.infr
 
 internal fun Scope.legacyLumaGuildsChannelDependencies(): net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies =
     net.lumalyte.lg.infrastructure.services.LumaGuildsChannelDependencies(
+        penaltyService = lazy { get<net.lumalyte.lg.application.services.PenaltyService>() },
         memberService = lazy { get<net.lumalyte.lg.application.services.MemberService>() },
         guildService = lazy { get<net.lumalyte.lg.application.services.GuildService>() },
         relationService = lazy { get<net.lumalyte.lg.application.services.RelationService>() },

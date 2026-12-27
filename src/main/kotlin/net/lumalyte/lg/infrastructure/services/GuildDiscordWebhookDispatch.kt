@@ -23,6 +23,7 @@ internal class GuildDiscordWebhookDispatch(
         1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(128),
         { task -> Thread(task, "LumaGuilds guild webhooks").apply { isDaemon = true } },
     ),
+    private val verifyChannels: () -> Boolean = { true },
 ) : AutoCloseable {
     private data class Key(val guild: UUID, val stream: GuildWebhookStream)
     private class Route(val destination: GuildWebhookDestination)
@@ -96,12 +97,12 @@ internal class GuildDiscordWebhookDispatch(
 
     private fun dispatch(destination: GuildWebhookDestination, body: String, stillAllowed: () -> Boolean) {
         try {
-            if (!stillAllowed()) return
+            if (!verifyChannels() || !stillAllowed()) return
             val response = deliver(destination, body)
             val delay = response.retryAfterMillis
             if (response.status == 429 && delay != null && delay in 1..10_000) {
                 pause(delay)
-                if (stillAllowed()) deliver(destination, body)
+                if (verifyChannels() && stillAllowed()) deliver(destination, body)
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()

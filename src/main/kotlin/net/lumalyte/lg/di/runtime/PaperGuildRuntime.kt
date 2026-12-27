@@ -100,15 +100,21 @@ internal class PaperGuildRuntime(
     }
 
     override fun registerListeners(context: ActiveGuildRuntime, shutdown: RuntimeShutdown) {
-        GuildListenerRegistration(plugin, context.graph, shutdown).register(claimsEnabled)
-        registerWebhookPreview(context, shutdown)
+        val slot = net.lumalyte.lg.infrastructure.services.GuildWebhookRuntimeSlot()
+        shutdown.register(ShutdownStage.TASKS, "Guild webhook delivery") { slot.close() }
+        GuildListenerRegistration(plugin, context.graph, shutdown, slot).register(claimsEnabled)
+        registerWebhooks(context, shutdown, slot)
         val beans = context.foundation.context
         plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.SecondVaultListener>(), plugin)
         plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.PrestigeDiscordRoleListener>(), plugin)
         plugin.server.pluginManager.registerEvents(beans.getBean<net.lumalyte.lg.infrastructure.listeners.PrestigeCreditJoinListener>(), plugin)
     }
 
-    private fun registerWebhookPreview(context: ActiveGuildRuntime, shutdown: RuntimeShutdown) {
+    private fun registerWebhooks(
+        context: ActiveGuildRuntime,
+        shutdown: RuntimeShutdown,
+        slot: net.lumalyte.lg.infrastructure.services.GuildWebhookRuntimeSlot,
+    ) {
         val settings = GuildWebhookStartupSettings.resolve(
             System::getenv, plugin.config.getBoolean("discord-webhooks.enabled", false),
         ) {
@@ -127,8 +133,7 @@ internal class PaperGuildRuntime(
                 null
             }
         }
-        if (settings.delivery) plugin.logger.warning("Guild webhook delivery is unavailable during Nexus migration.")
-        if (!settings.setup) return
+        if (!settings.setup && !settings.delivery) return
         val cipher = GuildWebhookCredentialCipher.fromBase64(settings.key)
         if (cipher == null) {
             plugin.logger.warning("Guild webhook setup disabled. A valid webhook key is required.")
@@ -137,7 +142,33 @@ internal class PaperGuildRuntime(
         val beans = context.foundation.context
         val handlers = beans.getBean<net.lumalyte.lg.interaction.commands.GuildCommandHandlers>()
         val platforms = beans.getBean<net.lumalyte.lg.application.services.PlatformDetectionService>()
-        val management = GuildWebhookManagement(plugin, context.storage, cipher, platforms::isBedrockPlayer)
+        if (settings.delivery) {
+            plugin.server.pluginManager.registerEvents(
+                net.lumalyte.lg.infrastructure.listeners.GuildWebhookActivityListener(
+                    publish = { guild, text -> slot.ingress()?.committedActivity(guild, text) },
+                    cachedPlayerName = { id -> if (Bukkit.isPrimaryThread()) Bukkit.getPlayer(id)?.name else null },
+                ), plugin,
+            )
+            plugin.server.scheduler.runTaskLater(plugin, Runnable {
+                try {
+                    if (startPrivateRelay(plugin, settings, slot) { context.storage.connection.connection }) {
+                        plugin.logger.info("Guild webhook delivery enabled for opted-in streams.")
+                        return@Runnable
+                    }
+                } catch (_: LinkageError) {
+                    // The installed RoseChat may lack the accepted private message hook.
+                } catch (_: Exception) {
+                    // Provider exceptions may contain credentials.
+                }
+                plugin.logger.warning("Guild webhook delivery disabled. Check RoseChat channels and the private classifier.")
+            }, 40L)
+        }
+        if (!settings.setup) return
+        val management = GuildWebhookManagement(
+            plugin, context.storage, cipher, platforms::isBedrockPlayer,
+            deliveryActive = { slot.ingress()?.isAvailable() == true },
+            activityRouteChanged = { guild -> slot.ingress()?.activityRouteChanged(guild) },
+        )
         shutdown.register(ShutdownStage.TASKS, "Guild webhook settings") {
             handlers.webhookManagement = null
             management.close()

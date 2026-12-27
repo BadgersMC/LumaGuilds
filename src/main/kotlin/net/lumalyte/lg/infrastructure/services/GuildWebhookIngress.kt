@@ -33,6 +33,7 @@ internal class GuildWebhookIngress(
         source: UUID,
         guilds: Set<UUID>,
     ): Supplier<Consumer<String>?> {
+        if (!isAvailable()) return Supplier { null }
         val audience = java.util.Set.copyOf(guilds)
         return Supplier {
             if (!isAvailable()) return@Supplier null
