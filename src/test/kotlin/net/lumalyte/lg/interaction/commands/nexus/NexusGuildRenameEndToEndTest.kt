@@ -163,6 +163,57 @@ class NexusGuildRenameEndToEndTest {
         verify(exactly = 1) { guilds.renameHome(guildId, homeName, "new_base", playerId) }
     }
 
+    @Test
+    fun `setallyhome reports the actual blocker before reading location or saving`() {
+        val lang = mockk<LangService>(relaxed = true)
+        val guilds = mockk<GuildService>(relaxed = true)
+        val deps = dependencies(lang, guilds, mockk(), mockk(relaxed = true))
+        val player = mockk<Player>(relaxed = true)
+        val playerId = UUID.randomUUID()
+        val guildId = UUID.randomUUID()
+        val guild = mockk<Guild> { every { id } returns guildId }
+        every { player.uniqueId } returns playerId
+        every { player.hasPermission(any<String>()) } returns true
+        every { guilds.getPlayerGuilds(playerId) } returns setOf(guild)
+        val handlers = GuildCommandHandlers(deps)
+        val dispatcher = guildDispatcher(
+            mapOf(GuildCommandHandlers::class to handlers, LangService::class to lang),
+            NexusGuildCommandParityTest.suggestionKeys.associateWith {
+                SuggestionProvider<CommandSourceStack> { _, builder -> builder.buildFuture() }
+            },
+        ).dispatcher
+        val source = mockk<CommandSourceStack>().also { every { it.sender } returns player }
+        fun attempt(suffix: String = "") = dispatcher.execute("guild setallyhome$suffix", source)
+        val perk = net.lumalyte.lg.domain.values.PerkType.ALLY_HOME_ACCESS
+        val rewards = deps.progressionService.value
+        attempt(" 2")
+        verify { lang.msg("command.guild.allyhome.second_locked") }
+        verify(exactly = 0) { guilds.hasPermission(any(), any(), any()) }
+        attempt()
+        verify { lang.msg("menu.ally_home_access.permission_denied") }
+        verify(exactly = 0) { rewards.hasPerkUnlocked(any(), any()) }
+        every { guilds.hasPermission(playerId, guildId, RankPermission.MANAGE_HOME) } returns true
+        attempt()
+        verify { lang.msg("menu.allied_homes.locked.feedback_v2") }
+        every { rewards.hasPerkUnlocked(guildId, perk) } throws IllegalStateException("offline")
+        attempt()
+        verify(exactly = 1) { lang.msg("command.migrated.guild.setallyhome.save_failed") }
+        verify(exactly = 0) { player.location }
+        verify(exactly = 0) { guilds.setAllyHome(any(), any(), any(), any()) }
+
+        val world = mockk<World>()
+        every { world.uid } returns UUID.randomUUID()
+        every { player.location } returns Location(world, 0.0, 64.0, 0.0)
+        every { rewards.hasPerkUnlocked(guildId, perk) } returns true
+        attempt()
+        verify(exactly = 1) { guilds.setAllyHome(guildId, any(), playerId, 1) }
+        verify(exactly = 2) { lang.msg("command.migrated.guild.setallyhome.save_failed") }
+        every { guilds.allyHomeSlots(guildId) } returns 2
+        every { guilds.setAllyHome(guildId, any(), playerId, 2) } returns true
+        attempt(" 2")
+        verify { lang.msg("command.guild.allyhome.second_set") }
+    }
+
     private fun dependencies(
         lang: LangService,
         guildService: GuildService,

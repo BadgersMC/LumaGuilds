@@ -17,6 +17,7 @@ import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.GuildHome
 import net.lumalyte.lg.domain.entities.GuildMode
 import net.lumalyte.lg.domain.entities.RankPermission
+import net.lumalyte.lg.domain.values.PerkType
 import net.lumalyte.lg.infrastructure.adapters.bukkit.toPosition3D
 import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.kyori.adventure.text.Component
@@ -666,7 +667,23 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
         }
 
         val guild = guilds.first()
-        val slot = allyHomeSlotArg(player, guild.id, slotArg) ?: return
+        val slot = try {
+            val selected = allyHomeSlotArg(player, guild.id, slotArg) ?: return
+            if (!guildService.hasPermission(playerId, guild.id, RankPermission.MANAGE_HOME)) {
+                player.sendMessage(lang.msg("menu.ally_home_access.permission_denied"))
+                return
+            }
+            if (!progressionService.hasPerkUnlocked(guild.id, PerkType.ALLY_HOME_ACCESS)) {
+                player.sendMessage(lang.msg("menu.allied_homes.locked.feedback_v2"))
+                return
+            }
+            selected
+        } catch (failure: Exception) {
+            player.server.logger.log(java.util.logging.Level.WARNING,
+                "Could not check ally home access for guild ${guild.id}", failure)
+            player.sendMessage(lang.msg("command.migrated.guild.setallyhome.save_failed"))
+            return
+        }
         val location = player.location
 
         val home = GuildHome(
@@ -683,7 +700,7 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
             }
             player.sendMessage(lang.msg("command.migrated.guild.setallyhome.allied_guilds_with_the_ally_home_perk"))
         } else {
-            player.sendMessage(lang.msg("command.migrated.guild.setallyhome.failed_to_set_ally_home_you_may"))
+            player.sendMessage(lang.msg("command.migrated.guild.setallyhome.save_failed"))
         }
     }
 

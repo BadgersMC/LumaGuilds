@@ -2062,7 +2062,7 @@ command:
       setallyhome:
         allied_guilds_with_the_ally_home_perk: '<gray>Allied guilds with the ally home perk can now teleport here.'
         ally_home_set_to_your_current_location: '<green>✅ Ally home set to your current location!'
-        failed_to_set_ally_home_you_may: '<red>❌ Failed to set ally home. You may not have permission.'
+        save_failed: '<red>❌ Could not save the ally home. Please try again or contact staff.'
       setguildhomecommand:
         failed_to_set_guild_home_you_may: '<red>❌ Failed to set guild home. You may not have permission.'
         guild_set_successfully: '<green>✅ Guild <home_label> set successfully!'
