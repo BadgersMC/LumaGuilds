@@ -213,6 +213,7 @@ tasks.register<Test>("mariaDbRewardTest") {
         includeTestsMatching("*GuildHomeSnapshotSQLTest")
         includeTestsMatching("*RankMigrationSQLTest")
         includeTestsMatching("*GuildXpOutboxSQLTest")
+        includeTestsMatching("*GuildInvitationContractTest")
         includeTestsMatching("*GuildOutpostCombinedAcceptanceTest")
         includeTestsMatching("*ExperienceBoostRepositorySQLTest")
         includeTestsMatching("*PrestigeRepositorySQLTest")

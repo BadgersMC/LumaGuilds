@@ -46,6 +46,31 @@ class GuildInvitationRepositorySQLiteTest {
     }
 
     @Test
+    fun `reinviting through a second officer updates one durable invitation without extra statistics`() {
+        val first = invite(UUID.randomUUID(), UUID.randomUUID(), "First").copy(timestamp = Instant.now().minusSeconds(600))
+        val resend = first.copy(inviterPlayerId = UUID.randomUUID(), inviterName = "Second", guildName = "Renamed", timestamp = Instant.now())
+        assertTrue(repository.add(first))
+        assertTrue(repository.add(resend))
+        val reloaded = GuildInvitationRepositorySQLite(storage)
+        assertEquals(listOf(resend), reloaded.getByPlayer(first.invitedPlayerId))
+        assertEquals(1, reloaded.getSentInvitationCount(guildId))
+        assertEquals(first.inviterPlayerId, reloaded.getInvitationLeaderboard(guildId, 10).single().inviterPlayerId)
+    }
+
+    @Test
+    fun `expired rows cannot be joined and a new invite earns one new history entry`() {
+        val old = invite(UUID.randomUUID(), UUID.randomUUID(), "First").copy(timestamp = Instant.now().minusSeconds(86401))
+        assertTrue(repository.add(old))
+        val reloaded = GuildInvitationRepositorySQLite(storage)
+        assertFalse(reloaded.hasInvitation(old.invitedPlayerId, guildId))
+        assertEquals(0, reloaded.getInvitationCount(old.invitedPlayerId))
+        assertEquals(emptyList<GuildInvitation>(), reloaded.getByPlayer(old.invitedPlayerId))
+        assertEquals(null, reloaded.getByPlayerAndGuild(old.invitedPlayerId, guildId))
+        assertTrue(reloaded.add(old.copy(timestamp = Instant.now())))
+        assertEquals(2, reloaded.getSentInvitationCount(guildId))
+    }
+
+    @Test
     fun `successful invitations append durable history while duplicate pending attempts do not`() {
         val alpha = UUID.fromString("00000000-0000-0000-0000-000000000001")
         val beta = UUID.fromString("00000000-0000-0000-0000-000000000002")
@@ -53,7 +78,7 @@ class GuildInvitationRepositorySQLiteTest {
         val targetB = UUID.fromString("00000000-0000-0000-0000-000000000012")
 
         assertTrue(repository.add(invite(alpha, targetA, "Alpha")))
-        assertFalse(repository.add(invite(alpha, targetA, "Alpha")))
+        assertTrue(repository.add(invite(alpha, targetA, "Alpha")))
         assertEquals(1, repository.getSentInvitationCount(guildId))
 
         assertTrue(repository.remove(targetA, guildId))
@@ -82,6 +107,30 @@ class GuildInvitationRepositorySQLiteTest {
     }
 
     @Test
+    fun `sweep preserves an active invitation in the cutoff second and all statistics`() {
+        val cutoff = Instant.now().minusSeconds(3600).epochSecond
+        val expired = invite(UUID.randomUUID(), UUID.randomUUID(), "First").copy(timestamp = Instant.ofEpochSecond(cutoff - 1))
+        val active = expired.copy(invitedPlayerId = UUID.randomUUID(), timestamp = Instant.ofEpochSecond(cutoff, 500000000))
+        assertTrue(repository.add(expired))
+        assertTrue(repository.add(active))
+        assertEquals(1, repository.removeOlderThan(cutoff))
+        val reloaded = GuildInvitationRepositorySQLite(storage)
+        assertFalse(reloaded.hasInvitation(expired.invitedPlayerId, guildId))
+        assertTrue(reloaded.hasInvitation(active.invitedPlayerId, guildId))
+        assertEquals(2, reloaded.getSentInvitationCount(guildId))
+    }
+
+    @Test
+    fun `failed refresh keeps original invite in cache and on disk`() {
+        val first = invite(UUID.randomUUID(), UUID.randomUUID(), "First").copy(timestamp = Instant.now())
+        assertTrue(repository.add(first))
+        storage.connection.executeUpdate("CREATE TRIGGER refuse_refresh BEFORE UPDATE ON guild_invitations BEGIN SELECT RAISE(ABORT, 'test'); END")
+        assertFalse(repository.add(first.copy(inviterName = "Second")))
+        assertEquals(first, repository.getByPlayerAndGuild(first.invitedPlayerId, guildId))
+        assertEquals(first, GuildInvitationRepositorySQLite(storage).getByPlayerAndGuild(first.invitedPlayerId, guildId))
+    }
+
+    @Test
     fun `history failure rolls back pending invitation and cache state`() {
         storage.connection.executeUpdate("DROP TABLE guild_invitation_history")
         val inviter = UUID.randomUUID()
@@ -96,6 +145,22 @@ class GuildInvitationRepositorySQLiteTest {
                 guildId.toString()
             )!!.getInt("total")
         )
+    }
+
+    @Test
+    fun sweepKeepsLegacySqliteDatetimeAtCutoff() {
+        val cutoff = Instant.ofEpochSecond(Instant.now().minusSeconds(3600).epochSecond)
+        val older = invite(UUID.randomUUID(), UUID.randomUUID(), "Officer").copy(timestamp = cutoff.minusSeconds(1))
+        val active = older.copy(invitedPlayerId = UUID.randomUUID(), timestamp = cutoff)
+        assertTrue(repository.add(older))
+        assertTrue(repository.add(active))
+        storage.connection.executeUpdate(
+            "UPDATE guild_invitations SET timestamp = datetime(timestamp) WHERE invited_player_id = ?",
+            active.invitedPlayerId.toString()
+        )
+        val reopened = GuildInvitationRepositorySQLite(storage)
+        assertEquals(1, reopened.removeOlderThan(cutoff.epochSecond))
+        assertTrue(GuildInvitationRepositorySQLite(storage).hasInvitation(active.invitedPlayerId, guildId))
     }
 
     private fun invite(inviter: UUID, target: UUID, name: String) = GuildInvitation(

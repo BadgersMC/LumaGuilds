@@ -26,7 +26,7 @@ interface GuildInvitationRepository {
     fun getByPlayerAndGuild(playerId: UUID, guildId: UUID): GuildInvitation?
 
     /**
-     * Adds a new guild invitation.
+     * Saves a new invitation or refreshes an active one without a second history entry.
      *
      * @param invitation The invitation to add.
      * @return true if successful, false otherwise.

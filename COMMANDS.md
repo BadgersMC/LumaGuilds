@@ -40,7 +40,7 @@ LumaGuilds is a comprehensive guild management plugin with party chat, claim man
 ### Member Management
 | Command | Permission | Description | Usage |
 |---------|------------|-------------|-------|
-| `/guild invite <player>` | `lumaguilds.guild.invite` | Invite player to guild | `/guild invite Notch` |
+| `/guild invite <player>` | `lumaguilds.guild.invite` | Invite a player for 24 hours. Resending refreshes the deadline without another leaderboard credit. | `/guild invite Notch` |
 | `/guild kick <player>` | `lumaguilds.guild.kick` | Kick player from guild | `/guild kick BadPlayer` |
 | `/guild block <player>` | `lumaguilds.guild.block` | Stop guild invites from a player and from any guild they are in, and hide their guild, ally and party chat from you (memberships are unchanged) | `/guild block Griefer` |
 | `/guild unblock <player>` | `lumaguilds.guild.block` | Remove that block | `/guild unblock Griefer` |

@@ -41,6 +41,11 @@ internal class GuildScheduleRegistration(
     }
 
     private fun startManagedCleanup() {
+        val invitations = scheduler.runTaskTimer(plugin, Runnable {
+            net.lumalyte.lg.infrastructure.services.GuildInvitationManager.cleanupOldInvites()
+        }, 20L, 15L * 60 * 20)
+        shutdown.register(ShutdownStage.TASKS, "expired guild invitations") { invitations.cancel() }
+
         // Child of the Nexus scope; shutdown() cancels/joins only this job and clears form state.
         FormStateManager.start(graph.scope, graph.virtualDispatcher)
         shutdown.register(ShutdownStage.FLUSH, "Bedrock form state") { FormStateManager.shutdown() }

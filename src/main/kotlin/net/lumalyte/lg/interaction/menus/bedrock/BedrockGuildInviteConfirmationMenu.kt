@@ -77,7 +77,8 @@ class BedrockGuildInviteConfirmationMenu(
             player.sendMessage(lang.msg("command.migrated.guild.invite.player_is_not_online", "target_player_name" to targetPlayer.name))
             return
         }
-        if (guildService.getGuild(guild.id) == null ||
+        val currentGuild = guildService.getGuild(guild.id)
+        if (currentGuild == null ||
             !GuildRecruitmentPermissions.canInvite(memberService, player.uniqueId, guild.id)
         ) {
             player.sendMessage(lang.msg("command.migrated.guild.invite.you_don_t_have_permission_to_invite"))
@@ -92,17 +93,24 @@ class BedrockGuildInviteConfirmationMenu(
             return
         }
 
-        val invitationStored =
-            GuildInvitationManager.addInvite(
+        val result =
+            GuildInvitationManager.sendInvite(
                 guildId = guild.id,
-                guildName = guild.name,
+                guildName = currentGuild.name,
                 invitedPlayerId = targetPlayer.uniqueId,
                 inviterPlayerId = player.uniqueId,
                 inviterName = player.name,
             )
-        if (!invitationStored) {
-            player.sendMessage(lang.msg("bedrock.invite_confirmation.feedback.failed"))
-            return
+        when (result) {
+            GuildInvitationManager.Result.UNAVAILABLE -> {
+                player.sendMessage(lang.msg("bedrock.invite_confirmation.feedback.unavailable"))
+                return
+            }
+            GuildInvitationManager.Result.SAVE_FAILED -> {
+                player.sendMessage(lang.msg("bedrock.invite_confirmation.feedback.failed"))
+                return
+            }
+            GuildInvitationManager.Result.SENT -> Unit
         }
 
         // Send invitation message
@@ -115,12 +123,12 @@ class BedrockGuildInviteConfirmationMenu(
             lang.msg(
                 "bedrock.invite_confirmation.notification.invited",
                 "player" to player.name,
-                "guild" to guild.name,
+                "guild" to currentGuild.name,
             ),
         )
         targetPlayer.sendMessage(lang.msg("menu.common.blank"))
-        targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.accept", "guild" to guild.name))
-        targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.decline", "guild" to guild.name))
+        targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.accept", "guild" to currentGuild.name))
+        targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.decline", "guild" to currentGuild.name))
         targetPlayer.sendMessage(lang.msg("menu.common.blank"))
         targetPlayer.playSound(targetPlayer.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
 
