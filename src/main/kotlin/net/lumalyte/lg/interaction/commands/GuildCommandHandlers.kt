@@ -992,6 +992,17 @@ internal class GuildCommandHandlers(dependencies: GuildCommandDependencies) {
         }
     }
 
+    internal var webhookManagement: net.lumalyte.lg.infrastructure.services.GuildWebhookManagement? = null
+
+    fun onWebhook(player: Player, stream: String?, action: String?) {
+        val management = webhookManagement
+        if (management == null) {
+            player.sendMessage(lang.msg("guild_webhook.unavailable"))
+            return
+        }
+        management.open(player, guildService.getPlayerGuilds(player.uniqueId).map { it.id }, stream, action)
+    }
+
     fun onRoster(player: Player, page: String?) {
         val guild = guildService.getPlayerGuilds(player.uniqueId).firstOrNull()
         if (guild == null || memberService.getMember(player.uniqueId, guild.id) == null) {

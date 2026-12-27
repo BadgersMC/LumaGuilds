@@ -90,6 +90,11 @@ class GuildCommand internal constructor(
     fun onEmoji(player: Player, @Optional emoji: String?) = handlers.onEmoji(player, emoji)
 
 
+    @Subcommand("webhook")
+    @CommandPermission("lumaguilds.guild.chat")
+    fun onWebhook(player: Player, @Optional stream: String?, @Optional action: String?) =
+        handlers.onWebhook(player, stream, action)
+
     @Subcommand("roster")
     @CommandCompletion("1|2")
     fun onRoster(player: Player, @Optional page: String?) = handlers.onRoster(player, page)

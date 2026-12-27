@@ -1624,6 +1624,9 @@ send_transfer_condition:
   claims: This player would exceed their claim limit.
   exist: This claim could not be found.
   owner: This player already owns this claim.
+guild_webhook:
+  unavailable: '<gray>Guild webhook setup is disabled on this server.'
+
 command:
   claim:
     add_flag:

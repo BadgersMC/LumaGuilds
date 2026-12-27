@@ -46,6 +46,16 @@ class NexusGuildCommandDispatchTest {
     }
 
     @Test
+    fun webhookRequiresGuildChatPermission() {
+        val route = "g webhook guild connect"
+        assertThrows<com.mojang.brigadier.exceptions.CommandSyntaxException> {
+            guild.dispatcher.execute(route, source(player()))
+        }
+        val authorized = player("lumaguilds.guild.chat")
+        assertEquals(1, guild.dispatcher.execute(route, source(authorized)))
+    }
+
+    @Test
     fun `Paper registrar attaches guild alias to the shared handler`() {
         val player = player(all = true)
         val dispatcher = guild.dispatcher
@@ -83,6 +93,9 @@ class NexusGuildCommandDispatchTest {
         Case("ranks chat", "guild ranks chat on") { onRanksChat(it, "on") },
         Case("emoji", "guild emoji") { onEmoji(it, null) },
         Case("emoji", "guild emoji :fire:") { onEmoji(it, ":fire:") },
+        Case("webhook", "guild webhook") { onWebhook(it, null, null) },
+        Case("webhook", "guild webhook activity") { onWebhook(it, "activity", null) },
+        Case("webhook", "guild webhook activity disconnect") { onWebhook(it, "activity", "disconnect") },
         Case("roster", "guild roster") { onRoster(it, null) },
         Case("roster", "guild roster 2") { onRoster(it, "2") },
         Case("rosternote", "guild rosternote stint-id sample departure note") { onRosterNote(it, "stint-id", "sample departure note") },
@@ -153,7 +166,7 @@ class NexusGuildCommandDispatchTest {
 
     @Test
     fun `cases cover legacy and fork guild routes`() {
-        assertEquals(70 + 1, cases.map { it.path }.toSet().size)
+        assertEquals(71 + 1, cases.map { it.path }.toSet().size)
     }
 
     @Test
