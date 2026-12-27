@@ -19,3 +19,7 @@ This protects ordinary routing. Plugins can still inspect immutable originals or
 ## Reopening existing claims
 
 Use the shared timestamp reader for both MariaDB DATETIME values and legacy SQLite text. Before the change one SQLite case and two MariaDB cases failed. All four cases now pass on each engine, including reopening an ownership-checked update. See migration32-claim-{red,green}-{sqlite,maria}.log. Include this suite in the MariaDB task for future runs. Combined Gradle verification of this additional fix is pending.
+
+## Persisting claim settings
+
+The combined34 run reproduced one rejected-write cache failure on SQLite and the same failure plus three ON CONFLICT syntax failures on MariaDB. Two more tests per engine exposed premature removal of cached settings on rejected deletes. Treat duplicate settings as a no-op, propagate other errors and publish changes only after a successful SQL update. Review covered UUID text binding and all seven delete paths across two players and two claims. The isolated final tests passed 11/11 on each engine (migration32-delete-green-*.log).
