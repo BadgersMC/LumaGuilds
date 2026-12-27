@@ -32,9 +32,6 @@ import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.Sound
 import org.bukkit.entity.Player
-import org.bukkit.event.EventHandler
-import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.scheduler.BukkitRunnable
 import kotlin.math.max
@@ -48,7 +45,7 @@ class GuildBankMenu(
     private val player: Player,
     private var guild: Guild,
     private val services: MenuServices
-) : Menu, Listener, net.lumalyte.lg.interaction.listeners.ChatInputHandler {
+) : Menu, net.lumalyte.lg.interaction.listeners.ChatInputHandler {
     private val chatInputListener by services.chatInputListener
 
     private val vaultInventoryManager: net.lumalyte.lg.infrastructure.vault.VaultInventoryManager by services.vaultInventoryManager
@@ -83,6 +80,9 @@ class GuildBankMenu(
     private val BALANCE_UPDATE_INTERVAL = 2L
     private val LOADING_SPINNER_INTERVAL = 4L
 
+    // A close or rebind revokes next-tick work queued by this view.
+    private var viewGeneration = 0L
+
     // Custom input state
     private var customAmountType: TransactionType? = null
 
@@ -106,17 +106,15 @@ class GuildBankMenu(
 
         refreshBalance()
 
-        // Register event listener for custom input
-        Bukkit.getPluginManager().registerEvents(this, net.lumalyte.lg.common.PluginKeys.getPlugin())
-
         gui.show(player)
     }
 
     override fun passData(data: Any?) {
-        // Cleanup any running animations before changing data
+        val replacement = data as? Guild ?: return
+        chatInputListener.stopInputMode(player, this)
+        customAmountType = null
         cleanup()
-
-        guild = data as? Guild ?: return
+        guild = replacement
         refreshBalance()
         gui.update()
     }
@@ -127,6 +125,8 @@ class GuildBankMenu(
     private fun initializeGui() {
         gui = ChestGui(4, MenuTitleBuilder.build(guild.guiTheme, 4, getLocalizedTitle()))
         gui.setOnGlobalClick { event -> event.isCancelled = true }
+        // ChatInputListener owns disconnect cleanup, including while the menu is closed for input.
+        gui.setOnClose { cleanup() }
 
         // Create main pane for balance and quick actions
         mainPane = StaticPane(0, 0, 9, 4, Priority.NORMAL)
@@ -421,8 +421,10 @@ class GuildBankMenu(
         )
 
         // Vault providers and inventory operations must run on the server thread.
+        val submittedView = viewGeneration
         object : BukkitRunnable() {
             override fun run() {
+                if (submittedView != viewGeneration || !player.isOnline) return
                 val success = if (isDeposit) {
                     handleDeposit(actualAmount)
                 } else {
@@ -432,6 +434,7 @@ class GuildBankMenu(
                 // Schedule UI update on main thread
                 object : BukkitRunnable() {
                     override fun run() {
+                        if (submittedView != viewGeneration || !player.isOnline) return
                         hideLoadingState()
 
                         if (success) {
@@ -983,29 +986,13 @@ class GuildBankMenu(
         }
     }
 
-    @EventHandler
-    fun onPlayerQuit(event: PlayerQuitEvent) {
-        if (event.player.uniqueId != player.uniqueId) return
-
-        // Player disconnected - cleanup
-        customAmountType = null
-        chatInputListener.stopInputMode(player, this)
-        cleanup()
-    }
-
-    /**
-     * Cleanup animation tasks when menu is closed
-     */
     private fun cleanup() {
+        viewGeneration++
         animationTasks.forEach { it.cancel() }
         animationTasks.clear()
-
-        // Unregister event listener
-        try {
-            PlayerQuitEvent.getHandlerList().unregister(this)
-        } catch (e: Exception) {
-            // Menu operation - catching all exceptions to prevent UI failure
-            // Ignore if already unregistered
+        if (isLoading) {
+            isLoading = false
+            setupQuickActions()
         }
     }
 

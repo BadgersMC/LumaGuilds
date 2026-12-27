@@ -22,6 +22,10 @@ import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.milkbowl.vault.economy.Economy
 import net.milkbowl.vault.economy.EconomyResponse
 import org.bukkit.Material
+import org.bukkit.event.inventory.ClickType
+import org.bukkit.event.inventory.InventoryAction
+import org.bukkit.event.inventory.InventoryClickEvent
+import org.bukkit.event.inventory.InventoryType
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.java.JavaPlugin
 import org.junit.jupiter.api.*
@@ -152,16 +156,17 @@ internal class GuildBankAccountWithdrawalTest {
             every { msg(any(), *anyVararg()) } returns Component.text("localized")
             every { raw(any()) } returns "localized"
         }
+        val guild = Guild(guildId, "Payout test", createdAt = Instant.EPOCH)
         stopKoin()
         chat = net.lumalyte.lg.interaction.listeners.ChatInputListener(configService)
         startKoin { modules(module {
             single { chat }
             single { manager }; single { lang }; single { members }; single { physical }
-            single<BankService> { bank }; single<GuildService> { mockk(relaxed = true) }
+            single<BankService> { bank }; single<GuildService> { mockk(relaxed = true) { every { getGuild(guildId) } returns guild } }
             single<MenuFactory> { mockk(relaxed = true) }
         }) }
         menu = GuildBankMenu(mockk<MenuNavigator>(relaxed = true), player,
-            Guild(guildId, "Payout test", createdAt = Instant.EPOCH), services = javaALegacyMenuServices())
+            guild, services = javaALegacyMenuServices())
     }
 
     @AfterEach fun cleanup() {
@@ -221,6 +226,65 @@ internal class GuildBankAccountWithdrawalTest {
         assertEquals(500, balance)
         assertEquals(500.0, personalGold)
         verify(exactly = 1) { menu.open() }
+    }
+
+    @Test fun switchingGuildRevokesScheduledQuickDeposit() {
+        player.inventory.addItem(ItemStack(Material.RAW_GOLD, 40))
+        GuildBankMenu::class.java.getDeclaredMethod("handleQuickAction", Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(menu, 40, true)
+        menu.passData(Guild(UUID.randomUUID(), "Different", createdAt = Instant.EPOCH))
+        server.scheduler.performTicks(3)
+        assertEquals(40, player.inventory.storageContents.filterNotNull()
+            .filter { it.type == Material.RAW_GOLD }.sumOf { it.amount })
+        assertEquals(1_000, balance)
+    }
+
+    @Test fun switchingGuildRevokesPendingWithdrawalBeforeRebinding() {
+        queuedWithdrawal()
+        assertTrue(chat.ownsChat(player))
+        menu.passData(Guild(UUID.randomUUID(), "Different", createdAt = Instant.EPOCH))
+        assertFalse(chat.ownsChat(player))
+        server.scheduler.performTicks(2)
+        assertEquals(1_000, balance)
+        verify(exactly = 0) { menu.open() }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun customDepositAndCancelReopenWithoutAccumulatingQuitListeners() {
+        fun quitListeners() = org.bukkit.event.player.PlayerQuitEvent.getHandlerList()
+            .registeredListeners.count { (it.listener as Any) === menu }
+        // InventoryFramework's global Bukkit adapter is shared across MockBukkit servers.
+        // Dispatch through the actual chest and pane so the test is independent of test order.
+        val gui = GuildBankMenu::class.java.getDeclaredField("gui").apply { isAccessible = true }
+            .get(menu) as com.github.stefvanschie.inventoryframework.gui.type.ChestGui
+        fun reply(line: String, slot: Int = 15) {
+            val click = InventoryClickEvent(player.openInventory, InventoryType.SlotType.CONTAINER, slot,
+                ClickType.LEFT, InventoryAction.PICKUP_ALL)
+            gui.click(click)
+            assertTrue(click.isCancelled)
+            assertTrue(chat.isInInputMode(player))
+            val event = org.bukkit.event.player.AsyncPlayerChatEvent(true, player, line, mutableSetOf<org.bukkit.entity.Player>(player))
+            chat.onPlayerChatFallbackLowest(event)
+            assertTrue(event.isCancelled && event.recipients.isEmpty())
+            server.scheduler.performTicks(2)
+            assertFalse(chat.ownsChat(player))
+            assertEquals(36, player.openInventory.topInventory.size)
+        }
+        player.inventory.addItem(ItemStack(Material.RAW_GOLD, 40))
+        menu.open()
+        val initial = quitListeners()
+        reply("40")
+        assertEquals(1_040, balance)
+        assertEquals(initial, quitListeners())
+        reply("cancel")
+        reply("1,2")
+        assertEquals(1_040, balance)
+        reply("1_000", slot = 24)
+        assertEquals(40, balance)
+        assertEquals(1_000.0, personalGold)
+        assertEquals(initial, quitListeners())
+        player.closeInventory()
+        assertEquals(0, quitListeners())
     }
 
     @Test fun customWithdrawalUsesAccountOnce() {
