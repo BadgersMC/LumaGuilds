@@ -33,3 +33,9 @@ The isolated Nexus harness recorded 16 failing dispatch tests and two further lo
 ## REQ-176 quest discovery
 
 The local Paper 26.4.1 comparison failed the old cave vine assertion in paper27-quest28b.log. Only kelp among these four tips is a farm crop under REQ-176. The corrected Paper probe in paper27-quest28c.log passed all four tip and segment checks. Align the two test expectations with the specified list. The three discovery and enchantment cases still require Paper item component support missing from MockBukkit. No quest generation changes.
+
+## PR 264 CI dependency verification
+
+Guilds uses ChannelClassification and AcceptedPrivateChat. All three upstream workflows pinned official RoseChat 17948312, which has neither type. The earlier local build used a paired dependency instead. The red source comparison is in rose36-red.log. Apply the fork's paired dependency steps to the current Nexus workflows, retain Java 21 for the dependency fallback and Java 25 for Guilds. Restore the documented discord-webhooks.enabled switch with a disabled default.
+
+Verified the paired archive against its pinned SHA-256 and GitHub source 298c6434, an ancestor of RoseChat PR 12. The harness extracted a byte-identical JAR and rejected a corrupt fixture, intercepting the fallback before a source build. The exact dependency passed 257 selected tests with six conditional skips, both packaging checks and the production command gate. See pinned36.csv and bash36.log. Remote CI and the fallback source build remain unverified. This is a compile dependency only. The RoseChat server hold remains in force.
