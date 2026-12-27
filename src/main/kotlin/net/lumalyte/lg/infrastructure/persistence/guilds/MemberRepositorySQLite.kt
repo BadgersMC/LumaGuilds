@@ -95,8 +95,10 @@ class MemberRepositorySQLite(private val storage: Storage<Database>) : AuditedMe
         preload()
         // Recover current members missing a stint without paying recruit XP retroactively.
         val missing = if (members.isEmpty()) emptyList() else storage.connection.connection.use { db ->
+            // Membership history and members can have different MariaDB collations on upgrades.
+            val binary = if (storage.dialect == SqlDialect.MARIADB) "BINARY " else ""
             db.prepareStatement("""SELECT m.player_id, m.guild_id FROM members m WHERE NOT EXISTS (
-                SELECT 1 FROM membership_history h WHERE h.guild_id=m.guild_id AND h.player_id=m.player_id
+                SELECT 1 FROM membership_history h WHERE h.guild_id = ${binary}m.guild_id AND h.player_id = ${binary}m.player_id
                 AND h.departed_at IS NULL)""").use { query ->
                 query.executeQuery().use { rows ->
                     buildList {
