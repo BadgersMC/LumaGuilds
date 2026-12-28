@@ -697,8 +697,8 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
             position = location.toPosition3D()
         )
 
-        val move = AllyHomeMove(guildService, MenuNavigator(player), menuFactory, lang)
-        move.request(player, guild.id, slot, home) { success, _ ->
+        val move = AllyHomeMove(player, guildService, MenuNavigator(player), menuFactory, lang)
+        move.request(guild.id, slot, home) { success, _ ->
             if (success) {
                 if (slot == 2) {
                     player.sendMessage(lang.msg("command.guild.allyhome.second_set"))

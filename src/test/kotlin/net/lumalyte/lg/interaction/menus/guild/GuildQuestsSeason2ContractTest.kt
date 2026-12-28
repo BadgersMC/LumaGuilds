@@ -12,8 +12,9 @@ class GuildQuestsSeason2ContractTest {
         ).toFile().readText()
     private val locale = Paths.get("src/main/resources/lang/en_US.yml").toFile().readText()
 
+    /** Players can pin and unpin from each quest interface. */
     @Test
-    fun `players can pin and unpin from each quest interface`() {
+    fun allMenusTogglePins() {
         val menus = Paths.get("src/main/kotlin/net/lumalyte/lg/interaction/menus")
         val paths =
             listOf(

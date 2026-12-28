@@ -7,30 +7,31 @@ import net.lumalyte.lg.infrastructure.i18n.plain
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val CONFIRM_SECONDS = 60L
 
 /** Requests a single move to the location captured when the player chose the slot. */
 internal class AllyHomeMove(
+    private val player: Player,
     private val guilds: GuildService,
     private val navigator: MenuNavigator,
     private val factory: MenuFactory,
     private val lang: LangService,
 ) {
     fun request(
-        player: Player,
         guildId: UUID,
         slot: Int,
         destination: GuildHome,
-        feedback: (success: Boolean, created: Boolean) -> Unit,
+        feedback: (Boolean, Boolean) -> Unit,
     ) {
         val before = guilds.getAllyHome(guildId, slot)
         if (before == null) {
             feedback(guilds.setAllyHome(guildId, destination, player.uniqueId, slot), true)
         } else {
             val moved = destination.copy(allowedRankIds = before.allowedRankIds)
-            confirm(player, slot) {
+            confirm(slot) {
                 if (guilds.getAllyHome(guildId, slot) == before) {
                     feedback(guilds.setAllyHome(guildId, moved, player.uniqueId, slot), false)
                 } else {
@@ -41,15 +42,11 @@ internal class AllyHomeMove(
     }
 
     private fun confirm(
-        player: Player,
         slot: Int,
         move: () -> Unit,
     ) {
         val consumed = AtomicBoolean()
-        val expires =
-            System.nanoTime() +
-                java.util.concurrent.TimeUnit.SECONDS
-                    .toNanos(CONFIRM_SECONDS)
+        val expires = System.nanoTime() + TimeUnit.SECONDS.toNanos(CONFIRM_SECONDS)
         val title = lang.plain("guild_tracking.move", "slot" to slot)
         val action =
             Runnable {

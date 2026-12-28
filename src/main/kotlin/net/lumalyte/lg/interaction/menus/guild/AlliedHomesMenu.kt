@@ -97,19 +97,15 @@ class AlliedHomesMenu(
                 if (home != null) feedback(guildService.removeAllyHome(guild.id, player.uniqueId, slot), "removed")
             } else {
                 val here = GuildHome(player.location.world.uid, player.location.toPosition3D())
-                val move = AllyHomeMove(guildService, menuNavigator, menuFactory, lang)
-                move.request(player, guild.id, slot, here) { success, created ->
+                val move = AllyHomeMove(player, guildService, menuNavigator, menuFactory, lang)
+                move.request(guild.id, slot, here) { success, created ->
                     feedback(success, "set", refresh = created)
                 }
             }
         }
     }
 
-    private fun feedback(
-        ok: Boolean,
-        action: String,
-        refresh: Boolean = true,
-    ) {
+    private fun feedback(ok: Boolean, action: String, refresh: Boolean = true) {
         player.sendMessage(
             when {
                 !ok -> lang.msg("menu.allied_homes.feedback.failed")

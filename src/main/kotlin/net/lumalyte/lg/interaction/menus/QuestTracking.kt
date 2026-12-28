@@ -35,12 +35,10 @@ internal fun QuestService.toggleQuestPin(
             pins.remove(id)
             player.sendMessage(lang.msg("guild_tracking.unpinned"))
         }
-        !player.hasPermission(QUEST_PERMISSION) || members.getMember(id, pin.guildId) == null -> {
+        !player.hasPermission(QUEST_PERMISSION) || members.getMember(id, pin.guildId) == null ->
             player.sendMessage(lang.msg("menu.quests.feedback.not_member"))
-        }
-        activeQuestSet()?.activeFor(pin, Instant.now()) != true -> {
+        activeQuestSet()?.activeFor(pin, Instant.now()) != true ->
             player.sendMessage(lang.msg("menu.quests.feedback.no_quests"))
-        }
         else -> {
             pins.select(id, pin) { progressFor(pin.guildId, pin.questId) }
             player.sendMessage(lang.msg("guild_tracking.pinned"))
@@ -62,6 +60,11 @@ internal class QuestBossBars(
         val pin: QuestPin,
         val count: Long,
     )
+
+    private fun Display.matches(
+        selection: QuestPin,
+        value: Long,
+    ) = pin == selection && count == value
 
     private val bars = mutableMapOf<UUID, Display>()
     private var week: WeeklyQuestSet? = null
@@ -118,7 +121,7 @@ internal class QuestBossBars(
         } else {
             val count = pins.count(pin)
             val previous = bars[id]
-            if (previous?.pin != pin || previous.count != count) {
+            if (previous?.matches(pin, count) != true) {
                 render(player, pin, count, previous?.bar)
             }
         }
@@ -140,13 +143,8 @@ internal class QuestBossBars(
         val goal = quest.targetCount.coerceAtLeast(1L)
         val fill = (count.toDouble() / goal).coerceIn(0.0, 1.0).toFloat()
         val color = if (count >= goal) BossBar.Color.GREEN else BossBar.Color.YELLOW
-        val name =
-            lang.msg(
-                "guild_tracking.bar",
-                "quest" to QuestDisplayFormatter.name(quest),
-                "count" to count,
-                "goal" to goal,
-            )
+        val label = QuestDisplayFormatter.name(quest)
+        val name = lang.msg("guild_tracking.bar", "quest" to label, "count" to count, "goal" to goal)
         val bar =
             existing?.name(name)?.progress(fill)?.color(color)
                 ?: BossBar.bossBar(name, fill, color, BossBar.Overlay.PROGRESS).also { player.showBossBar(it) }

@@ -125,8 +125,8 @@ class BedrockAllyHomeAccessMenu(
             player.location.world.uid,
             net.lumalyte.lg.domain.values.Position3D(player.location.blockX, player.location.blockY, player.location.blockZ),
         )
-        val move = AllyHomeMove(guildService, menuNavigator, menuFactory, lang)
-        move.request(player, guild.id, slot, here) { success, created ->
+        val move = AllyHomeMove(player, guildService, menuNavigator, menuFactory, lang)
+        move.request(guild.id, slot, here) { success, created ->
             player.sendMessage(
                 if (success) {
                     lang.msg("menu.allied_homes.feedback.set")

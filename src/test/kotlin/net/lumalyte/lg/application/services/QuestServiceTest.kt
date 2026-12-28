@@ -56,8 +56,9 @@ class QuestServiceTest {
         )
     )
 
+    /** Pinning shares live guild counts but never shares selections or counts across guilds. */
     @Test
-    fun `pinning shares live guild counts but never shares selections or counts across guilds`() {
+    fun guildPinIsolation() {
         val service = QuestService(FakeQuestRepository(week), RecordingRewardSink(), 0)
         val alpha = UUID.randomUUID()
         val beta = UUID.randomUUID()
