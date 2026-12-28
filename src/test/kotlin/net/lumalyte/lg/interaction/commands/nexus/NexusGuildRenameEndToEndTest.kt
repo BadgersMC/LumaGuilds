@@ -189,6 +189,8 @@ class NexusGuildRenameEndToEndTest {
             },
         ).dispatcher
         val source = mockk<CommandSourceStack>().also { every { it.sender } returns player }
+        every { guilds.getAllyHome(guildId, any()) } returns null
+
         fun attempt(suffix: String = "") = dispatcher.execute("guild setallyhome$suffix", source)
         val perk = net.lumalyte.lg.domain.values.PerkType.ALLY_HOME_ACCESS
         val rewards = deps.progressionService.value

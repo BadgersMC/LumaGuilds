@@ -1,7 +1,5 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
-import net.lumalyte.lg.utils.RankNameContent
-
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.RankService
@@ -10,7 +8,9 @@ import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.entities.RelationType
 import net.lumalyte.lg.infrastructure.i18n.bedrock
+import net.lumalyte.lg.interaction.menus.AllyHomeMove
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.utils.RankNameContent
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
@@ -125,11 +125,17 @@ class BedrockAllyHomeAccessMenu(
             player.location.world.uid,
             net.lumalyte.lg.domain.values.Position3D(player.location.blockX, player.location.blockY, player.location.blockZ),
         )
-        player.sendMessage(
-            if (guildService.setAllyHome(guild.id, here, player.uniqueId, slot)) lang.msg("menu.allied_homes.feedback.set")
-            else lang.msg("menu.allied_homes.feedback.failed"),
-        )
-        open()
+        val move = AllyHomeMove(player, guildService, menuNavigator, menuFactory, lang)
+        move.request(guild.id, slot, here) { success, created ->
+            player.sendMessage(
+                if (success) {
+                    lang.msg("menu.allied_homes.feedback.set")
+                } else {
+                    lang.msg("menu.allied_homes.feedback.failed")
+                },
+            )
+            if (created) open()
+        }
     }
 
     private fun removeAlliedHome(slot: Int) {

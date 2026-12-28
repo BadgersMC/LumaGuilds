@@ -3,6 +3,7 @@ package net.lumalyte.lg.interaction.menus.bedrock
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.AdminOverrideService
 import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.QuestPin
 import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.GuildQuestProgress
@@ -10,6 +11,7 @@ import net.lumalyte.lg.domain.entities.QuestDefinition
 import net.lumalyte.lg.domain.entities.QuestRewardTier
 import net.lumalyte.lg.infrastructure.i18n.bedrock
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.toggleQuestPin
 import net.lumalyte.lg.utils.QuestDisplayFormatter
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
@@ -77,6 +79,25 @@ class BedrockGuildQuestsMenu(
             .forEach { quest ->
                 builder = builder.button(questButton(quest, progress[quest.id]))
                 actions += { handleQuestSelection(quest.id) }
+                val pin = QuestPin(guild.id, active.weekId, quest.id)
+                val label =
+                    if (questService.pins.selected(player.uniqueId) == pin) {
+                        lang.bedrock("guild_tracking.unpin_named", "quest" to QuestDisplayFormatter.name(quest))
+                    } else {
+                        lang.bedrock("guild_tracking.pin_named", "quest" to QuestDisplayFormatter.name(quest))
+                    }
+                builder = builder.button(label)
+                actions += {
+                    Bukkit.getScheduler().runTask(
+                        plugin,
+                        Runnable {
+                            if (player.isOnline) {
+                                questService.toggleQuestPin(player, pin, memberService, lang)
+                                open()
+                            }
+                        },
+                    )
+                }
             }
 
         if (page > 0) {

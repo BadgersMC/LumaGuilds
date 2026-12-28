@@ -1,13 +1,8 @@
 package net.lumalyte.lg.application.services
 
+import io.mockk.every
 import io.mockk.mockk
-import java.nio.file.Path
-import java.time.Instant
-import java.util.UUID
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executor
-import java.util.concurrent.TimeUnit
-import kotlin.test.assertIs
+import io.mockk.verify
 import net.lumalyte.lg.api.events.GuildBankContributionEvent
 import net.lumalyte.lg.api.events.GuildBankDepositEvent
 import net.lumalyte.lg.application.persistence.BlockProvenanceRepository
@@ -32,6 +27,8 @@ import net.lumalyte.lg.infrastructure.persistence.migrations.QuestSchema
 import net.lumalyte.lg.infrastructure.persistence.storage.MariaDBStorage
 import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import net.lumalyte.lg.infrastructure.persistence.storage.VirtualThreadSQLiteStorage
+import net.lumalyte.lg.interaction.menus.QuestBossBars
+import net.lumalyte.lg.interaction.menus.toggleQuestPin
 import org.bukkit.event.EventHandler
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -40,6 +37,13 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertIs
 
 class QuestServiceTest {
     private val week = WeeklyQuestSet(
@@ -51,6 +55,76 @@ class QuestServiceTest {
             quest("skeletons", 1, 750)
         )
     )
+
+    /** Pinning shares live guild counts but never shares selections or counts across guilds. */
+    @Test
+    fun guildPinIsolation() {
+        val service = QuestService(FakeQuestRepository(week), RecordingRewardSink(), 0)
+        val alpha = UUID.randomUUID()
+        val beta = UUID.randomUUID()
+        val one = UUID.randomUUID()
+        val two = UUID.randomUUID()
+        val pin = QuestPin(alpha, week.weekId, "zombies")
+        val pins = service.pins
+        for (id in listOf(one, two)) pins.select(id, pin) { service.progressFor(alpha, pin.questId) }
+        service.incrementProgress(beta, QuestAction.KILL_MOBS, "minecraft:entity/zombie", 7)
+        assertEquals(0L, pins.count(pin))
+        service.incrementProgress(alpha, QuestAction.KILL_MOBS, "minecraft:entity/zombie", 1)
+        assertEquals(1L, pins.count(pin))
+        pins.select(one, pin.copy(questId = "skeletons")) { service.progressFor(alpha, "skeletons") }
+        assertEquals("skeletons", pins.selected(one)?.questId)
+        assertEquals(pin, pins.selected(two))
+        assertEquals(1L, pins.count(pin))
+        assertEquals(false, week.activeFor(pin, week.endsAt))
+        assertEquals(false, week.copy(weekId = "next").activeFor(pin, week.startsAt))
+        assertEquals(false, week.copy(quests = week.quests.drop(1)).activeFor(pin, week.startsAt))
+    }
+
+    @Test
+    fun `boss bar fills from real awards and disappears on unpin or membership loss`() {
+        val active = week.copy(startsAt = Instant.now().minusSeconds(60), endsAt = Instant.now().plusSeconds(600))
+        val service = QuestService(FakeQuestRepository(active), RecordingRewardSink(), 0)
+        val guild = UUID.randomUUID()
+        val id = UUID.randomUUID()
+        val pin = QuestPin(guild, week.weekId, "zombies")
+        val player = mockk<org.bukkit.entity.Player>(relaxed = true)
+        val plugin = mockk<org.bukkit.plugin.Plugin>(relaxed = true)
+        val members = mockk<MemberService>()
+        val lang = mockk<net.badgersmc.nexus.i18n.LangService>()
+        every { lang.msg(any(), *anyVararg()) } returns
+            net.kyori.adventure.text.Component
+                .text("quest")
+        every { player.uniqueId } returns id
+        every { player.isOnline } returns true
+        every { player.hasPermission("lumaguilds.guild.quests") } returns true
+        every { plugin.server.getPlayer(id) } returns player
+        every { members.getMember(id, guild) } returns mockk()
+        val tracker = QuestBossBars(plugin, service, members, lang)
+
+        fun toggle() = service.toggleQuestPin(player, pin, members, lang)
+        toggle()
+        tracker.refresh()
+        val bar = io.mockk.slot<net.kyori.adventure.bossbar.BossBar>()
+        verify { player.showBossBar(capture(bar)) }
+        assertEquals(0f, bar.captured.progress())
+        service.incrementProgress(guild, QuestAction.KILL_MOBS, "minecraft:entity/zombie", 1)
+        tracker.refresh()
+        assertEquals(0.5f, bar.captured.progress())
+        service.incrementProgress(guild, QuestAction.KILL_MOBS, "minecraft:entity/zombie", 4)
+        tracker.refresh()
+        assertEquals(1f, bar.captured.progress())
+        toggle()
+        tracker.refresh()
+        verify { player.hideBossBar(bar.captured) }
+        toggle()
+        tracker.refresh()
+        every { members.getMember(id, guild) } returns null
+        tracker.refresh()
+        verify(exactly = 2) { player.hideBossBar(any()) }
+        assertEquals(null, service.pins.selected(id))
+        toggle()
+        assertEquals(null, service.pins.selected(id))
+    }
 
     @Test
     fun `shared definitions keep guild progress independent and continue scoring past completion`() {

@@ -1,15 +1,13 @@
 package net.lumalyte.lg.interaction.menus.guild
 
-import net.lumalyte.lg.utils.inventoryframework.addPane
-
-import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
-import net.lumalyte.lg.utils.inventoryframework.StaticPane
+import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
-import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.AdminOverrideService
+import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.QuestPin
 import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.QuestDefinition
@@ -23,10 +21,13 @@ import net.lumalyte.lg.infrastructure.services.GuildMenuDialog
 import net.lumalyte.lg.infrastructure.services.RecruitmentPresentation
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.toggleQuestPin
 import net.lumalyte.lg.utils.MenuTitleBuilder
 import net.lumalyte.lg.utils.NexoItemProvider
 import net.lumalyte.lg.utils.QuestDisplayFormatter
 import net.lumalyte.lg.utils.QuestIconProvider
+import net.lumalyte.lg.utils.inventoryframework.StaticPane
+import net.lumalyte.lg.utils.inventoryframework.addPane
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -86,20 +87,40 @@ class GuildQuestsMenu(
         val pageQuests = active.quests.drop(page * slots.size).take(slots.size)
         pageQuests.forEachIndexed { index, quest ->
             val slot = slots[index]
-            pane.addItem(GuiItem(questItem(quest, progress[quest.id])) {
-                menuNavigator.openMenu(
-                    GuildQuestLeaderboardMenu(
-                        menuNavigator = menuNavigator,
-                        player = player,
-                        viewingGuild = guild,
-                        questId = quest.id,
-                        memberService = memberService,
-                        guildService = guildService,
-                        questService = questService,
-                        lang = lang,
-                    )
-                )
-            }, slot % 9, slot / 9)
+            val pin = QuestPin(guild.id, active.weekId, quest.id)
+            val item = questItem(quest, progress[quest.id])
+            item.editMeta { meta ->
+                val action =
+                    if (questService.pins.selected(player.uniqueId) == pin) {
+                        lang.gui("guild_tracking.right_unpin")
+                    } else {
+                        lang.gui("guild_tracking.right_pin")
+                    }
+                meta.lore(meta.lore().orEmpty() + action)
+            }
+            pane.addItem(
+                GuiItem(item) { event ->
+                    if (event.isRightClick) {
+                        questService.toggleQuestPin(player, pin, memberService, lang)
+                        open()
+                    } else {
+                        menuNavigator.openMenu(
+                            GuildQuestLeaderboardMenu(
+                                menuNavigator = menuNavigator,
+                                player = player,
+                                viewingGuild = guild,
+                                questId = quest.id,
+                                memberService = memberService,
+                                guildService = guildService,
+                                questService = questService,
+                                lang = lang,
+                            ),
+                        )
+                    }
+                },
+                slot % 9,
+                slot / 9,
+            )
         }
 
         val back = NexoItemProvider.getItemStackOrFallback("lg_back") { ItemStack.of(Material.ARROW) }.also { it.editMeta { meta -> meta.displayName(lang.gui("menu.quests.item.back.name")) } }

@@ -1,35 +1,34 @@
 package net.lumalyte.lg.interaction.commands
 
 import com.mojang.brigadier.arguments.StringArgumentType
-import net.lumalyte.lg.utils.GuildPlayerPresence
-
-import net.lumalyte.lg.utils.RankNameContent
-
 import net.badgersmc.nexus.i18n.LangService
-import net.lumalyte.lg.infrastructure.i18n.plain
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
 import net.lumalyte.lg.application.persistence.MembershipHistoryRepository
+import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.RankService
 import net.lumalyte.lg.domain.entities.DepartureReason
-import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.GuildHome
 import net.lumalyte.lg.domain.entities.GuildMode
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.values.PerkType
 import net.lumalyte.lg.infrastructure.adapters.bukkit.toPosition3D
-import net.lumalyte.lg.interaction.menus.MenuFactory
-import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.format.NamedTextColor
+import net.lumalyte.lg.infrastructure.i18n.plain
 import net.lumalyte.lg.interaction.help.HelpTopics
 import net.lumalyte.lg.interaction.help.HelpTopicsRenderer
+import net.lumalyte.lg.interaction.menus.AllyHomeMove
+import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.interaction.menus.guild.*
-import net.lumalyte.lg.utils.deserializeToItemStack
 import net.lumalyte.lg.utils.GuildHomeSafety
 import net.lumalyte.lg.utils.GuildNameFilter
+import net.lumalyte.lg.utils.GuildPlayerPresence
 import net.lumalyte.lg.utils.GuildResolver
+import net.lumalyte.lg.utils.RankNameContent
+import net.lumalyte.lg.utils.deserializeToItemStack
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.command.Command
@@ -698,16 +697,20 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
             position = location.toPosition3D()
         )
 
-        val success = guildService.setAllyHome(guild.id, home, playerId, slot)
-        if (success) {
-            if (slot == 2) {
-                player.sendMessage(lang.msg("command.guild.allyhome.second_set"))
+        val move = AllyHomeMove(player, guildService, MenuNavigator(player), menuFactory, lang)
+        move.request(guild.id, slot, home) { success, _ ->
+            if (success) {
+                if (slot == 2) {
+                    player.sendMessage(lang.msg("command.guild.allyhome.second_set"))
+                } else {
+                    player.sendMessage(
+                        lang.msg("command.migrated.guild.setallyhome.ally_home_set_to_your_current_location"),
+                    )
+                }
+                player.sendMessage(lang.msg("command.migrated.guild.setallyhome.allied_guilds_with_the_ally_home_perk"))
             } else {
-                player.sendMessage(lang.msg("command.migrated.guild.setallyhome.ally_home_set_to_your_current_location"))
+                player.sendMessage(lang.msg("command.migrated.guild.setallyhome.save_failed"))
             }
-            player.sendMessage(lang.msg("command.migrated.guild.setallyhome.allied_guilds_with_the_ally_home_perk"))
-        } else {
-            player.sendMessage(lang.msg("command.migrated.guild.setallyhome.save_failed"))
         }
     }
 

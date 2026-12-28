@@ -12,6 +12,28 @@ class GuildQuestsSeason2ContractTest {
         ).toFile().readText()
     private val locale = Paths.get("src/main/resources/lang/en_US.yml").toFile().readText()
 
+    /** Players can pin and unpin from each quest interface. */
+    @Test
+    fun allMenusTogglePins() {
+        val menus = Paths.get("src/main/kotlin/net/lumalyte/lg/interaction/menus")
+        val paths =
+            listOf(
+                "guild/GuildQuestsMenu.kt",
+                "guild/GuildQuestDetailMenu.kt",
+                "bedrock/BedrockGuildQuestsMenu.kt",
+            )
+        for (path in paths) {
+            assertTrue(
+                menus
+                    .resolve(path)
+                    .toFile()
+                    .readText()
+                    .contains("toggleQuestPin("),
+                path,
+            )
+        }
+    }
+
     @Test
     fun `weekly quest menu uses a centered six quest grid and human formatter`() {
         assertTrue(source.contains("private val slots = listOf(20, 22, 24, 29, 31, 33)"))

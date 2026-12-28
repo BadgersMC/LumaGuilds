@@ -202,6 +202,15 @@ internal class PaperGuildRuntime(
     override fun startSchedules(context: ActiveGuildRuntime, shutdown: RuntimeShutdown) {
         GuildScheduleRegistration(plugin, context.graph, context.storage, shutdown).start()
         val beans = context.foundation.context
+        val questBars =
+            net.lumalyte.lg.interaction.menus.QuestBossBars(
+                plugin,
+                context.graph.questService,
+                context.graph.memberService,
+                context.graph.lang,
+            )
+        shutdown.register(ShutdownStage.INTEGRATIONS, "Quest boss bars") { questBars.close() }
+        questBars.start()
         val secondVault = beans.getBean<net.lumalyte.lg.infrastructure.services.SecondVaultService>()
         startOptionalSecondVault(shutdown, secondVault::start, secondVault::stop) { failure ->
             logger.log(Level.SEVERE, "Failed to restore second guild vaults", failure)

@@ -9,6 +9,7 @@ import net.lumalyte.lg.domain.entities.GuildHome
 import net.lumalyte.lg.infrastructure.adapters.bukkit.toPosition3D
 import net.lumalyte.lg.infrastructure.i18n.gui
 import net.lumalyte.lg.infrastructure.i18n.guiTitle
+import net.lumalyte.lg.interaction.menus.AllyHomeMove
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.MenuNavigator
@@ -96,12 +97,15 @@ class AlliedHomesMenu(
                 if (home != null) feedback(guildService.removeAllyHome(guild.id, player.uniqueId, slot), "removed")
             } else {
                 val here = GuildHome(player.location.world.uid, player.location.toPosition3D())
-                feedback(guildService.setAllyHome(guild.id, here, player.uniqueId, slot), "set")
+                val move = AllyHomeMove(player, guildService, menuNavigator, menuFactory, lang)
+                move.request(guild.id, slot, here) { success, created ->
+                    feedback(success, "set", refresh = created)
+                }
             }
         }
     }
 
-    private fun feedback(ok: Boolean, action: String) {
+    private fun feedback(ok: Boolean, action: String, refresh: Boolean = true) {
         player.sendMessage(
             when {
                 !ok -> lang.msg("menu.allied_homes.feedback.failed")
@@ -109,7 +113,7 @@ class AlliedHomesMenu(
                 else -> lang.msg("menu.allied_homes.feedback.removed")
             },
         )
-        open()
+        if (refresh) open()
     }
 
     private fun worldName(home: GuildHome): String = Bukkit.getWorld(home.worldId)?.name ?: lang.raw("general.unknown")
