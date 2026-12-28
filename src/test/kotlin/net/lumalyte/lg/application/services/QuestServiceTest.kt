@@ -1,17 +1,8 @@
 package net.lumalyte.lg.application.services
 
-import io.mockk.mockk
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.verify
-import net.lumalyte.lg.interaction.menus.QuestBossBars
-import net.lumalyte.lg.interaction.menus.toggleQuestPin
-import java.nio.file.Path
-import java.time.Instant
-import java.util.UUID
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executor
-import java.util.concurrent.TimeUnit
-import kotlin.test.assertIs
 import net.lumalyte.lg.api.events.GuildBankContributionEvent
 import net.lumalyte.lg.api.events.GuildBankDepositEvent
 import net.lumalyte.lg.application.persistence.BlockProvenanceRepository
@@ -36,6 +27,8 @@ import net.lumalyte.lg.infrastructure.persistence.migrations.QuestSchema
 import net.lumalyte.lg.infrastructure.persistence.storage.MariaDBStorage
 import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import net.lumalyte.lg.infrastructure.persistence.storage.VirtualThreadSQLiteStorage
+import net.lumalyte.lg.interaction.menus.QuestBossBars
+import net.lumalyte.lg.interaction.menus.toggleQuestPin
 import org.bukkit.event.EventHandler
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -44,6 +37,13 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertIs
 
 class QuestServiceTest {
     private val week = WeeklyQuestSet(
@@ -90,13 +90,16 @@ class QuestServiceTest {
         val plugin = mockk<org.bukkit.plugin.Plugin>(relaxed = true)
         val members = mockk<MemberService>()
         val lang = mockk<net.badgersmc.nexus.i18n.LangService>()
-        every { lang.msg(any(), *anyVararg()) } returns net.kyori.adventure.text.Component.text("quest")
+        every { lang.msg(any(), *anyVararg()) } returns
+            net.kyori.adventure.text.Component
+                .text("quest")
         every { player.uniqueId } returns id
         every { player.isOnline } returns true
         every { player.hasPermission("lumaguilds.guild.quests") } returns true
         every { plugin.server.getPlayer(id) } returns player
         every { members.getMember(id, guild) } returns mockk()
         val tracker = QuestBossBars(plugin, service, members, lang)
+
         fun toggle() = service.toggleQuestPin(player, pin, members, lang)
         toggle()
         tracker.refresh()

@@ -55,7 +55,15 @@ class AlliedHomesMenuTest {
         every { guilds.getAllyHome(guild.id, 2) } returns null
         every { guilds.setAllyHome(any(), any(), any(), any()) } returns true
         every { guilds.removeAllyHome(any(), any(), any()) } returns true
-        startKoin { modules(module { single { guilds }; single { lang }; single { factory } }) }
+        startKoin {
+            modules(
+                module {
+                    single { guilds }
+                    single { lang }
+                    single { factory }
+                },
+            )
+        }
         return AlliedHomesMenu(mockk<MenuNavigator>(relaxed = true), player, guild, services = javaALegacyMenuServices()).buildPane()
     }
 
@@ -89,7 +97,12 @@ class AlliedHomesMenuTest {
         answer.captured()
         answer.captured()
         verify(exactly = 1) {
-            guilds.setAllyHome(guild.id, GuildHome(at.world.uid, Position3D(at.blockX, at.blockY, at.blockZ)), player.uniqueId, 1)
+            guilds.setAllyHome(
+                guild.id,
+                GuildHome(at.world.uid, Position3D(at.blockX, at.blockY, at.blockZ)),
+                player.uniqueId,
+                1,
+            )
         }
     }
 

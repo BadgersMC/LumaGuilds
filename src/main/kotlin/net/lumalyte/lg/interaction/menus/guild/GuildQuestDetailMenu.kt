@@ -1,12 +1,11 @@
 package net.lumalyte.lg.interaction.menus.guild
 
-import net.lumalyte.lg.application.services.QuestPin
-import net.lumalyte.lg.interaction.menus.toggleQuestPin
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
 import net.lumalyte.lg.application.services.AdminOverrideService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.QuestPin
 import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.infrastructure.i18n.gui
@@ -14,6 +13,7 @@ import net.lumalyte.lg.infrastructure.services.GuildDialogPage
 import net.lumalyte.lg.infrastructure.services.GuildMenuDialog
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuNavigator
+import net.lumalyte.lg.interaction.menus.toggleQuestPin
 import net.lumalyte.lg.utils.QuestDisplayFormatter
 
 /** Read-only detail: the existing automatic settlement is the only reward path. */
@@ -61,9 +61,12 @@ internal class GuildQuestDetailMenu(
         val title = Component.text(QuestDisplayFormatter.name(quest))
         val token = navigator.currentNavigationToken()
         val pin = QuestPin(guild.id, week.weekId, questId)
-        val pinLabel = if (quests.pins.selected(player.uniqueId) == pin) {
-            lang.gui("guild_tracking.unpin")
-        } else lang.gui("guild_tracking.pin")
+        val pinLabel =
+            if (quests.pins.selected(player.uniqueId) == pin) {
+                lang.gui("guild_tracking.unpin")
+            } else {
+                lang.gui("guild_tracking.pin")
+            }
         val page =
             GuildDialogPage(
                 title,

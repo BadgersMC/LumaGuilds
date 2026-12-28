@@ -15,8 +15,21 @@ class GuildQuestsSeason2ContractTest {
     @Test
     fun `players can pin and unpin from each quest interface`() {
         val menus = Paths.get("src/main/kotlin/net/lumalyte/lg/interaction/menus")
-        for (path in listOf("guild/GuildQuestsMenu.kt", "guild/GuildQuestDetailMenu.kt", "bedrock/BedrockGuildQuestsMenu.kt")) {
-            assertTrue(menus.resolve(path).toFile().readText().contains("toggleQuestPin("), path)
+        val paths =
+            listOf(
+                "guild/GuildQuestsMenu.kt",
+                "guild/GuildQuestDetailMenu.kt",
+                "bedrock/BedrockGuildQuestsMenu.kt",
+            )
+        for (path in paths) {
+            assertTrue(
+                menus
+                    .resolve(path)
+                    .toFile()
+                    .readText()
+                    .contains("toggleQuestPin("),
+                path,
+            )
         }
     }
 

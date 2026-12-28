@@ -1,6 +1,5 @@
 package net.lumalyte.lg.interaction.menus.guild
 
-import net.lumalyte.lg.interaction.menus.requestAllyHome
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import net.badgersmc.nexus.i18n.LangService
@@ -10,6 +9,7 @@ import net.lumalyte.lg.domain.entities.GuildHome
 import net.lumalyte.lg.infrastructure.adapters.bukkit.toPosition3D
 import net.lumalyte.lg.infrastructure.i18n.gui
 import net.lumalyte.lg.infrastructure.i18n.guiTitle
+import net.lumalyte.lg.interaction.menus.AllyHomeMove
 import net.lumalyte.lg.interaction.menus.Menu
 import net.lumalyte.lg.interaction.menus.MenuFactory
 import net.lumalyte.lg.interaction.menus.MenuNavigator
@@ -97,14 +97,19 @@ class AlliedHomesMenu(
                 if (home != null) feedback(guildService.removeAllyHome(guild.id, player.uniqueId, slot), "removed")
             } else {
                 val here = GuildHome(player.location.world.uid, player.location.toPosition3D())
-                requestAllyHome(player, guild.id, slot, here, guildService, menuNavigator, menuFactory, lang) { success, created ->
+                val move = AllyHomeMove(guildService, menuNavigator, menuFactory, lang)
+                move.request(player, guild.id, slot, here) { success, created ->
                     feedback(success, "set", refresh = created)
                 }
             }
         }
     }
 
-    private fun feedback(ok: Boolean, action: String, refresh: Boolean = true) {
+    private fun feedback(
+        ok: Boolean,
+        action: String,
+        refresh: Boolean = true,
+    ) {
         player.sendMessage(
             when {
                 !ok -> lang.msg("menu.allied_homes.feedback.failed")

@@ -43,6 +43,7 @@ class QuestService(
 ) {
     private val logger = LoggerFactory.getLogger(QuestService::class.java)
     internal val pins = QuestPins()
+
     fun activeQuestSet(): WeeklyQuestSet? = repository.getActiveQuestSet()
     fun recentQuestSets(limit: Int): List<WeeklyQuestSet> = repository.getRecentQuestSets(limit)
 
