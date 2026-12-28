@@ -8200,3 +8200,16 @@ hall:
     preview: "<aqua>Hall preview for <seconds>s, only you can see it. <gray>Pose: <pose>."
     preview_still: "<aqua>Hall preview for <seconds>s, only you can see it. <gray>Pose: <pose> (shown standing; this server can't animate it)."
     armor_none: "<red>You aren't wearing any armor the statue can copy."
+
+guild_tracking:
+  move: 'Move ally home <slot> here?'
+  stale: '<red>Ally home changed or confirmation expired. Try again.'
+  pin: '<gold>Pin to boss bar'
+  unpin: '<yellow>Unpin from boss bar'
+  pin_named: '<gold>Pin <quest>'
+  unpin_named: '<yellow>Unpin <quest>'
+  right_pin: '<gold>Right-click to pin to your boss bar'
+  right_unpin: '<yellow>Right-click to unpin'
+  pinned: '<green>Quest pinned. Open /g quests to change or unpin it.'
+  unpinned: '<green>Quest unpinned.'
+  bar: '<gold><quest> <dark_gray>• <white><count><gray>/<white><goal>'

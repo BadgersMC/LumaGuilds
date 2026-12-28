@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.interaction.menus.requestAllyHome
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import net.badgersmc.nexus.i18n.LangService
@@ -96,12 +97,14 @@ class AlliedHomesMenu(
                 if (home != null) feedback(guildService.removeAllyHome(guild.id, player.uniqueId, slot), "removed")
             } else {
                 val here = GuildHome(player.location.world.uid, player.location.toPosition3D())
-                feedback(guildService.setAllyHome(guild.id, here, player.uniqueId, slot), "set")
+                requestAllyHome(player, guild.id, slot, here, guildService, menuNavigator, menuFactory, lang) { success, created ->
+                    feedback(success, "set", refresh = created)
+                }
             }
         }
     }
 
-    private fun feedback(ok: Boolean, action: String) {
+    private fun feedback(ok: Boolean, action: String, refresh: Boolean = true) {
         player.sendMessage(
             when {
                 !ok -> lang.msg("menu.allied_homes.feedback.failed")
@@ -109,7 +112,7 @@ class AlliedHomesMenu(
                 else -> lang.msg("menu.allied_homes.feedback.removed")
             },
         )
-        open()
+        if (refresh) open()
     }
 
     private fun worldName(home: GuildHome): String = Bukkit.getWorld(home.worldId)?.name ?: lang.raw("general.unknown")

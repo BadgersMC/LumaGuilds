@@ -40,6 +40,7 @@ class AlliedHomesMenuTest {
     private val server = MockBukkit.mock()
     private val player = server.addPlayer()
     private val guild = Guild(UUID.randomUUID(), "Host", createdAt = Instant.now())
+    private val factory = mockk<MenuFactory>(relaxed = true)
     private val guilds = mockk<GuildService>(relaxed = true)
 
     private fun pane(slots: Int, home1: GuildHome? = null): net.lumalyte.lg.utils.inventoryframework.StaticPane {
@@ -54,7 +55,7 @@ class AlliedHomesMenuTest {
         every { guilds.getAllyHome(guild.id, 2) } returns null
         every { guilds.setAllyHome(any(), any(), any(), any()) } returns true
         every { guilds.removeAllyHome(any(), any(), any()) } returns true
-        startKoin { modules(module { single { guilds }; single { lang }; single { mockk<MenuFactory>(relaxed = true) } }) }
+        startKoin { modules(module { single { guilds }; single { lang }; single { factory } }) }
         return AlliedHomesMenu(mockk<MenuNavigator>(relaxed = true), player, guild, services = javaALegacyMenuServices()).buildPane()
     }
 
@@ -68,6 +69,40 @@ class AlliedHomesMenuTest {
         requireNotNull(p.getItem(1, 0)).callAction(clickEvent(right = false))
         val at = player.location
         verify { guilds.setAllyHome(guild.id, GuildHome(at.world.uid, Position3D(at.blockX, at.blockY, at.blockZ)), player.uniqueId, 1) }
+    }
+
+    @Test
+    fun `left-click on an occupied allied home waits for confirmation`() {
+        val p = pane(slots = 1, home1 = GuildHome(UUID.randomUUID(), Position3D(1, 2, 3)))
+        requireNotNull(p.getItem(1, 0)).callAction(clickEvent(right = false))
+        verify(exactly = 0) { guilds.setAllyHome(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `confirmation binds the original destination and cannot be replayed`() {
+        val p = pane(1, GuildHome(UUID.randomUUID(), Position3D(1, 2, 3)))
+        val answer = io.mockk.slot<() -> Unit>()
+        every { factory.createConfirmationMenu(any(), player, any(), capture(answer)) } returns mockk(relaxed = true)
+        val at = player.location
+        requireNotNull(p.getItem(1, 0)).callAction(clickEvent(false))
+        player.teleport(at.clone().add(5.0, 0.0, 0.0))
+        answer.captured()
+        answer.captured()
+        verify(exactly = 1) {
+            guilds.setAllyHome(guild.id, GuildHome(at.world.uid, Position3D(at.blockX, at.blockY, at.blockZ)), player.uniqueId, 1)
+        }
+    }
+
+    @Test
+    fun `stale confirmation cannot overwrite a changed second home`() {
+        val p = pane(2)
+        val answer = io.mockk.slot<() -> Unit>()
+        every { factory.createConfirmationMenu(any(), player, any(), capture(answer)) } returns mockk(relaxed = true)
+        every { guilds.getAllyHome(guild.id, 2) } returns GuildHome(UUID.randomUUID(), Position3D(1, 2, 3))
+        requireNotNull(p.getItem(3, 0)).callAction(clickEvent(false))
+        every { guilds.getAllyHome(guild.id, 2) } returns null
+        answer.captured()
+        verify(exactly = 0) { guilds.setAllyHome(any(), any(), any(), any()) }
     }
 
     @Test

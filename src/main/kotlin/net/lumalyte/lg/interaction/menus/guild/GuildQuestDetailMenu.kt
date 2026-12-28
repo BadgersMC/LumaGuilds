@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.application.services.QuestPin
+import net.lumalyte.lg.interaction.menus.toggleQuestPin
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
 import net.lumalyte.lg.application.services.AdminOverrideService
@@ -58,6 +60,10 @@ internal class GuildQuestDetailMenu(
             }
         val title = Component.text(QuestDisplayFormatter.name(quest))
         val token = navigator.currentNavigationToken()
+        val pin = QuestPin(guild.id, week.weekId, questId)
+        val pinLabel = if (quests.pins.selected(player.uniqueId) == pin) {
+            lang.gui("guild_tracking.unpin")
+        } else lang.gui("guild_tracking.pin")
         val page =
             GuildDialogPage(
                 title,
@@ -97,6 +103,10 @@ internal class GuildQuestDetailMenu(
                     referenceItem("lg_sort", listOf(lang.gui("dialog_v2.top_three")) + top),
                 ),
                 listOf(
+                    referenceAction(pinLabel, "lg_nav_quests") {
+                        quests.toggleQuestPin(player, pin, members, lang)
+                        open()
+                    },
                     referenceAction(lang.gui("dialog_v2.full_rankings"), "lg_sort") {
                         navigator.openMenu(
                             GuildQuestLeaderboardMenu(navigator, player, guild, questId, members, guilds, quests, lang),

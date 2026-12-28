@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
+import net.lumalyte.lg.application.services.QuestPin
+import net.lumalyte.lg.interaction.menus.toggleQuestPin
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.AdminOverrideService
 import net.lumalyte.lg.application.services.MemberService
@@ -77,6 +79,18 @@ class BedrockGuildQuestsMenu(
             .forEach { quest ->
                 builder = builder.button(questButton(quest, progress[quest.id]))
                 actions += { handleQuestSelection(quest.id) }
+                val pin = QuestPin(guild.id, active.weekId, quest.id)
+                val label = if (questService.pins.selected(player.uniqueId) == pin) {
+                    lang.bedrock("guild_tracking.unpin_named", "quest" to QuestDisplayFormatter.name(quest))
+                } else lang.bedrock("guild_tracking.pin_named", "quest" to QuestDisplayFormatter.name(quest))
+                builder = builder.button(label)
+                actions += {
+                    Bukkit.getScheduler().runTask(plugin, Runnable {
+                        if (!player.isOnline) return@Runnable
+                        questService.toggleQuestPin(player, pin, memberService, lang)
+                        open()
+                    })
+                }
             }
 
         if (page > 0) {

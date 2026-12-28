@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.commands
 
+import net.lumalyte.lg.interaction.menus.requestAllyHome
 import com.mojang.brigadier.arguments.StringArgumentType
 import net.lumalyte.lg.utils.GuildPlayerPresence
 
@@ -698,16 +699,17 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
             position = location.toPosition3D()
         )
 
-        val success = guildService.setAllyHome(guild.id, home, playerId, slot)
-        if (success) {
-            if (slot == 2) {
-                player.sendMessage(lang.msg("command.guild.allyhome.second_set"))
+        requestAllyHome(player, guild.id, slot, home, guildService, MenuNavigator(player), menuFactory, lang) { success, _ ->
+            if (success) {
+                if (slot == 2) {
+                    player.sendMessage(lang.msg("command.guild.allyhome.second_set"))
+                } else {
+                    player.sendMessage(lang.msg("command.migrated.guild.setallyhome.ally_home_set_to_your_current_location"))
+                }
+                player.sendMessage(lang.msg("command.migrated.guild.setallyhome.allied_guilds_with_the_ally_home_perk"))
             } else {
-                player.sendMessage(lang.msg("command.migrated.guild.setallyhome.ally_home_set_to_your_current_location"))
+                player.sendMessage(lang.msg("command.migrated.guild.setallyhome.save_failed"))
             }
-            player.sendMessage(lang.msg("command.migrated.guild.setallyhome.allied_guilds_with_the_ally_home_perk"))
-        } else {
-            player.sendMessage(lang.msg("command.migrated.guild.setallyhome.save_failed"))
         }
     }
 

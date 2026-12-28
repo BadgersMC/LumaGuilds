@@ -42,6 +42,7 @@ class QuestService(
     private val completionNotifier: QuestCompletionNotifier = QuestCompletionNotifier.NOOP,
 ) {
     private val logger = LoggerFactory.getLogger(QuestService::class.java)
+    internal val pins = QuestPins()
     fun activeQuestSet(): WeeklyQuestSet? = repository.getActiveQuestSet()
     fun recentQuestSets(limit: Int): List<WeeklyQuestSet> = repository.getRecentQuestSets(limit)
 
@@ -122,6 +123,7 @@ class QuestService(
                     ?: GuildQuestProgress(active.weekId, quest.id, guildId)
                 val updated = current.withIncrementedCount(amount, quest.targetCount)
                 repository.saveProgress(updated)
+                pins.publish(updated)
 
                 if (!current.claimed && updated.completedAt != null) {
                     claimCompletedQuest(active, quest, guildId, actorId)
@@ -141,6 +143,7 @@ class QuestService(
                 repository.applyBankContribution(
                     BankQuestContribution(transactionId, active.weekId, quest.id, guildId, actorId, quest.targetCount),
                 )
+            if (updated != null) pins.publish(updated)
             if (updated != null && !updated.claimed && updated.completedAt != null) {
                 claimCompletedQuest(active, quest, guildId, actorId)
             }

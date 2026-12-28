@@ -1,5 +1,6 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
+import net.lumalyte.lg.interaction.menus.requestAllyHome
 import net.lumalyte.lg.utils.RankNameContent
 
 import net.badgersmc.nexus.i18n.LangService
@@ -125,11 +126,13 @@ class BedrockAllyHomeAccessMenu(
             player.location.world.uid,
             net.lumalyte.lg.domain.values.Position3D(player.location.blockX, player.location.blockY, player.location.blockZ),
         )
-        player.sendMessage(
-            if (guildService.setAllyHome(guild.id, here, player.uniqueId, slot)) lang.msg("menu.allied_homes.feedback.set")
-            else lang.msg("menu.allied_homes.feedback.failed"),
-        )
-        open()
+        requestAllyHome(player, guild.id, slot, here, guildService, menuNavigator, menuFactory, lang) { success, created ->
+            player.sendMessage(
+                if (success) lang.msg("menu.allied_homes.feedback.set")
+                else lang.msg("menu.allied_homes.feedback.failed"),
+            )
+            if (created) open()
+        }
     }
 
     private fun removeAlliedHome(slot: Int) {
